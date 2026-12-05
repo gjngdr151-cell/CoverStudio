@@ -20,33 +20,33 @@ jobs:
 
       - name: Find project archive
         run: |
-          echo "Files in repository:"
+          echo "Repository files:"
           ls -la
 
           ARCHIVE=$(find . -maxdepth 1 -type f \
-            -name 'CoverStudio_Android_Offline_Dock500_SliderFocus*' \
+            -name 'CoverStudio_Android_Offline_Dock500_SliderFocus*.zip' \
             | head -n 1)
 
           if [ -z "$ARCHIVE" ]; then
-            echo "ERROR: Project archive not found!"
+            echo "ERROR: Project ZIP archive not found!"
             exit 1
           fi
 
           echo "Found archive: $ARCHIVE"
 
-          if ! unzip -t "$ARCHIVE" > /dev/null 2>&1; then
-            echo "ERROR: The project archive is not a valid ZIP file."
+          if ! unzip -t "$ARCHIVE"; then
+            echo "ERROR: ZIP archive is damaged."
             exit 1
           fi
 
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
 
-      - name: Extract project archive
+      - name: Extract project
         run: |
           mkdir -p build-src
           unzip -q "$ARCHIVE" -d build-src
 
-          echo "Extracted project files:"
+          echo "Extracted files:"
           ls -la build-src
 
       - name: Locate Android project
@@ -55,7 +55,7 @@ jobs:
 
           if [ ! -d "$PROJECT_DIR/web" ]; then
             echo "ERROR: Web project folder not found."
-            find build-src -maxdepth 4 -type d
+            find build-src -maxdepth 5 -type d
             exit 1
           fi
 
@@ -86,7 +86,8 @@ jobs:
         run: |
           mkdir -p "$PROJECT_DIR/android/app/src/main/assets"
           rm -rf "$PROJECT_DIR/android/app/src/main/assets/"*
-          cp -R "$PROJECT_DIR/web/dist/." "$PROJECT_DIR/android/app/src/main/assets/"
+          cp -R "$PROJECT_DIR/web/dist/." \
+            "$PROJECT_DIR/android/app/src/main/assets/"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -94,14 +95,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
       - name: Build Android APK
         run: |
-          gradle -p "$PROJECT_DIR/android" :app:assembleDebug
+          cd "$PROJECT_DIR/android"
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug
+          else
+            echo "Gradle wrapper not found. Using installed Gradle."
+            echo "ERROR: This project needs a Gradle wrapper."
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -109,4 +114,5 @@ jobs:
           name: CoverStudio-debug-apk
           path: build-src/CoverStudio_Android_Offline_Updated/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
           
