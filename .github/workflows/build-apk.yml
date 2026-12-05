@@ -18,17 +18,53 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check project archive
+      - name: Find project archive
         run: |
-          if [ ! -f "CoverStudio_Android_Offline_Sliders_Geometry.zip" ]; then
-            echo "ERROR: Project ZIP archive not found!"
-            echo "Upload CoverStudio_Android_Offline_Sliders_Geometry.zip to the repository root."
+          echo "Files in repository:"
+          ls -la
+
+          ARCHIVE=$(find . -maxdepth 1 -type f \
+            -name 'CoverStudio_Android_Offline_Sliders_Geometry*' \
+            | head -n 1)
+
+          if [ -z "$ARCHIVE" ]; then
+            echo "ERROR: Project archive not found!"
             exit 1
           fi
 
+          echo "Found archive: $ARCHIVE"
+
+          if ! unzip -t "$ARCHIVE" > /dev/null 2>&1; then
+            echo "ERROR: The project archive is not a valid ZIP file."
+            exit 1
+          fi
+
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+
       - name: Extract project archive
         run: |
-          unzip -q CoverStudio_Android_Offline_Sliders_Geometry.zip -d build-src
+          mkdir -p build-src
+          unzip -q "$ARCHIVE" -d build-src
+
+          echo "Extracted project files:"
+          ls -la build-src
+
+      - name: Locate Android project
+        run: |
+          PROJECT_DIR="build-src/CoverStudio_Android_Offline_Updated"
+
+          if [ ! -d "$PROJECT_DIR/web" ]; then
+            echo "ERROR: Web project folder not found."
+            find build-src -maxdepth 4 -type d
+            exit 1
+          fi
+
+          if [ ! -d "$PROJECT_DIR/android" ]; then
+            echo "ERROR: Android project folder not found."
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -45,9 +81,9 @@ jobs:
 
       - name: Copy web application to Android
         run: |
-          mkdir -p build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets
-          rm -rf build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/*
-          cp -R build-src/CoverStudio_Android_Offline_Updated/web/dist/. build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/
+          mkdir -p "$PROJECT_DIR/android/app/src/main/assets"
+          rm -rf "$PROJECT_DIR/android/app/src/main/assets/"*
+          cp -R "$PROJECT_DIR/web/dist/." "$PROJECT_DIR/android/app/src/main/assets/"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -62,7 +98,7 @@ jobs:
 
       - name: Build Android APK
         run: |
-          gradle -p build-src/CoverStudio_Android_Offline_Updated/android :app:assembleDebug
+          gradle -p "$PROJECT_DIR/android" :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
