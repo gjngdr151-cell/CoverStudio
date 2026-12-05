@@ -4,38 +4,39 @@ name: Build Cover Studio APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      
-            - name: Extract updated project
+      - name: Extract updated project
         run: |
           unzip -q CoverStudio_Android_Offline_Updated_ANIMATED.zip -d build-src
-          
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
+      - name: Install web dependencies
+        working-directory: build-src/CoverStudio_Android_Offline_Updated/web
+        run: npm install --legacy-peer-deps
+
       - name: Build offline web app
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
-        run: |
-          npm pkg set "devDependencies.esbuild=^0.28.0"
-          npm install
-          npm run build
+        run: npm run build -- --base=./
 
       - name: Copy web build into Android assets
+        working-directory: build-src/CoverStudio_Android_Offline_Updated/web
         run: |
-          mkdir -p build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets
-          rm -rf build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/*
-          cp -R build-src/CoverStudio_Android_Offline_Updated/web/dist/. build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/
+          rm -rf ../android/app/src/main/assets/*
+          cp -a dist/. ../android/app/src/main/assets/
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -49,7 +50,8 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle -p build-src/CoverStudio_Android_Offline_Updated/android :app:assembleDebug
+        working-directory: build-src/CoverStudio_Android_Offline_Updated/android
+        run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
