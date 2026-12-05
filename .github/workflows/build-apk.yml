@@ -9,28 +9,48 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract updated project
+        run: unzip -q CoverStudio_Android_Offline_Updated.zip -d build-src
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build offline web app
+        working-directory: build-src/CoverStudio_Android_Offline_Updated/web
+        run: |
+          npm install
+          npm run build
+
+      - name: Copy web build into Android assets
+        run: |
+          mkdir -p build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets
+          rm -rf build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/*
+          cp -R build-src/CoverStudio_Android_Offline_Updated/web/dist/. build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project
-        run: |
-          unzip -q CoverStudio_Android_Offline_Project_FIXED.zip -d build-src
-
       - name: Build debug APK
-        working-directory: build-src/CoverStudio_Android_Offline
-        run: gradle :app:assembleDebug
+        run: gradle -p build-src/CoverStudio_Android_Offline_Updated/android :app:assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: CoverStudio-debug-apk
-          path: build-src/CoverStudio_Android_Offline/app/build/outputs/apk/debug/app-debug.apk
+          path: build-src/CoverStudio_Android_Offline_Updated/android/app/build/outputs/apk/debug/app-debug.apk
           
