@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,45 +18,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract updated project
-        run: unzip -q CoverStudio_Android_Offline_Sliders_Geometry.zip -d build-src
+      - name: Check project archive
+        run: |
+          if [ ! -f "CoverStudio_Android_Offline_Sliders_Geometry.zip" ]; then
+            echo "ERROR: Project ZIP archive not found!"
+            echo "Upload CoverStudio_Android_Offline_Sliders_Geometry.zip to the repository root."
+            exit 1
+          fi
+
+      - name: Extract project archive
+        run: |
+          unzip -q CoverStudio_Android_Offline_Sliders_Geometry.zip -d build-src
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Install web dependencies
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
-        run: npm install --legacy-peer-deps
+        run: npm install --no-audit --no-fund
 
-      - name: Build offline web app
+      - name: Build web application
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
-        run: npm run build -- --base=./
+        run: npm run build
 
-      - name: Copy web build into Android assets
-        working-directory: build-src/CoverStudio_Android_Offline_Updated/web
+      - name: Copy web application to Android
         run: |
-          rm -rf ../android/app/src/main/assets/*
-          cp -a dist/. ../android/app/src/main/assets/
+          mkdir -p build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets
+          rm -rf build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/*
+          cp -R build-src/CoverStudio_Android_Offline_Updated/web/dist/. build-src/CoverStudio_Android_Offline_Updated/android/app/src/main/assets/
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
-      - name: Build debug APK
-        working-directory: build-src/CoverStudio_Android_Offline_Updated/android
-        run: gradle assembleDebug
+      - name: Build Android APK
+        run: |
+          gradle -p build-src/CoverStudio_Android_Offline_Updated/android :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CoverStudio-debug-apk
           path: build-src/CoverStudio_Android_Offline_Updated/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           
