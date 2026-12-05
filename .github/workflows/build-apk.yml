@@ -71,9 +71,16 @@ jobs:
         with:
           node-version: "22"
 
+      
       - name: Install web dependencies
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
-        run: npm install --no-audit --no-fund
+        run: |
+          echo "Node version:"
+          node --version
+          echo "NPM version:"
+          npm --version
+          npm install --no-audit --no-fund --legacy-peer-deps
+
 
       - name: Build web application
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
