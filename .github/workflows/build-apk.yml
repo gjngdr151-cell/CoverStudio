@@ -20,16 +20,25 @@ jobs:
 
       - name: Find project archive
         run: |
+          echo "Repository files:"
+          ls -la
+
           ARCHIVE=$(find . -maxdepth 1 -type f \
-            -name 'CoverStudio_Android_Offline_Dock500_SliderFocus*.zip' \
+            -name 'CoverStudio_Android_Offline_Dock500_SliderFocus_NoWorkspaceBlur*.zip' \
             | head -n 1)
 
           if [ -z "$ARCHIVE" ]; then
-            echo "ERROR: Project archive not found!"
+            echo "ERROR: Updated project archive not found!"
             exit 1
           fi
 
-          unzip -t "$ARCHIVE"
+          echo "Found archive: $ARCHIVE"
+
+          if ! unzip -t "$ARCHIVE"; then
+            echo "ERROR: ZIP archive is damaged."
+            exit 1
+          fi
+
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
 
       - name: Extract project
@@ -37,18 +46,21 @@ jobs:
           mkdir -p build-src
           unzip -q "$ARCHIVE" -d build-src
 
+          echo "Extracted files:"
+          ls -la build-src
+
       - name: Locate Android project
         run: |
           PROJECT_DIR="build-src/CoverStudio_Android_Offline_Updated"
 
           if [ ! -d "$PROJECT_DIR/web" ]; then
-            echo "ERROR: Web folder not found"
+            echo "ERROR: Web project folder not found."
             find build-src -maxdepth 5 -type d
             exit 1
           fi
 
           if [ ! -d "$PROJECT_DIR/android" ]; then
-            echo "ERROR: Android folder not found"
+            echo "ERROR: Android project folder not found."
             exit 1
           fi
 
@@ -61,7 +73,10 @@ jobs:
 
       - name: Install web dependencies
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: |
+          node --version
+          npm --version
+          npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Build web application
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
