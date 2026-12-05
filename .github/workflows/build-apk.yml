@@ -17,7 +17,7 @@ jobs:
 
       - name: Extract updated project
         run: |
-          unzip -q CoverStudio_Android_Offline_Updated_ANIMATED_FIXED.zip -d build-src
+          unzip -q CoverStudio_Android_Offline_Updated_SOFT_DOCK_GLOW.zip -d build-src
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
