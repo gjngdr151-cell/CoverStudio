@@ -25,6 +25,7 @@ jobs:
       - name: Build offline web app
         working-directory: build-src/CoverStudio_Android_Offline_Updated/web
         run: |
+          npm pkg set "devDependencies.esbuild=^0.28.0"
           npm install
           npm run build
 
