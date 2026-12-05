@@ -1,3 +1,4 @@
+
 name: Build Cover Studio APK
 
 on:
@@ -17,68 +18,74 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate or extract Cover Studio project
-        id: project
-        shell: bash
+      - name: Extract updated project
         run: |
           set -euo pipefail
 
-          if [ -f "web/package.json" ] && [ -d "android" ]; then
-            PROJECT_DIR="."
-          else
-            mkdir -p build-src
-            ARCHIVE=$(find . -maxdepth 1 -type f \
-              -name 'CoverStudio_Android_Offline_Dock500_SliderFocus_NoWorkspaceBlur*.zip' \
-              | head -n 1)
+          ARCHIVE="CoverStudio_stage1.zip"
 
-            if [ -z "$ARCHIVE" ]; then
-              echo "ERROR: Updated Cover Studio ZIP archive was not found in repository root."
-              ls -la
-              exit 1
-            fi
-
-            echo "Using archive: $ARCHIVE"
-            unzip -t "$ARCHIVE"
-            unzip -q "$ARCHIVE" -d build-src
-
-            PROJECT_DIR=$(find build-src -type f -path '*/web/package.json' \
-              -print -quit | sed 's#/web/package.json$##')
-
-            if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR/android" ]; then
-              echo "ERROR: ZIP must contain web/ and android/ folders."
-              find build-src -maxdepth 5 -type d
-              exit 1
-            fi
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "ERROR: $ARCHIVE not found in repository root."
+            ls -la
+            exit 1
           fi
 
-          echo "Building project at: $PROJECT_DIR"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          unzip -t "$ARCHIVE"
+
+          mkdir -p stage1
+          unzip -q "$ARCHIVE" -d stage1
+
+          if [ -f "stage1/package.json" ]; then
+            PROJECT_DIR="stage1"
+          else
+            PACKAGE_FILE=$(find stage1 -maxdepth 4 -type f -name package.json | head -n 1)
+
+            if [ -z "$PACKAGE_FILE" ]; then
+              echo "ERROR: package.json not found in archive."
+              find stage1 -maxdepth 3 -type f | head -n 100
+              exit 1
+            fi
+
+            PROJECT_DIR=$(dirname "$PACKAGE_FILE")
+          fi
+
+          test -d "$PROJECT_DIR/src"
+          test -d "$PROJECT_DIR/android/app/src/main"
+
+          cp -a "$PROJECT_DIR"/. .
+
+          test -f package.json
+          test -f android/app/src/main/AndroidManifest.xml
+
+          echo "Updated project extracted successfully."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install web dependencies
-        working-directory: ${{ steps.project.outputs.project_dir }}/web
+      - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Run project tests
-        working-directory: ${{ steps.project.outputs.project_dir }}/web
+      - name: Run tests
         run: npm test
 
-      - name: Build offline web application
-        working-directory: ${{ steps.project.outputs.project_dir }}/web
+      - name: Check TypeScript
+        run: npm run lint
+
+      - name: Build web application
         run: npm run build
 
       - name: Copy web build into Android assets
         run: |
           set -euo pipefail
-          ASSETS="$PROJECT_DIR/android/app/src/main/assets"
+
+          ASSETS="android/app/src/main/assets"
           mkdir -p "$ASSETS"
+
           find "$ASSETS" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp -R "$PROJECT_DIR/web/dist/." "$ASSETS/"
+
+          cp -R dist/. "$ASSETS/"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -92,13 +99,13 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build Android APK
-        run: gradle -p "$PROJECT_DIR/android" :app:assembleDebug
+        run: gradle -p android :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CoverStudio-debug-apk
-          path: ${{ steps.project.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
           
