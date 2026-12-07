@@ -1,0 +1,1408 @@
+import type { IconDocument, IconLayer } from '../types/iconStudio';
+import type {
+  IconOverlayFit,
+  IconOverlayStyle,
+  IconPlateMode,
+  IconPlatePresetId,
+  IconSettings,
+  IconShape,
+} from '../types/studio';
+import { adjustHexColor, clamp, renderLiveGradient } from './color';
+import { applyLiquidGlassRefraction } from './coverRenderer';
+import { sanitizeFilename } from './zip';
+
+export const MIN_ICON_SIZE = 192;
+export const MAX_ICON_SIZE = 500;
+export const ICON_EXPORT_SIZES = [192, 256, 384, 500];
+export const ICON_PREVIEW_SIZES = [72, 56, 40, 28];
+
+export const ICON_PLATE_BORDER_ALT_SRC = '/assets/aistudio/icon_borderALT_a4a82254.png';
+export const ICON_PLATE_BORDER_SRC = '/assets/aistudio/icon_border_de1ae8a2.png';
+
+export interface IconPlatePresetDefinition {
+  id: IconPlatePresetId;
+  label: string;
+  sub: string;
+  src?: string;
+  badge?: string;
+}
+
+export const ICON_PLATE_PRESETS: IconPlatePresetDefinition[] = [
+  { id: 'borderAlt', label: 'Акриловая', sub: 'Мягкий матовый акрил' },
+  { id: 'border', label: 'Световой бортик', sub: 'Тонкая стеклянная кромка' },
+  { id: 'both', label: 'Кристалл', sub: 'Объёмное стекло и двойной кант' },
+  { id: 'dark', label: 'Тёмный акрил', sub: 'Глубокий графит' },
+  { id: 'glass', label: 'Жидкое стекло', sub: 'Прозрачная линза' },
+  { id: 'pearl', label: 'Жемчуг', sub: 'Светлый перламутр' },
+  { id: 'neon', label: 'Неон', sub: 'Яркий цветной ореол' },
+  { id: 'ceramic', label: 'Керамика', sub: 'Мягкая матовая поверхность' },
+  { id: 'aurora', label: 'Аврора', sub: 'Переливчатый градиент' },
+  { id: 'titanium', label: 'Титан', sub: 'Металлическая окантовка' },
+];
+
+export const DEFAULT_ICON_SETTINGS: IconSettings = {
+  name: 'app-icon',
+  size: 500,
+  shape: 'squircle',
+  padding: 0,
+  bgMode: 'solid',
+  backgroundOpacity: 100,
+  solidColor: '#1b1c1f',
+  solidDepth: false,
+  referenceGradient: {
+    style: 'bluePulse',
+    colors: ['#74beff', '#2a41cc', '#070a1d'],
+    softness: 72,
+    intensity: 100,
+  },
+  bgPhotoZoom: 100,
+  bgPhotoX: 0,
+  bgPhotoY: 0,
+  bgPhotoBlur: 0,
+  bgPhotoBrightness: 100,
+  plateEnabled: false,
+  platePreset: 'borderAlt',
+  plateMode: 'background',
+  plateOpacity: 100,
+  plateScale: 100,
+  plateBlur: 0,
+  plateMatchShape: true,
+  plateTintEnabled: false,
+  plateTintColor: '#ffffff',
+  customPlateUrl: null,
+  rimGloss: 55,
+  showLiquidGlass: false,
+  glassEdge: 42,
+  glassWave: 18,
+  overlayScale: 62,
+  overlayX: 0,
+  overlayY: 0,
+  overlayRotation: 0,
+  overlayOpacity: 100,
+  overlayShadow: 28,
+  overlayTintEnabled: false,
+  overlayTintColor: '#ffffff',
+  overlayBlend: 'source-over',
+  overlayFit: 'auto',
+  overlayStyle: 'none',
+  overlayStyleDepth: 68,
+  overlayStyleGloss: 78,
+  overlayStyleLight: 315,
+  clipOverlayToMask: true,
+  stageBackdrop: 'checker',
+};
+
+export const ICON_SOLID_SWATCHES = [
+  { name: 'Графит', hex: '#1b1c1f' },
+  { name: 'Обсидиан', hex: '#0d0e11' },
+  { name: 'Снег', hex: '#f4f5f8' },
+  { name: 'Индиго', hex: '#2e38d6' },
+  { name: 'Кобальт', hex: '#1d4ed8' },
+  { name: 'Изумруд', hex: '#0f766e' },
+  { name: 'Рубин', hex: '#be123c' },
+  { name: 'Янтарь', hex: '#d97706' },
+];
+
+export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
+  { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
+  { id: 'ios', label: 'iOS', sub: 'Apple' },
+  { id: 'circle', label: 'Круг', sub: 'Pixel' },
+  { id: 'square', label: 'Квадрат', sub: 'Ровный' },
+];
+
+export const ICON_BLEND_OPTIONS = [
+  { id: 'source-over', label: 'Обычный' },
+  { id: 'screen', label: 'Экран (свечение)' },
+  { id: 'multiply', label: 'Умножение' },
+  { id: 'overlay', label: 'Перекрытие' },
+];
+
+export const ICON_FIT_OPTIONS: { id: Exclude<IconOverlayFit, 'manual'>; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Авто', hint: 'Баланс под форму' },
+  { id: 'contain', label: 'Вписать', hint: 'Максимум без обрезки' },
+  { id: 'compact', label: 'Компактно', hint: 'С широкими полями' },
+  { id: 'cover', label: 'Заполнить', hint: 'От края до края' },
+  { id: 'stretch', label: 'Растянуть', hint: 'По всей маске' },
+];
+
+export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
+  { id: 'none', label: 'Оригинал', hint: 'Без обработки' },
+  { id: 'bevel', label: 'Объём 3D', hint: 'Мягкий глянцевый рельеф и блик по краям' },
+  { id: 'enamel', label: 'Эмаль', hint: 'Насыщенный влажный глянец и чёткий блик' },
+  { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
+  { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
+  { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
+];
+
+export function clampIconSize(size: number): number {
+  return Number.isFinite(size) ? clamp(Math.round(size), MIN_ICON_SIZE, MAX_ICON_SIZE) : MAX_ICON_SIZE;
+}
+
+export function formatIconFilename(name: string, size: number): string {
+  const safe = sanitizeFilename(name || 'app-icon', 'app-icon');
+  return `${safe}_${clampIconSize(size)}x${clampIconSize(size)}.png`;
+}
+
+export function fallbackIconFitScale(w: number, h: number, shape: IconShape, fit: IconOverlayFit): number {
+  const nw = Math.max(1, w || 1);
+  const nh = Math.max(1, h || 1);
+  const maxDim = Math.max(nw, nh);
+  const minDim = Math.min(nw, nh);
+  if (fit === 'stretch') return 100;
+  if (fit === 'cover') return clamp(Math.round((maxDim / minDim) * 100), 100, 250);
+  const ix = nw / maxDim;
+  const iy = nh / maxDim;
+  let bound = 1;
+  if (shape === 'circle') bound = 1 / Math.hypot(ix, iy);
+  else if (shape === 'squircle') bound = 1 / Math.pow(Math.pow(ix, 2.85) + Math.pow(iy, 2.85), 1 / 2.85);
+  else if (shape === 'ios') bound = 1 / Math.pow(Math.pow(ix, 4.9) + Math.pow(iy, 4.9), 1 / 4.9);
+  const targetRatio = fit === 'contain' ? 0.93 : fit === 'compact' ? 0.58 : 0.78;
+  return clamp(Math.round(bound * targetRatio * 100), 15, 180);
+}
+
+const ALPHA_FIT_THRESHOLD = 24;
+const FIT_SAMPLE_DIM = 192;
+
+function superellipseNorm(x: number, y: number, shape: IconShape): number {
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  if (shape === 'square') return Math.max(ax, ay);
+  if (shape === 'circle') return Math.hypot(ax, ay);
+  const n = shape === 'squircle' ? 2.85 : 4.9;
+  return Math.pow(Math.pow(ax, n) + Math.pow(ay, n), 1 / n);
+}
+
+export function computeIconFit(
+  alpha: Uint8ClampedArray,
+  w: number,
+  h: number,
+  shape: IconShape,
+  fit: IconOverlayFit
+): { overlayScale: number; overlayX: number; overlayY: number } {
+  const rw = Math.max(1, Math.round(w));
+  const rh = Math.max(1, Math.round(h));
+  if (alpha.length < rw * rh) {
+    return { overlayScale: fallbackIconFitScale(rw, rh, shape, fit), overlayX: 0, overlayY: 0 };
+  }
+
+  let minX = rw;
+  let maxX = -1;
+  let minY = rh;
+  let maxY = -1;
+  let mass = 0;
+  let massX = 0;
+  let massY = 0;
+
+  for (let y = 0; y < rh; y++) {
+    const row = y * rw;
+    for (let x = 0; x < rw; x++) {
+      const a = alpha[row + x];
+      if (a >= ALPHA_FIT_THRESHOLD) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        mass += a;
+        massX += (x + 0.5) * a;
+        massY += (y + 0.5) * a;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY || mass === 0) {
+    return { overlayScale: fallbackIconFitScale(rw, rh, shape, fit), overlayX: 0, overlayY: 0 };
+  }
+
+  const bw = maxX - minX + 1;
+  const bh = maxY - minY + 1;
+  const cxBox = (minX + maxX + 1) * 0.5;
+  const cyBox = (minY + maxY + 1) * 0.5;
+  const cxMass = massX / mass;
+  const cyMass = massY / mass;
+  const maxDim = Math.max(rw, rh);
+  const halfMax = maxDim * 0.5;
+  const clampOffset = (v: number) => clamp(Math.round(v), -100, 100);
+
+  if (fit === 'stretch') {
+    const rx = cxBox / rw;
+    const ry = cyBox / rh;
+    const scale = clamp(Math.round(Math.max(rw / bw, rh / bh) * 100), 100, 250);
+    const k = scale / 100;
+    return {
+      overlayScale: scale,
+      overlayX: clampOffset((0.5 - rx) * k * 200),
+      overlayY: clampOffset((0.5 - ry) * k * 200),
+    };
+  }
+
+  if (fit === 'cover') {
+    const scale = clamp(Math.round((maxDim / Math.min(bw, bh)) * 100), 100, 250);
+    const k = scale / 100;
+    return {
+      overlayScale: scale,
+      overlayX: clampOffset((0.5 - cxBox / rw) * k * (rw / maxDim) * 200),
+      overlayY: clampOffset((0.5 - cyBox / rh) * k * (rh / maxDim) * 200),
+    };
+  }
+
+  const anchorX = cxBox * 0.68 + cxMass * 0.32;
+  const anchorY = cyBox * 0.68 + cyMass * 0.32;
+  let maxNorm = 0;
+
+  for (let y = minY; y <= maxY; y++) {
+    const row = y * rw;
+    const ny = (y + 0.5 - anchorY) / halfMax;
+    for (let x = minX; x <= maxX; x++) {
+      if (alpha[row + x] >= ALPHA_FIT_THRESHOLD) {
+        const nx = (x + 0.5 - anchorX) / halfMax;
+        const d = superellipseNorm(nx, ny, shape);
+        if (d > maxNorm) maxNorm = d;
+      }
+    }
+  }
+
+  if (maxNorm < 1e-4) {
+    return { overlayScale: fallbackIconFitScale(rw, rh, shape, fit), overlayX: 0, overlayY: 0 };
+  }
+
+  const fillTarget = fit === 'contain' ? 0.91 : fit === 'compact' ? 0.56 : 0.76;
+  const scale = clamp(Math.round((fillTarget / maxNorm) * 100), 15, 250);
+  const k = scale / 100;
+  return {
+    overlayScale: scale,
+    overlayX: clampOffset((0.5 - anchorX / rw) * k * (rw / maxDim) * 200),
+    overlayY: clampOffset((0.5 - anchorY / rh) * k * (rh / maxDim) * 200),
+  };
+}
+
+const fitSampleCache = new WeakMap<HTMLImageElement, { w: number; h: number; alpha: Uint8ClampedArray }>();
+let fitCanvas: HTMLCanvasElement | null = null;
+let fitCtx: CanvasRenderingContext2D | null = null;
+
+export function computeIconFitFromImage(
+  img: HTMLImageElement,
+  shape: IconShape,
+  fit: IconOverlayFit
+): { overlayScale: number; overlayX: number; overlayY: number } {
+  const nw = img.naturalWidth || 0;
+  const nh = img.naturalHeight || 0;
+  if (nw === 0 || nh === 0) return { overlayScale: 62, overlayX: 0, overlayY: 0 };
+
+  let cached = fitSampleCache.get(img);
+  if (!cached) {
+    const ratio = Math.min(1, FIT_SAMPLE_DIM / Math.max(nw, nh));
+    const sw = Math.max(1, Math.round(nw * ratio));
+    const sh = Math.max(1, Math.round(nh * ratio));
+    try {
+      if (!fitCanvas) {
+        fitCanvas = document.createElement('canvas');
+        fitCtx = fitCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (!fitCanvas || !fitCtx) {
+        return { overlayScale: fallbackIconFitScale(nw, nh, shape, fit), overlayX: 0, overlayY: 0 };
+      }
+      if (fitCanvas.width !== sw || fitCanvas.height !== sh) {
+        fitCanvas.width = sw;
+        fitCanvas.height = sh;
+      }
+      fitCtx.clearRect(0, 0, sw, sh);
+      fitCtx.drawImage(img, 0, 0, sw, sh);
+      const imgData = fitCtx.getImageData(0, 0, sw, sh).data;
+      const alpha = new Uint8ClampedArray(sw * sh);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = imgData[i * 4 + 3];
+      cached = { w: sw, h: sh, alpha };
+      fitSampleCache.set(img, cached);
+    } catch {
+      return { overlayScale: fallbackIconFitScale(nw, nh, shape, fit), overlayX: 0, overlayY: 0 };
+    }
+  }
+
+  return computeIconFit(cached.alpha, cached.w, cached.h, shape, fit);
+}
+
+function edt1D(f: Float32Array, n: number, d: Float32Array, v: Int32Array, z: Float32Array): void {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -1e12;
+  z[1] = 1e12;
+  for (let q = 1; q < n; q++) {
+    const fq = f[q];
+    let s = (fq + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = (fq + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = 1e12;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const diff = q - v[k];
+    d[q] = diff * diff + f[v[k]];
+  }
+}
+
+function computeDistanceField(rgba: Uint8ClampedArray, w: number, h: number, threshold = 128): Float32Array {
+  const pw = w + 2;
+  const ph = h + 2;
+  const maxDim = Math.max(pw, ph);
+  const grid = new Float32Array(pw * ph);
+  for (let y = 0; y < ph; y++) {
+    const row = y * pw;
+    for (let x = 0; x < pw; x++) {
+      if (x === 0 || y === 0 || x === pw - 1 || y === ph - 1) {
+        grid[row + x] = 0;
+      } else {
+        const a = rgba[((y - 1) * w + (x - 1)) * 4 + 3];
+        grid[row + x] = a >= threshold ? 1e12 : 0;
+      }
+    }
+  }
+
+  const f = new Float32Array(maxDim);
+  const d = new Float32Array(maxDim);
+  const v = new Int32Array(maxDim);
+  const z = new Float32Array(maxDim + 1);
+
+  for (let x = 0; x < pw; x++) {
+    for (let y = 0; y < ph; y++) f[y] = grid[y * pw + x];
+    edt1D(f, ph, d, v, z);
+    for (let y = 0; y < ph; y++) grid[y * pw + x] = d[y];
+  }
+  for (let y = 0; y < ph; y++) {
+    const row = y * pw;
+    for (let x = 0; x < pw; x++) f[x] = grid[row + x];
+    edt1D(f, pw, d, v, z);
+    for (let x = 0; x < pw; x++) grid[row + x] = d[x];
+  }
+
+  const dist = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const pRow = (y + 1) * pw + 1;
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const a = rgba[(row + x) * 4 + 3];
+      if (a === 0) {
+        dist[row + x] = 0;
+      } else {
+        const rawDist = Math.sqrt(grid[pRow + x]);
+        const frac = a < 255 ? Math.max(0, (a / 255) * 0.85) : 0;
+        dist[row + x] = rawDist > 0 ? Math.max(0, rawDist - 0.35 + (a < 255 ? frac * 0.4 : 0)) : frac * 0.5;
+      }
+    }
+  }
+  return dist;
+}
+
+function blurScalarField(buf: Float32Array, tmp: Float32Array, w: number, h: number, passes = 1): void {
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      tmp[row] = (buf[row] * 3 + buf[row + Math.min(1, w - 1)]) * 0.25;
+      for (let x = 1; x < w - 1; x++) {
+        tmp[row + x] = (buf[row + x - 1] + buf[row + x] * 2 + buf[row + x + 1]) * 0.25;
+      }
+      if (w > 1) tmp[row + w - 1] = (buf[row + w - 2] + buf[row + w - 1] * 3) * 0.25;
+    }
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      const up = Math.max(0, y - 1) * w;
+      const dn = Math.min(h - 1, y + 1) * w;
+      for (let x = 0; x < w; x++) {
+        buf[row + x] = (tmp[up + x] + tmp[row + x] * 2 + tmp[dn + x]) * 0.25;
+      }
+    }
+  }
+}
+
+function byteClamp(v: number): number {
+  return v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v);
+}
+
+export function applyOverlayRelief(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  options: { style: IconOverlayStyle; depth: number; gloss: number; lightAngle: number }
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(rgba);
+  if (options.style === 'none' || w < 2 || h < 2) return out;
+
+  const total = w * h;
+  const depth = clamp(options.depth / 100, 0.1, 1);
+  const gloss = clamp(options.gloss / 100, 0, 1);
+  const dist = computeDistanceField(rgba, w, h, 118);
+
+  let maxDist = 0;
+  let topY = h;
+  let botY = 0;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const d = dist[row + x];
+      if (d > maxDist) maxDist = d;
+      if (rgba[(row + x) * 4 + 3] >= 24) {
+        if (y < topY) topY = y;
+        if (y > botY) botY = y;
+      }
+    }
+  }
+  if (maxDist < 0.5) return out;
+
+  const minDim = Math.min(w, h);
+  const spanY = Math.max(1, botY - topY);
+  const radiusFactor =
+    options.style === 'clay'
+      ? 0.115
+      : options.style === 'glass'
+        ? 0.085
+        : options.style === 'neon'
+          ? 0.068
+          : options.style === 'enamel'
+            ? 0.052
+            : 0.058;
+  const bevelWidth = Math.max(2.5, Math.min(maxDist * 0.88, minDim * (radiusFactor * (0.42 + depth * 0.88))));
+
+  const height = new Float32Array(total);
+  const lumFine = new Float32Array(total);
+  const lumCoarse = new Float32Array(total);
+  const tmp = new Float32Array(total);
+
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    if (rgba[p + 3] > 0) {
+      const t = Math.min(1, dist[i] / bevelWidth);
+      const inv = 1 - t;
+      const dome = Math.sqrt(Math.max(0, 1 - inv * inv));
+      const smooth = t * t * (3 - 2 * t);
+      height[i] = options.style === 'clay' ? dome * 0.65 + smooth * 0.35 : dome * 0.84 + smooth * 0.16;
+      const lum = (0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]) / 255;
+      lumFine[i] = lum;
+      lumCoarse[i] = lum;
+    }
+  }
+
+  blurScalarField(height, tmp, w, h, clamp(Math.round(bevelWidth * 0.16), 1, 3));
+  blurScalarField(lumFine, tmp, w, h, 2);
+  blurScalarField(lumCoarse, tmp, w, h, clamp(Math.round(bevelWidth * 0.55), 5, 12));
+
+  const angleRad = ((options.lightAngle - 90) * Math.PI) / 180;
+  const lxRaw = Math.cos(angleRad);
+  const lyRaw = Math.sin(angleRad);
+  const lzRaw = options.style === 'clay' ? 0.68 : 0.42;
+  const lLen = Math.hypot(lxRaw, lyRaw, lzRaw);
+  const lx = lxRaw / lLen;
+  const ly = lyRaw / lLen;
+  const lz = lzRaw / lLen;
+
+  const hLen = Math.hypot(lx, ly, lz + 1);
+  const hx = lx / hLen;
+  const hy = ly / hLen;
+  const hz = (lz + 1) / hLen;
+
+  const rxRaw = -lx * 0.92;
+  const ryRaw = -ly * 0.92;
+  const rzRaw = 0.42;
+  const rLen = Math.hypot(rxRaw, ryRaw, rzRaw);
+  const rlx = rxRaw / rLen;
+  const rly = ryRaw / rLen;
+  const rlz = rzRaw / rLen;
+
+  const rhLen = Math.hypot(rlx, rly, rlz + 1);
+  const rhx = rlx / rhLen;
+  const rhy = rly / rhLen;
+  const rhz = (rlz + 1) / rhLen;
+
+  const slopeScale = bevelWidth * (0.52 + depth * 0.72);
+  const detailAmp =
+    options.style === 'bevel' || options.style === 'enamel'
+      ? 0.95 * depth
+      : options.style === 'clay'
+        ? 0.55 * depth
+        : 0.45 * depth;
+
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    const up = Math.max(0, y - 1) * w;
+    const dn = Math.min(h - 1, y + 1) * w;
+    const yNorm = (y - topY) / spanY;
+
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      const p = idx * 4;
+      const alpha = rgba[p + 3];
+      if (alpha === 0) continue;
+
+      const left = Math.max(0, x - 1);
+      const right = Math.min(w - 1, x + 1);
+      const gxH = (height[up + right] + 2 * height[row + right] + height[dn + right] - (height[up + left] + 2 * height[row + left] + height[dn + left])) * 0.25;
+      const gyH = (height[dn + left] + 2 * height[dn + x] + height[dn + right] - (height[up + left] + 2 * height[up + x] + height[up + right])) * 0.25;
+
+      const d = dist[idx];
+      let gxL = 0;
+      let gyL = 0;
+      let embossUp = 0;
+      let embossDn = 0;
+
+      if (d > 2.5) {
+        const innerFade = Math.min(1, (d - 2.5) / 3.5);
+        const gxF = (lumFine[up + right] + 2 * lumFine[row + right] + lumFine[dn + right] - (lumFine[up + left] + 2 * lumFine[row + left] + lumFine[dn + left])) * 0.25;
+        const gyF = (lumFine[dn + left] + 2 * lumFine[dn + x] + lumFine[dn + right] - (lumFine[up + left] + 2 * lumFine[up + x] + lumFine[up + right])) * 0.25;
+        const gxC = (lumCoarse[up + right] + 2 * lumCoarse[row + right] + lumCoarse[dn + right] - (lumCoarse[up + left] + 2 * lumCoarse[row + left] + lumCoarse[dn + left])) * 0.25;
+        const gyC = (lumCoarse[dn + left] + 2 * lumCoarse[dn + x] + lumCoarse[dn + right] - (lumCoarse[up + left] + 2 * lumCoarse[up + x] + lumCoarse[up + right])) * 0.25;
+        gxL = (gxF * 0.65 + gxC * 1.45) * detailAmp * innerFade;
+        gyL = (gyF * 0.65 + gyC * 1.45) * detailAmp * innerFade;
+        const diff = lumFine[idx] - lumCoarse[idx];
+        if (diff > 0.025) embossUp = Math.min(1, diff * 2.4) * innerFade;
+        else if (diff < -0.025) embossDn = Math.min(1, -diff * 2.1) * innerFade;
+      }
+
+      const sx = -(gxH * slopeScale + gxL * 5.2);
+      const sy = -(gyH * slopeScale + gyL * 5.2);
+      const nLen = Math.hypot(sx, sy, 1);
+      const nx = sx / nLen;
+      const ny = sy / nLen;
+      const nz = 1 / nLen;
+
+      let r = rgba[p] / 255;
+      let g = rgba[p + 1] / 255;
+      let b = rgba[p + 2] / 255;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      const t = Math.min(1, d / bevelWidth);
+      const invT = 1 - t;
+      const rimWidth = Math.max(1.3, bevelWidth * 0.18);
+      const rimMask = d < rimWidth ? 1 - d / rimWidth : 0;
+      const edgeBand = (t - 0.29) / 0.21;
+      const ringProfile = Math.exp(-edgeBand * edgeBand * 1.9);
+
+      const nDotL = nx * lx + ny * ly + nz * lz;
+      const specA = Math.max(0, nx * hx + ny * hy + nz * hz);
+      const specB = Math.max(0, nx * rhx + ny * rhy + nz * rhz);
+      const fresnel = Math.pow(Math.max(0, 1 - nz), 1.4);
+      const crease = Math.min(1, Math.hypot(gxL, gyL) * 5.5);
+
+      if (options.style === 'bevel' || options.style === 'enamel') {
+        const enamel = options.style === 'enamel';
+        const topGrad = (0.48 - yNorm) * (enamel ? 0.14 : 0.11);
+        const satBoost = enamel ? 1.14 : 1.07;
+        r = clamp(lum + (r - lum) * satBoost, 0, 1);
+        g = clamp(lum + (g - lum) * satBoost, 0, 1);
+        b = clamp(lum + (b - lum) * satBoost, 0, 1);
+
+        const diffTerm = (nDotL - 0.58) * (enamel ? 0.28 : 0.22) * (0.45 + depth * 0.55);
+        const whiteWeight = Math.max(0, (lum - 0.7) / 0.3);
+        const shade = Math.max(0, -diffTerm) + rimMask * (enamel ? 0.28 : 0.22) * (0.45 + depth * 0.55) + embossDn * 0.18 * depth;
+
+        r = r * (1 - shade * (0.68 + whiteWeight * 0.14)) + Math.max(0, diffTerm) * 0.2 + topGrad * 0.5;
+        g = g * (1 - shade * (0.6 + whiteWeight * 0.06)) + Math.max(0, diffTerm) * 0.2 + topGrad * 0.5;
+        b = b * (1 - shade * (0.48 - whiteWeight * 0.06)) + Math.max(0, diffTerm) * 0.2 + topGrad * 0.5;
+
+        const sp1 = Math.pow(specA, enamel ? 20 : 13) * (0.28 + ringProfile * 1.05) * (enamel ? 1.1 : 0.9);
+        const sp2 = Math.max(0, nx * lx + ny * ly) * ringProfile * (enamel ? 0.65 : 0.56);
+        const sp3 = (Math.pow(specB, enamel ? 14 : 9) * 0.44 + Math.max(0, nx * rlx + ny * rly) * ringProfile * 0.4) * (enamel ? 0.98 : 0.86);
+        const sp4 = fresnel * ringProfile * (enamel ? 0.2 : 0.14);
+        const sp5 = crease * Math.max(0, nDotL) * 0.35;
+        const specAmt = Math.min(1, (sp1 + sp2 + sp3 + sp4 + sp5) * gloss * (0.55 + depth * 0.55));
+
+        r += (0.74 + r * 0.26 - r) * specAmt;
+        g += (0.74 + g * 0.26 - g) * specAmt;
+        b += (0.74 + b * 0.26 - b) * specAmt;
+
+        const peak = Math.pow(Math.max(0, sp1 * gloss), 2.3) * (enamel ? 0.68 : 0.46);
+        r += (1 - r) * peak;
+        g += (1 - g) * peak;
+        b += (1 - b) * peak;
+
+        if (whiteWeight > 0.15) {
+          const ao = whiteWeight * (rimMask * 0.18 + Math.max(0, -nDotL) * invT * 0.16 + embossUp * (0.14 + Math.max(0, yNorm - 0.32) * 0.24)) * depth;
+          r -= ao * 0.92;
+          g -= ao * 0.32;
+          b += ao * 0.04;
+        }
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'clay') {
+        const diffTerm = (nDotL - 0.5) * 0.44 * (0.45 + depth * 0.65);
+        const whiteWeight = Math.max(0, (lum - 0.7) / 0.3);
+        const shade = Math.max(0, -diffTerm) + rimMask * 0.18 * depth + (yNorm - 0.45) * 0.09;
+        const hi = Math.max(0, diffTerm) * (0.45 + gloss * 0.55) + Math.pow(specA, 4.5) * 0.18 * gloss * invT;
+        r = r * (1 - Math.max(0, shade) * (0.58 + whiteWeight * 0.18)) + (1 - r) * hi;
+        g = g * (1 - Math.max(0, shade) * (0.56 + whiteWeight * 0.12)) + (1 - g) * hi;
+        b = b * (1 - Math.max(0, shade) * (0.5 + whiteWeight * 0.04)) + (1 - b) * hi;
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'glass') {
+        const rimGlow = Math.pow(Math.max(0, 1 - nz), 1.15) * (0.55 + ringProfile * 0.65);
+        const sp = Math.pow(specA, 16) * 0.95;
+        const sp2 = Math.pow(specB, 10) * 0.48;
+        const topSheen = Math.max(0, 1 - yNorm * 1.9) * 0.22 * gloss;
+        const mixAmt = Math.min(1, (rimGlow * 0.72 + sp + sp2 + topSheen) * (0.35 + gloss * 0.75));
+        r = r * 0.88 + 0.06 + (1 - r) * mixAmt;
+        g = g * 0.9 + 0.08 + (1 - g) * mixAmt;
+        b = b * 0.94 + 0.11 + (1 - b) * mixAmt;
+        const nextAlpha = Math.min(1, 0.58 + invT * 0.34 + mixAmt * 0.38);
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = byteClamp(alpha * nextAlpha);
+      } else if (options.style === 'neon') {
+        const bandGlow = Math.exp(-Math.pow((t - 0.18) / 0.26, 2) * 2.2);
+        const coreLine = Math.exp(-Math.pow((t - 0.14) / 0.12, 2) * 2.8);
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const nr = chroma > 0.12 ? Math.min(1, r * 1.25) : 0.38;
+        const ng = chroma > 0.12 ? Math.min(1, g * 1.25) : 0.85;
+        const nb = chroma > 0.12 ? Math.min(1, b * 1.25) : 1;
+        const glowAmt = bandGlow * (0.45 + gloss * 0.65);
+        const coreAmt = coreLine * (0.35 + gloss * 0.6) * (0.5 + depth * 0.5);
+        const baseDim = 0.62 + 0.38 * (1 - depth * 0.5);
+        r = r * baseDim + (nr - r * baseDim) * glowAmt + (1 - nr) * coreAmt;
+        g = g * baseDim + (ng - g * baseDim) * glowAmt + (1 - ng) * coreAmt;
+        b = b * baseDim + (nb - b * baseDim) * glowAmt + (1 - nb) * coreAmt;
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      }
+    }
+  }
+
+  return out;
+}
+
+function superellipsePoint(theta: number, cx: number, cy: number, rx: number, ry: number, exp: number): [number, number] {
+  const c = Math.cos(theta);
+  const s = Math.sin(theta);
+  const p = 2 / exp;
+  return [
+    cx + Math.sign(c) * rx * Math.pow(Math.abs(c), p),
+    cy + Math.sign(s) * ry * Math.pow(Math.abs(s), p),
+  ];
+}
+
+export function traceIconShapePath(
+  ctx: CanvasRenderingContext2D,
+  shape: IconShape,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const rx = w / 2;
+  const ry = h / 2;
+  ctx.beginPath();
+  if (shape === 'square') {
+    ctx.rect(x, y, w, h);
+    ctx.closePath();
+    return;
+  }
+  if (shape === 'circle') {
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.closePath();
+    return;
+  }
+  const exp = shape === 'squircle' ? 2.85 : 4.9;
+  const segments = 160;
+  for (let i = 0; i <= segments; i++) {
+    const theta = (i / segments) * Math.PI * 2;
+    const [px, py] = superellipsePoint(theta, cx, cy, rx, ry, exp);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+export function getIconShapeClipPath(shape: IconShape): string {
+  if (shape === 'square') return 'inset(0)';
+  if (shape === 'circle') return 'circle(50% at 50% 50%)';
+  const exp = shape === 'squircle' ? 2.85 : 4.9;
+  const segments = 96;
+  const pts: string[] = [];
+  for (let i = 0; i < segments; i++) {
+    const theta = (i / segments) * Math.PI * 2;
+    const [px, py] = superellipsePoint(theta, 50, 50, 50, 50, exp);
+    pts.push(`${px.toFixed(2)}% ${py.toFixed(2)}%`);
+  }
+  return `polygon(${pts.join(', ')})`;
+}
+
+let tintCanvas: HTMLCanvasElement | null = null;
+let tintCtx: CanvasRenderingContext2D | null = null;
+
+function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h: number): HTMLCanvasElement | null {
+  const tw = clamp(Math.ceil(w), 1, 1024);
+  const th = clamp(Math.ceil(h), 1, 1024);
+  if (!tintCanvas) {
+    tintCanvas = document.createElement('canvas');
+    tintCtx = tintCanvas.getContext('2d');
+  }
+  if (!tintCanvas || !tintCtx) return null;
+  if (tintCanvas.width !== tw || tintCanvas.height !== th) {
+    tintCanvas.width = tw;
+    tintCanvas.height = th;
+  }
+  tintCtx.save();
+  tintCtx.clearRect(0, 0, tw, th);
+  tintCtx.imageSmoothingEnabled = true;
+  tintCtx.imageSmoothingQuality = 'high';
+  tintCtx.drawImage(img, 0, 0, tw, th);
+  tintCtx.globalCompositeOperation = 'source-in';
+  tintCtx.fillStyle = hexColor;
+  tintCtx.fillRect(0, 0, tw, th);
+  tintCtx.restore();
+  return tintCanvas;
+}
+
+const reliefCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+
+function resolveProcessedOverlay(
+  img: HTMLImageElement,
+  settings: IconSettings,
+  targetW: number,
+  targetH: number,
+  highQuality: boolean
+): HTMLImageElement | HTMLCanvasElement {
+  if (!settings.overlayStyle || settings.overlayStyle === 'none') {
+    if (settings.overlayTintEnabled) {
+      return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
+    }
+    return img;
+  }
+
+  const nw = img.naturalWidth || 1;
+  const nh = img.naturalHeight || 1;
+  const maxCacheDim = highQuality ? 512 : 340;
+  const desired = Math.max(targetW, targetH) * (highQuality ? 1.25 : 1.1);
+  const bucket = Math.min(maxCacheDim, Math.max(128, Math.ceil(desired / 64) * 64));
+  const scale = Math.min(1, bucket / Math.max(nw, nh));
+  const rw = Math.max(2, Math.round(nw * scale));
+  const rh = Math.max(2, Math.round(nh * scale));
+
+  const key = [
+    settings.overlayStyle,
+    settings.overlayStyleDepth,
+    settings.overlayStyleGloss,
+    settings.overlayStyleLight,
+    settings.overlayTintEnabled ? settings.overlayTintColor : 'orig',
+    rw,
+    rh,
+  ].join('|');
+
+  let byKey = reliefCache.get(img);
+  if (!byKey) {
+    byKey = new Map();
+    reliefCache.set(img, byKey);
+  }
+  const hit = byKey.get(key);
+  if (hit) return hit;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = rw;
+  canvas.height = rh;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return img;
+
+  ctx.save();
+  ctx.clearRect(0, 0, rw, rh);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, rw, rh);
+  if (settings.overlayTintEnabled) {
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = settings.overlayTintColor;
+    ctx.fillRect(0, 0, rw, rh);
+  }
+  ctx.restore();
+
+  const imgData = ctx.getImageData(0, 0, rw, rh);
+  const shaded = applyOverlayRelief(imgData.data, rw, rh, {
+    style: settings.overlayStyle,
+    depth: settings.overlayStyleDepth,
+    gloss: settings.overlayStyleGloss,
+    lightAngle: settings.overlayStyleLight,
+  });
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(shaded), rw, rh), 0, 0);
+  if (byKey.size >= 6) {
+    const oldest = byKey.keys().next().value;
+    if (oldest !== undefined) byKey.delete(oldest);
+  }
+  byKey.set(key, canvas);
+  return canvas;
+}
+
+const plateImageCache = new Map<string, HTMLImageElement>();
+const plateImagePromises = new Map<string, Promise<HTMLImageElement | null>>();
+
+export function getCachedIconPlateImage(url: string): HTMLImageElement | null {
+  return plateImageCache.get(url) ?? null;
+}
+
+export function ensureIconPlateImage(url: string): Promise<HTMLImageElement | null> {
+  const existing = plateImageCache.get(url);
+  if (existing && existing.complete && existing.naturalWidth > 0) {
+    return Promise.resolve(existing);
+  }
+  const pending = plateImagePromises.get(url);
+  if (pending) return pending;
+
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      plateImageCache.set(url, img);
+      resolve(img);
+    };
+    img.onerror = () => {
+      plateImagePromises.delete(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+  plateImagePromises.set(url, promise);
+  return promise;
+}
+
+if (typeof window !== 'undefined') {
+  ensureIconPlateImage(ICON_PLATE_BORDER_ALT_SRC).catch(() => {});
+  ensureIconPlateImage(ICON_PLATE_BORDER_SRC).catch(() => {});
+}
+
+let plateTintCanvas: HTMLCanvasElement | null = null;
+let plateTintCtx: CanvasRenderingContext2D | null = null;
+
+function getTintedPlateCanvas(img: HTMLImageElement, color: string, w: number, h: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const tw = Math.max(1, Math.round(w));
+  const th = Math.max(1, Math.round(h));
+  if (!plateTintCanvas) {
+    plateTintCanvas = document.createElement('canvas');
+    plateTintCtx = plateTintCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  if (!plateTintCanvas || !plateTintCtx) return null;
+  if (plateTintCanvas.width !== tw || plateTintCanvas.height !== th) {
+    plateTintCanvas.width = tw;
+    plateTintCanvas.height = th;
+  }
+  plateTintCtx.save();
+  plateTintCtx.clearRect(0, 0, tw, th);
+  plateTintCtx.imageSmoothingEnabled = true;
+  plateTintCtx.imageSmoothingQuality = 'high';
+  plateTintCtx.drawImage(img, 0, 0, tw, th);
+  plateTintCtx.globalCompositeOperation = 'source-in';
+  plateTintCtx.fillStyle = color;
+  plateTintCtx.fillRect(0, 0, tw, th);
+  plateTintCtx.restore();
+  return plateTintCanvas;
+}
+
+function drawSinglePlateImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  tintColor: string | null,
+  opacity: number,
+  blurPx: number
+): void {
+  if (!img || img.naturalWidth === 0) return;
+  const opNorm = clamp(opacity, 10, 150) / 100;
+  const source = tintColor ? getTintedPlateCanvas(img, tintColor, w, h) ?? img : img;
+
+  ctx.save();
+  if (blurPx > 0 && 'filter' in ctx) {
+    ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (opNorm <= 1) {
+    ctx.globalAlpha = opNorm;
+    ctx.drawImage(source, x, y, w, h);
+  } else {
+    ctx.globalAlpha = 1;
+    ctx.drawImage(source, x, y, w, h);
+    ctx.globalAlpha = opNorm - 1;
+    ctx.drawImage(source, x, y, w, h);
+  }
+  ctx.restore();
+}
+
+export interface IconPlateLayerConfig {
+  shape: IconShape;
+  platePreset: IconPlatePresetId;
+  plateOpacity: number;
+  plateScale: number;
+  plateBlur: number;
+  plateMatchShape: boolean;
+  plateTintEnabled: boolean;
+  plateTintColor: string;
+  customPlateUrl?: string | null;
+}
+
+export function drawIconPlateLayer(
+  ctx: CanvasRenderingContext2D,
+  targetSize: number,
+  settings: IconPlateLayerConfig,
+  _customPlateImg?: HTMLImageElement | null
+): void {
+  const size = targetSize;
+  const scale = clamp(settings.plateScale ?? 100, 80, 115) / 100;
+  const inset = (size * (1 - scale)) / 2;
+  const x = inset, y = inset, w = size - inset * 2, h = size - inset * 2;
+  const opacity = clamp(settings.plateOpacity ?? 100, 0, 150) / 100;
+  const blur = Math.max(0, settings.plateBlur ?? 0) * size / 500;
+  const tint = settings.plateTintEnabled ? settings.plateTintColor : null;
+  const colors: Record<string, [string,string,string,string]> = {
+    borderAlt: ['#273447','#111827','#9db8d8','#ffffff'],
+    border: ['#334155','#0f172a','#dbeafe','#ffffff'],
+    both: ['#b8d7f4','#263b58','#ffffff','#8cc8ff'],
+    dark: ['#303744','#090d15','#778397','#cbd5e1'],
+    glass: ['#dbeafe','#64748b','#ffffff','#c7e7ff'],
+    pearl: ['#fff8ed','#b6c3d3','#ffffff','#e9d5b5'],
+    neon: ['#321b62','#100d28','#d946ef','#67e8f9'],
+    ceramic: ['#e5e7eb','#9ca3af','#ffffff','#6b7280'],
+    aurora: ['#1e3a8a','#312e81','#67e8f9','#c084fc'],
+    titanium: ['#64748b','#1e293b','#f8fafc','#94a3b8'],
+  };
+  const c = colors[settings.platePreset] ?? colors.borderAlt;
+  ctx.save();
+  traceIconShapePath(ctx, settings.shape, x, y, w, h);
+  ctx.clip();
+  if (blur > 0 && 'filter' in ctx) ctx.filter = `blur(${blur.toFixed(2)}px)`;
+  const base = ctx.createLinearGradient(x, y, x + w * .18, y + h);
+  base.addColorStop(0, tint ?? c[0]); base.addColorStop(.52, tint ? adjustHexColor(tint, -24) : c[1]); base.addColorStop(1, tint ? adjustHexColor(tint, -42) : c[0]);
+  ctx.globalAlpha = Math.min(1, opacity);
+  ctx.fillStyle = base; ctx.fillRect(x, y, w, h);
+  // Subtle inner volume and specular reflections, all generated at export resolution.
+  const top = ctx.createLinearGradient(x, y, x, y + h * .55);
+  top.addColorStop(0, `rgba(255,255,255,${settings.platePreset === 'dark' ? .20 : .42})`);
+  top.addColorStop(.35, 'rgba(255,255,255,.10)'); top.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = top; ctx.fillRect(x, y, w, h * .58);
+  const bottom = ctx.createLinearGradient(x, y + h * .68, x, y + h);
+  bottom.addColorStop(0, 'rgba(255,255,255,0)'); bottom.addColorStop(1, 'rgba(0,0,0,.32)');
+  ctx.fillStyle = bottom; ctx.fillRect(x, y + h * .68, w, h * .32);
+  ctx.restore();
+  // Two crisp inset strokes follow the exact selected silhouette (circle, square, iOS or squircle).
+  ctx.save();
+  traceIconShapePath(ctx, settings.shape, x + size*.012, y + size*.012, w - size*.024, h - size*.024);
+  const rim = ctx.createLinearGradient(x, y, x + w, y + h);
+  rim.addColorStop(0, c[2]); rim.addColorStop(.5, c[3]); rim.addColorStop(1, c[1]);
+  ctx.globalAlpha = opacity * (settings.platePreset === 'ceramic' ? .45 : .82);
+  ctx.lineWidth = Math.max(1, size * (settings.platePreset === 'neon' ? .018 : .012));
+  ctx.strokeStyle = rim; ctx.stroke();
+  if (settings.platePreset === 'both' || settings.platePreset === 'titanium' || settings.platePreset === 'neon') {
+    traceIconShapePath(ctx, settings.shape, x + size*.035, y + size*.035, w - size*.07, h - size*.07);
+    ctx.globalAlpha = opacity * .45; ctx.lineWidth = Math.max(1, size*.006); ctx.strokeStyle = c[2]; ctx.stroke();
+  }
+  if (settings.platePreset === 'neon') {
+    ctx.shadowColor = c[2]; ctx.shadowBlur = size*.045; ctx.globalAlpha = opacity*.8;
+    traceIconShapePath(ctx, settings.shape, x + size*.02, y + size*.02, w-size*.04, h-size*.04);
+    ctx.lineWidth = Math.max(2,size*.012); ctx.strokeStyle = c[2]; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode'> & {
+  bgMode: IconSettings['bgMode'] | 'glass';
+};
+
+export function createIconBackdropCanvas(
+  innerSize: number,
+  settings: IconLayerStyleConfig,
+  bgPhotoImg: HTMLImageElement | null,
+  highQuality: boolean
+): HTMLCanvasElement | null {
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = innerSize;
+  bgCanvas.height = innerSize;
+  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+  if (!bgCtx) return null;
+
+  if (settings.bgMode === 'live') {
+    renderLiveGradient(bgCtx, settings.referenceGradient, 23063, {
+      width: innerSize,
+      height: innerSize,
+      fieldRes: highQuality ? 260 : 140,
+    });
+  } else if (settings.bgMode === 'plate') {
+    drawIconPlateLayer(bgCtx, innerSize, settings);
+  } else if (settings.bgMode === 'photo' && bgPhotoImg && bgPhotoImg.naturalWidth > 0) {
+    const nw = bgPhotoImg.naturalWidth;
+    const nh = bgPhotoImg.naturalHeight;
+    const cover = Math.max(innerSize / nw, innerSize / nh);
+    const zoom = clamp(settings.bgPhotoZoom / 100, 1, 3);
+    const dw = nw * cover * zoom;
+    const dh = nh * cover * zoom;
+    const dx = (innerSize - dw) / 2 + (settings.bgPhotoX / 100) * (innerSize * 0.45);
+    const dy = (innerSize - dh) / 2 + (settings.bgPhotoY / 100) * (innerSize * 0.45);
+
+    bgCtx.save();
+    bgCtx.imageSmoothingEnabled = true;
+    bgCtx.imageSmoothingQuality = 'high';
+    const filters: string[] = [];
+    if (settings.bgPhotoBlur > 0) {
+      filters.push(`blur(${((settings.bgPhotoBlur * innerSize) / 500).toFixed(1)}px)`);
+    }
+    if (settings.bgPhotoBrightness !== 100) {
+      filters.push(`brightness(${settings.bgPhotoBrightness}%)`);
+    }
+    if (filters.length && 'filter' in bgCtx) bgCtx.filter = filters.join(' ');
+    bgCtx.drawImage(bgPhotoImg, dx, dy, dw, dh);
+    bgCtx.restore();
+  } else if (settings.bgMode === 'solid') {
+    if (settings.solidDepth) {
+      const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
+      g.addColorStop(0, adjustHexColor(settings.solidColor, 16));
+      g.addColorStop(0.42, settings.solidColor);
+      g.addColorStop(1, adjustHexColor(settings.solidColor, -14));
+      bgCtx.fillStyle = g;
+    } else {
+      bgCtx.fillStyle = settings.solidColor;
+    }
+    bgCtx.fillRect(0, 0, innerSize, innerSize);
+  }
+
+  // If plate is enabled as the background pod layer over solid/gradient/photo
+  if (settings.plateEnabled && settings.plateMode === 'background' && settings.bgMode !== 'plate') {
+    drawIconPlateLayer(bgCtx, innerSize, settings);
+  }
+
+  if (settings.showLiquidGlass && settings.bgMode !== 'glass') {
+    const cornerR =
+      settings.shape === 'square'
+        ? 0
+        : settings.shape === 'circle'
+          ? Math.round(innerSize * 0.5)
+          : settings.shape === 'squircle'
+            ? Math.round(innerSize * 0.34)
+            : Math.round(innerSize * 0.225);
+    applyLiquidGlassRefraction(
+      bgCtx,
+      innerSize,
+      innerSize,
+      cornerR,
+      settings.shape !== 'square',
+      settings.glassEdge,
+      settings.glassWave
+    );
+  }
+
+  return bgCanvas;
+}
+
+export function drawIconRimGloss(
+  ctx: CanvasRenderingContext2D,
+  fullSize: number,
+  padPx: number,
+  innerSize: number,
+  shape: IconShape,
+  rimGloss: number
+): void {
+  if (rimGloss <= 0) return;
+  const glossNorm = clamp(rimGloss / 100, 0, 1);
+  const topGlow = ctx.createRadialGradient(
+    fullSize * 0.5,
+    padPx - innerSize * 0.12,
+    innerSize * 0.05,
+    fullSize * 0.5,
+    padPx + innerSize * 0.12,
+    innerSize * 0.65
+  );
+  topGlow.addColorStop(0, `rgba(255, 255, 255, ${(0.18 * glossNorm).toFixed(3)})`);
+  topGlow.addColorStop(0.55, `rgba(255, 255, 255, ${(0.04 * glossNorm).toFixed(3)})`);
+  topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(padPx, padPx, innerSize, innerSize);
+
+  const rimGrad = ctx.createLinearGradient(0, padPx, 0, padPx + innerSize);
+  rimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.42 * glossNorm).toFixed(3)})`);
+  rimGrad.addColorStop(0.28, `rgba(255, 255, 255, ${(0.12 * glossNorm).toFixed(3)})`);
+  rimGrad.addColorStop(0.78, `rgba(255, 255, 255, ${(0.03 * glossNorm).toFixed(3)})`);
+  rimGrad.addColorStop(1, `rgba(0, 0, 0, ${(0.28 * glossNorm).toFixed(3)})`);
+
+  ctx.save();
+  traceIconShapePath(ctx, shape, padPx, padPx, innerSize, innerSize);
+  ctx.lineWidth = Math.max(2, innerSize * 0.022);
+  ctx.strokeStyle = rimGrad;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawIconOverlayLayer(
+  ctx: CanvasRenderingContext2D,
+  fullSize: number,
+  innerSize: number,
+  settings: IconLayerStyleConfig,
+  overlayImg: HTMLImageElement | null,
+  highQuality: boolean
+): void {
+  if (!overlayImg || overlayImg.naturalWidth === 0 || overlayImg.naturalHeight === 0) return;
+  const nw = overlayImg.naturalWidth;
+  const nh = overlayImg.naturalHeight;
+  const scaleNorm = clamp(settings.overlayScale, 5, 250) / 100;
+  let drawW: number;
+  let drawH: number;
+  if (settings.overlayFit === 'stretch') {
+    drawW = innerSize * scaleNorm;
+    drawH = innerSize * scaleNorm;
+  } else {
+    const targetBox = innerSize * scaleNorm;
+    const ratio = Math.min(targetBox / nw, targetBox / nh);
+    drawW = nw * ratio;
+    drawH = nh * ratio;
+  }
+
+  const cx = fullSize / 2 + (settings.overlayX / 100) * (innerSize * 0.5);
+  const cy = fullSize / 2 + (settings.overlayY / 100) * (innerSize * 0.5);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(settings.overlayOpacity / 100, 0.05, 1);
+  ctx.globalCompositeOperation = settings.overlayBlend;
+  ctx.translate(cx, cy);
+  if (settings.overlayRotation !== 0) {
+    ctx.rotate((settings.overlayRotation * Math.PI) / 180);
+  }
+  if (settings.overlayShadow > 0) {
+    const sh = settings.overlayShadow / 100;
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
+    ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
+    ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
+  }
+  const source = resolveProcessedOverlay(
+    overlayImg,
+    settings as IconSettings,
+    drawW,
+    drawH,
+    highQuality
+  );
+  ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+}
+
+export function renderIconCanvas(params: {
+  ctx: CanvasRenderingContext2D;
+  size: number;
+  settings: IconSettings;
+  bgPhotoImg: HTMLImageElement | null;
+  overlayImg: HTMLImageElement | null;
+  highQuality: boolean;
+}): void {
+  const { ctx, size, settings, bgPhotoImg, overlayImg, highQuality } = params;
+  const fullSize = clampIconSize(size);
+  const padPx = Math.round((fullSize * settings.padding) / 100);
+  const innerSize = Math.max(20, fullSize - padPx * 2);
+
+  const bgCanvas = createIconBackdropCanvas(innerSize, settings, bgPhotoImg, highQuality);
+  if (!bgCanvas) return;
+
+  ctx.save();
+  ctx.clearRect(0, 0, fullSize, fullSize);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  ctx.save();
+  traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+  ctx.clip();
+  ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+  ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+  ctx.globalAlpha = 1;
+  if (settings.plateEnabled && settings.plateMode === 'frame') {
+    ctx.save();
+    ctx.translate(padPx, padPx);
+    drawIconPlateLayer(ctx, innerSize, settings);
+    ctx.restore();
+  }
+  drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+  if (settings.clipOverlayToMask) {
+    drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
+  }
+  ctx.restore();
+
+  if (!settings.clipOverlayToMask) {
+    drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
+  }
+  ctx.restore();
+}
+
+export function exportIconDataUrl(
+  settings: IconSettings,
+  targetSize: number | undefined,
+  bgPhotoImg: HTMLImageElement | null,
+  overlayImg: HTMLImageElement | null
+): string {
+  const size = clampIconSize(targetSize ?? settings.size);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  renderIconCanvas({
+    ctx,
+    size,
+    settings,
+    bgPhotoImg,
+    overlayImg,
+    highQuality: true,
+  });
+  return canvas.toDataURL('image/png');
+}
+
+function iconLayerToStyleConfig(base: IconSettings, layer: IconLayer): IconLayerStyleConfig {
+  return {
+    ...base,
+    overlayScale: layer.scale,
+    overlayX: layer.x,
+    overlayY: layer.y,
+    overlayRotation: layer.rotation,
+    overlayOpacity: layer.opacity,
+    overlayShadow: layer.shadow,
+    overlayTintEnabled: layer.tintEnabled,
+    overlayTintColor: layer.tintColor,
+    overlayBlend: layer.blend,
+    overlayFit: layer.fit,
+    overlayStyle: layer.overlayStyle,
+    overlayStyleDepth: layer.overlayStyleDepth,
+    overlayStyleGloss: layer.overlayStyleGloss,
+    overlayStyleLight: layer.overlayStyleLight,
+    clipOverlayToMask: layer.clipToMask,
+  };
+}
+
+export function renderIconDocumentCanvas(params: {
+  ctx: CanvasRenderingContext2D;
+  size: number;
+  document: IconDocument;
+  bgPhotoImg: HTMLImageElement | null;
+  resolveLayerImage: (layer: IconLayer) => HTMLImageElement | null;
+  highQuality: boolean;
+}): void {
+  const { ctx, size, document: doc, bgPhotoImg, resolveLayerImage, highQuality } = params;
+  const settings = doc.base;
+  const fullSize = clampIconSize(size);
+  const padPx = Math.round((fullSize * settings.padding) / 100);
+  const innerSize = Math.max(20, fullSize - padPx * 2);
+
+  const bgCanvas = createIconBackdropCanvas(innerSize, settings, bgPhotoImg, highQuality);
+  if (!bgCanvas) return;
+
+  const visibleLayers = [...doc.layers]
+    .filter((layer) => layer.visible)
+    .sort((a, b) => a.order - b.order);
+
+  ctx.save();
+  ctx.clearRect(0, 0, fullSize, fullSize);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  ctx.save();
+  traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+  ctx.clip();
+  ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+  ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+  ctx.globalAlpha = 1;
+  if (settings.plateEnabled && settings.plateMode === 'frame') {
+    ctx.save();
+    ctx.translate(padPx, padPx);
+    drawIconPlateLayer(ctx, innerSize, settings);
+    ctx.restore();
+  }
+  drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+
+  for (const layer of visibleLayers) {
+    if (!layer.clipToMask) continue;
+    const layerImg = resolveLayerImage(layer);
+    if (!layerImg) continue;
+    drawIconOverlayLayer(
+      ctx,
+      fullSize,
+      innerSize,
+      iconLayerToStyleConfig(settings, layer),
+      layerImg,
+      highQuality
+    );
+  }
+  ctx.restore();
+
+  for (const layer of visibleLayers) {
+    if (layer.clipToMask) continue;
+    const layerImg = resolveLayerImage(layer);
+    if (!layerImg) continue;
+    drawIconOverlayLayer(
+      ctx,
+      fullSize,
+      innerSize,
+      iconLayerToStyleConfig(settings, layer),
+      layerImg,
+      highQuality
+    );
+  }
+  ctx.restore();
+}
+
+export function exportIconDocumentDataUrl(
+  doc: IconDocument,
+  targetSize: number | undefined,
+  bgPhotoImg: HTMLImageElement | null,
+  resolveLayerImage: (layer: IconLayer) => HTMLImageElement | null
+): string {
+  const size = clampIconSize(targetSize ?? doc.base.size);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  renderIconDocumentCanvas({
+    ctx,
+    size,
+    document: doc,
+    bgPhotoImg,
+    resolveLayerImage,
+    highQuality: true,
+  });
+  return canvas.toDataURL('image/png');
+}
+
+export function renderIconDocumentThumbnail(
+  doc: IconDocument,
+  bgPhotoImg: HTMLImageElement | null,
+  resolveLayerImage: (layer: IconLayer) => HTMLImageElement | null,
+  thumbSize = 144
+): string | null {
+  if (typeof document === 'undefined') return null;
+  const renderSize = MIN_ICON_SIZE;
+  const hiCanvas = document.createElement('canvas');
+  hiCanvas.width = renderSize;
+  hiCanvas.height = renderSize;
+  const hiCtx = hiCanvas.getContext('2d');
+  if (!hiCtx) return null;
+  renderIconDocumentCanvas({
+    ctx: hiCtx,
+    size: renderSize,
+    document: doc,
+    bgPhotoImg,
+    resolveLayerImage,
+    highQuality: false,
+  });
+  const thumbCanvas = document.createElement('canvas');
+  thumbCanvas.width = thumbSize;
+  thumbCanvas.height = thumbSize;
+  const thumbCtx = thumbCanvas.getContext('2d');
+  if (!thumbCtx) return null;
+  thumbCtx.imageSmoothingEnabled = true;
+  thumbCtx.imageSmoothingQuality = 'high';
+  thumbCtx.drawImage(hiCanvas, 0, 0, thumbSize, thumbSize);
+  return thumbCanvas.toDataURL('image/png');
+}

@@ -1,0 +1,102 @@
+import java.util.Properties
+
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def loadKeystoreProperties = {
+    def props = new Properties()
+    def candidates = [
+        rootProject.file('keystore.properties'),
+        rootProject.file('../keystore.properties'),
+    ]
+    def found = candidates.find { it.isFile() }
+    if (found != null) {
+        found.withInputStream { stream -> props.load(stream) }
+    }
+    return props
+}
+
+def localKeystoreProps = loadKeystoreProperties()
+def resolveSigningValue = { String envKey, String propKey ->
+    def envVal = System.getenv(envKey)?.trim()
+    if (envVal) return envVal
+    def propVal = localKeystoreProps.getProperty(propKey)?.trim()
+    return propVal ?: null
+}
+
+def ksPath = resolveSigningValue('ANDROID_KEYSTORE_PATH', 'storeFile')
+def ksStorePassword = resolveSigningValue('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
+def ksKeyAlias = resolveSigningValue('ANDROID_KEY_ALIAS', 'keyAlias')
+def ksKeyPassword = resolveSigningValue('ANDROID_KEY_PASSWORD', 'keyPassword')
+def ksFile = ksPath ? file(ksPath) : null
+def hasReleaseSigning = Boolean.valueOf(
+    ksFile != null && ksFile.isFile() && ksStorePassword && ksKeyAlias && ksKeyPassword
+)
+
+def baseVersionName = (project.findProperty('COVER_STUDIO_VERSION_NAME') ?: '1.0.0').toString().trim()
+def versionCodeOffset = (project.findProperty('COVER_STUDIO_VERSION_CODE_OFFSET') ?: '0').toString().trim().toInteger()
+def rawVersionCode = (project.findProperty('CS_VERSION_CODE') ?: System.getenv('CS_VERSION_CODE'))?.toString()?.trim()
+def rawVersionName = (project.findProperty('CS_VERSION_NAME') ?: System.getenv('CS_VERSION_NAME'))?.toString()?.trim()
+
+def resolvedVersionCode = rawVersionCode ? rawVersionCode.toInteger() : Math.max(1, versionCodeOffset + 1)
+if (resolvedVersionCode < 1) {
+    throw new GradleException("CS_VERSION_CODE must be >= 1, got: ${resolvedVersionCode}")
+}
+def resolvedVersionName = rawVersionName ?: baseVersionName
+
+android {
+    namespace 'com.coverstudio.offline'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.coverstudio.offline'
+        minSdk 23
+        targetSdk 35
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile ksFile
+                storePassword ksStorePassword
+                keyAlias ksKeyAlias
+                keyPassword ksKeyPassword
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def buildingRelease = taskGraph.allTasks.any { task ->
+        task.project == project && task.name.toLowerCase().contains('release')
+    }
+    if (buildingRelease && !hasReleaseSigning) {
+        throw new GradleException(
+            'Release signing configuration is missing or keystore file was not found. ' +
+            'Provide ANDROID_KEYSTORE_PATH/ANDROID_KEYSTORE_PASSWORD/ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD ' +
+            'or an untracked keystore.properties file.'
+        )
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

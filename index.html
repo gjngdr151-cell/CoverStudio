@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Cover Studio — Обложки, Иконки и Док-бар</title>
+    <meta
+      name="description"
+      content="Студия для создания обложек плейлистов, иконок приложений и док-баров Liquid Glass с живыми градиентами, вырезкой фона и экспортом в высоком разрешении."
+    />
+    <meta property="og:title" content="Cover Studio — Обложки, Иконки и Док-бар" />
+    <meta
+      property="og:description"
+      content="Студия для создания обложек плейлистов, иконок приложений и док-баров Liquid Glass с живыми градиентами, вырезкой фона и экспортом в высоком разрешении."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0b0c10" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CoverStudio" />
+    <link rel="icon" type="image/svg+xml" href="/cover-studio-icon.svg" />
+    <style>
+      html, body { background-color: #f4f5f8; color-scheme: light; }
+      html.dark, html.dark body { background-color: #0b0c10; color-scheme: dark; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-cs-theme-ready]),
+        html:not([data-cs-theme-ready]) body {
+          background-color: #0b0c10;
+          color-scheme: dark;
+        }
+      }
+    </style>
+    <!-- Offline Android bridge: resolve system theme & sync native window/bars before first paint. -->
+    <script>
+      (function () {
+        var mode = 'system';
+        var dark = false;
+        try {
+          var saved = window.localStorage.getItem('coverStudioThemeMode');
+          if (saved === 'light' || saved === 'dark' || saved === 'system') {
+            mode = saved;
+          }
+        } catch (_) {}
+
+        function readSystemDark() {
+          try {
+            if (window.AndroidTheme && typeof window.AndroidTheme.isSystemDark === 'function') {
+              return Boolean(window.AndroidTheme.isSystemDark());
+            }
+          } catch (_) {}
+          try {
+            if (typeof window.matchMedia === 'function') {
+              return window.matchMedia('(prefers-color-scheme: dark)').matches;
+            }
+          } catch (_) {}
+          return false;
+        }
+
+        dark = mode === 'dark' ? true : mode === 'light' ? false : readSystemDark();
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        root.setAttribute('data-cs-theme-ready', '1');
+
+        function syncNativeTheme() {
+          try {
+            var isDarkNow = root.classList.contains('dark');
+            var activeMode = 'system';
+            try {
+              var m = window.localStorage.getItem('coverStudioThemeMode');
+              if (m === 'light' || m === 'dark' || m === 'system') activeMode = m;
+            } catch (_) {}
+            if (window.AndroidTheme) {
+              if (typeof window.AndroidTheme.setThemeMode === 'function') {
+                window.AndroidTheme.setThemeMode(activeMode, isDarkNow);
+              } else if (typeof window.AndroidTheme.setDark === 'function') {
+                window.AndroidTheme.setDark(isDarkNow);
+              }
+            }
+          } catch (_) {}
+        }
+
+        new MutationObserver(syncNativeTheme).observe(root, {
+          attributes: true,
+          attributeFilter: ['class']
+        });
+        document.addEventListener('DOMContentLoaded', syncNativeTheme);
+        syncNativeTheme();
+      })();
+    </script>
+  </head>
+  <body class="bg-[#f4f5f8] dark:bg-[#0b0c10] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-blue-500/30">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="cs-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#173cff" />
+      <stop offset="52%" stop-color="#6d4aff" />
+      <stop offset="100%" stop-color="#ff2ca8" />
+    </linearGradient>
+    <radialGradient id="cs-glow" cx="30%" cy="24%" r="62%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.44" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#cs-bg)" />
+  <rect width="512" height="512" rx="116" fill="url(#cs-glow)" />
+  <rect
+    x="76"
+    y="76"
+    width="360"
+    height="360"
+    rx="82"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity="0.34"
+    stroke-width="10"
+  />
+  <g transform="translate(105 187) scale(2.65)" fill="#ffffff" fill-opacity="0.96">
+    <path d="M2 27.5 C6.2 27.5 7.8 18.5 12 18.5 C16.2 18.5 17.8 25.5 22 25.5 C26.62 25.5 28.38 12 33 12 C37.62 12 39.38 23 44 23 C49.04 23 50.96 6 56 6 C60.62 6 62.38 21 67 21 C72.88 21 75.12 1.5 81 1.5 C86.04 1.5 87.96 24.5 93 24.5 C97.2 24.5 98.8 14.5 103 14.5 C106.78 14.5 108.22 27.5 112 27.5 A1.35 1.35 0 0 1 112 30.2 C108.22 30.2 106.78 35 103 35 C98.8 35 97.2 31.5 93 31.5 C87.54 31.5 85.46 50.5 80 50.5 C74.54 50.5 72.46 32 67 32 C62.38 32 60.62 42.5 56 42.5 C50.96 42.5 49.04 32 44 32 C39.38 32 37.62 38 33 38 C28.38 38 26.62 32 22 32 C17.8 32 16.2 34.5 12 34.5 C7.8 34.5 6.2 30.2 2 30.2 A1.35 1.35 0 0 1 2 27.5Z" />
+    <rect x="97" y="42.5" width="13.5" height="5" rx="2.5" />
+  </g>
+</svg>

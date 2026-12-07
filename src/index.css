@@ -1,0 +1,415 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Unified adaptive theme & calm motion tokens (Stage E5.5) */
+:root {
+  color-scheme: light;
+  --cs-bg: #f4f5f8;
+  --cs-surface: #ffffff;
+  --cs-surface-elevated: #f8f9fc;
+  --cs-border: rgba(24, 24, 27, 0.12);
+  --cs-text: #18181b;
+  --cs-text-muted: #52525b;
+  --cs-track: #d4d4d8;
+  --cs-thumb-ring: #ffffff;
+  --cs-accent: #2563eb;
+
+  /* Calm, natural easing & restrained durations */
+  --cs-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --cs-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --cs-dur-press: 160ms;
+  --cs-dur-ui: 200ms;
+  --cs-dur-panel: 260ms;
+  --cs-dur-theme: 280ms;
+}
+
+.dark {
+  color-scheme: dark;
+  --cs-bg: #0b0c10;
+  --cs-surface: #14161c;
+  --cs-surface-elevated: #191c24;
+  --cs-border: rgba(255, 255, 255, 0.11);
+  --cs-text: #f4f4f5;
+  --cs-text-muted: #a1a1aa;
+  --cs-track: #3f3f46;
+  --cs-thumb-ring: #ffffff;
+  --cs-accent: #2563eb;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--cs-bg);
+    color: var(--cs-text);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  }
+
+  select,
+  option {
+    color-scheme: inherit;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Liquid Glass & Dock Bar Optics */
+.dock-canvas-frame {
+  width: 1024px;
+  height: 318px;
+  padding: 51px 33px 43px 33px;
+  display: block;
+  border: 2px solid transparent;
+  position: relative;
+  flex-shrink: 0;
+  transition: border-color var(--cs-dur-ui) var(--cs-ease-inout);
+}
+
+.dock-shape {
+  width: 958px;
+  height: 224px;
+  border-radius: 78px;
+}
+
+.dock-icon-shape {
+  width: 192px;
+  height: 192px;
+  border-radius: 47px;
+  flex-shrink: 0;
+}
+
+.liquid-glass {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.08));
+  backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
+  box-shadow:
+    inset 0 var(--rim-y, 3px) var(--rim-blur, 5px) rgba(255, 255, 255, var(--rim-top, 0.92)),
+    inset 0 calc(-1 * var(--rim-y, 3px)) var(--rim-blur, 5px) rgba(255, 255, 255, var(--rim-bottom, 0.55));
+}
+
+.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--border-width, 2px);
+  opacity: var(--border-opacity, 1);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, var(--border-hi, 0.92)) 0%,
+    rgba(255, 255, 255, 0.28) 32%,
+    rgba(255, 255, 255, 0.14) 55%,
+    rgba(255, 255, 255, 0.42) 82%,
+    rgba(255, 255, 255, var(--border-hi, 0.82)) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.liquid-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(110% 60% at 50% -8%, rgba(255, 255, 255, var(--lens-top, 0.52)) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 68%),
+    radial-gradient(100% 45% at 50% 108%, rgba(255, 255, 255, var(--lens-bot, 0.28)) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+/* Cover Studio — unified calm motion without transforming fixed ancestors */
+@keyframes cs-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes cs-panel-enter {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes cs-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cs-overlay-enter {
+  animation: cs-fade-in var(--cs-dur-panel) var(--cs-ease-standard) both;
+}
+
+/*
+ * IMPORTANT:
+ * Never transform the app root. A transformed ancestor becomes the containing
+ * block for position:fixed descendants, which makes Android toolbars scroll
+ * with the page instead of staying attached to the viewport.
+ */
+#root > div {
+  animation: cs-fade-in var(--cs-dur-panel) var(--cs-ease-standard) both;
+}
+
+/*
+ * Coordinated light/dark theme transition (short-lived 280ms class added only
+ * during an active theme change). Excludes artwork canvases, images, WebGL,
+ * liquid-glass optics, and range sliders so editing stays instant and sharp.
+ */
+html.cs-theme-transition,
+html.cs-theme-transition body,
+html.cs-theme-transition #root,
+html.cs-theme-transition header,
+html.cs-theme-transition nav,
+html.cs-theme-transition aside,
+html.cs-theme-transition main,
+html.cs-theme-transition section,
+html.cs-theme-transition article,
+html.cs-theme-transition div:not(.liquid-glass):not([data-testid="liquid3d-canvas-host"]),
+html.cs-theme-transition button,
+html.cs-theme-transition [role="button"],
+html.cs-theme-transition a,
+html.cs-theme-transition p,
+html.cs-theme-transition span,
+html.cs-theme-transition label,
+html.cs-theme-transition h1,
+html.cs-theme-transition h2,
+html.cs-theme-transition h3,
+html.cs-theme-transition input:not([type="range"]),
+html.cs-theme-transition select,
+html.cs-theme-transition textarea,
+html.cs-theme-transition svg {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: var(--cs-dur-theme) !important;
+  transition-timing-function: var(--cs-ease-inout) !important;
+}
+
+html.cs-theme-transition canvas,
+html.cs-theme-transition img,
+html.cs-theme-transition video,
+html.cs-theme-transition .liquid-glass,
+html.cs-theme-transition [data-testid="liquid3d-canvas-host"] *,
+html.cs-theme-transition input[type="range"] {
+  transition: none !important;
+}
+
+/* Stable, fully visible range controls on Android WebView.
+   Avoid native range overlays/fading while the thumb is dragged. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  opacity: 1 !important;
+  filter: none !important;
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  accent-color: var(--cs-accent);
+}
+input[type="range"].cs-slider-locked-x {
+  touch-action: none !important;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--cs-track);
+  transition: background-color var(--cs-dur-theme) var(--cs-ease-inout);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6.5px;
+  border: 2px solid var(--cs-thumb-ring);
+  border-radius: 50%;
+  background: var(--cs-accent);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.24);
+  transition: box-shadow var(--cs-dur-press) var(--cs-ease-standard);
+}
+input[type="range"]::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--cs-track);
+  transition: background-color var(--cs-dur-theme) var(--cs-ease-inout);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--cs-thumb-ring);
+  border-radius: 50%;
+  background: var(--cs-accent);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.24);
+}
+input[type="range"]:focus {
+  outline: none;
+  opacity: 1 !important;
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.5);
+  outline-offset: 3px;
+}
+
+/* Unified restrained interactive feedback (160–200ms) */
+button,
+[role="button"],
+select,
+textarea,
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) {
+  transition:
+    color var(--cs-dur-ui) var(--cs-ease-inout),
+    background-color var(--cs-dur-ui) var(--cs-ease-inout),
+    border-color var(--cs-dur-ui) var(--cs-ease-inout),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-inout),
+    opacity var(--cs-dur-ui) var(--cs-ease-inout),
+    transform var(--cs-dur-press) var(--cs-ease-standard);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active:not(:disabled),
+[role="button"]:active,
+input[type="checkbox"]:active,
+input[type="radio"]:active {
+  transform: scale(0.985);
+}
+
+button:disabled {
+  cursor: default;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.65);
+  outline-offset: 2px;
+}
+
+/* Cards and editor surfaces */
+[class*="rounded-2xl"][class*="border"],
+.dock-icon-shape,
+.dock-shape {
+  transition:
+    border-color var(--cs-dur-ui) var(--cs-ease-inout),
+    background-color var(--cs-dur-ui) var(--cs-ease-inout),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-inout);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [class*="rounded-2xl"][class*="p-3.5"][class*="border"]:hover {
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .dark [class*="rounded-2xl"][class*="p-3.5"][class*="border"]:hover {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  }
+}
+
+/* Dialogs, mobile sheets, and notifications: calm fade, no layout shift */
+[role="dialog"] > section {
+  animation: cs-panel-enter var(--cs-dur-panel) var(--cs-ease-standard) both;
+}
+
+[role="dialog"] > div:first-child {
+  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
+}
+
+[class*="pointer-events-auto"][class*="backdrop-blur-md"] {
+  animation: cs-toast-enter var(--cs-dur-panel) var(--cs-ease-standard) both;
+}
+
+/* Respect Android / OS accessibility reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --cs-dur-press: 0.01ms;
+    --cs-dur-ui: 0.01ms;
+    --cs-dur-panel: 0.01ms;
+    --cs-dur-theme: 0.01ms;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  #root > div,
+  .cs-overlay-enter,
+  [role="dialog"] > section,
+  [role="dialog"] > div:first-child,
+  [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
+    animation: none !important;
+  }
+
+  button:active:not(:disabled),
+  [role="button"]:active,
+  input[type="checkbox"]:active,
+  input[type="radio"]:active {
+    transform: none !important;
+  }
+}
+
+/* Dock preview appears in its final measured position without entrance motion. */
+.dock-preview-static canvas,
+.dock-preview-static img,
+.dock-preview-static .dock-canvas-frame {
+  animation: none !important;
+  transition: none !important;
+}
+
+
+/*
+ * Calm, zero-flicker active slider highlight (E5.7.3).
+ *
+ * Previously, `body.cs-slider-active #root * { visibility: hidden !important }`
+ * and global `backdrop-filter: none !important` tore down GPU compositor layers
+ * on Android WebView (and its higher-specificity `touch-action: pan-y` rule
+ * fought `.cs-slider-locked-x`), making both the settings panel and workspace
+ * flash/disappear when touching a slider.
+ *
+ * With the sticky pinned workspace (E5.4), both the preview and settings panel
+ * stay 100% visible and rock-steady while only the active thumb & label receive
+ * a subtle compositor-friendly accent highlight.
+ */
+input[type="range"].cs-slider-focus-active::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 5px rgba(59, 130, 246, 0.22),
+    0 1px 6px rgba(0, 0, 0, 0.28);
+}
+
+input[type="range"].cs-slider-focus-active::-moz-range-thumb {
+  box-shadow:
+    0 0 0 5px rgba(59, 130, 246, 0.22),
+    0 1px 6px rgba(0, 0, 0, 0.28);
+}
+
+.cs-slider-focus-header {
+  color: var(--cs-accent);
+}
+

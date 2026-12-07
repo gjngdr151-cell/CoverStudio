@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Liquid Glass vs Blur — iOS 27 Studio</title>
+  <style>
+    :root {
+      --bg-sheet: rgba(18, 18, 22, 0.96);
+      --border-subtle: rgba(255, 255, 255, 0.12);
+      --text-main: #f5f5f7;
+      --text-muted: #9a9aa2;
+      --accent: #0a84ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Roboto", sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Верхняя сцена предпросмотра */
+    .stage {
+      flex: 0 0 43%;
+      min-height: 260px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background-color: #000000;
+      background-size: cover;
+      background-position: center bottom;
+      background-repeat: no-repeat;
+      transition: background 0.25s ease;
+      padding: 12px 16px;
+      overflow: hidden;
+    }
+
+    .stage.checkerboard {
+      background-color: #1c1c1e;
+      background-image:
+        linear-gradient(45deg, #2c2c2e 25%, transparent 25%),
+        linear-gradient(-45deg, #2c2c2e 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2c2c2e 75%),
+        linear-gradient(-45deg, transparent 75%, #2c2c2e 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    .preview-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      font-size: 10px;
+      letter-spacing: 0.3px;
+      color: rgba(255, 255, 255, 0.85);
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 3px 10px;
+      border-radius: 99px;
+      backdrop-filter: blur(8px);
+    }
+
+    .scale-box-icon,
+    .scale-box-dock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+
+    /* ТОЧНЫЙ ХОЛСТ ДОК-БАРА: 1024 x 318 px */
+    .dock-canvas-frame {
+      width: 1024px;
+      height: 318px;
+      padding: 51px 33px 43px 33px;
+      display: block;
+      border: 2px dashed rgba(255, 255, 255, 0.25);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* ТОЧНАЯ КАПСУЛА ДОК-БАРА: 958 x 224 px, радиус 78px */
+    .dock-shape {
+      width: 958px;
+      height: 224px;
+      border-radius: 78px;
+    }
+
+    /* ТОЧНЫЙ МАКЕТ ИКОНКИ: 192 x 192 px, радиус 47px */
+    .icon-shape {
+      width: 192px;
+      height: 192px;
+      border-radius: 47px;
+      flex-shrink: 0;
+    }
+
+    /* СТЕКЛО: LIQUID GLASS + BLUR */
+    .liquid-glass {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--glass-bg, rgba(255, 255, 255, 0.08));
+      backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
+      -webkit-backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
+      box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.45),
+        0 0 0 1.5px rgba(0, 0, 0, var(--dark-rim, 0.35)),
+        inset 0 3px 5px rgba(255, 255, 255, var(--rim-top, 0.92)),
+        inset 0 -3px 5px rgba(255, 255, 255, var(--rim-bottom, 0.55)),
+        inset 4px 0 6px rgba(130, 210, 255, var(--chroma-alpha, 0.35)),
+        inset -4px 0 6px rgba(255, 160, 220, var(--chroma-alpha, 0.35));
+    }
+
+    /* Оптическая кромка с хроматическим переливом */
+    .liquid-glass::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: var(--border-width, 2.5px);
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, var(--border-hi, 0.95)) 0%,
+        rgba(140, 220, 255, var(--chroma-border, 0.55)) 25%,
+        rgba(255, 255, 255, 0.18) 50%,
+        rgba(255, 175, 230, var(--chroma-border, 0.55)) 75%,
+        rgba(255, 255, 255, var(--border-hi, 0.85)) 100%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    /* Объёмный линзовый блик (Volume Lens) */
+    .liquid-glass::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background:
+        radial-gradient(110% 60% at 50% -8%, rgba(255, 255, 255, var(--lens-top, 0.52)) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 68%),
+        radial-gradient(100% 45% at 50% 108%, rgba(255, 255, 255, var(--lens-bot, 0.28)) 0%, transparent 60%),
+        radial-gradient(96% 90% at 50% 50%, transparent 72%, rgba(0, 0, 0, var(--edge-dark, 0.25)) 100%);
+      pointer-events: none;
+    }
+
+    /* Нижняя панель Android */
+    .controls-sheet {
+      flex: 1;
+      background: var(--bg-sheet);
+      border-top: 1px solid var(--border-subtle);
+      border-radius: 22px 22px 0 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    .sheet-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sheet-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .export-bar {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-export {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-export:active {
+      opacity: 0.85;
+      transform: scale(0.97);
+    }
+
+    .sheet-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 32px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Переключатель режимов Liquid Glass / Blur */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 4px;
+      border-radius: 14px;
+      gap: 4px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active {
+      background: #ffffff;
+      color: #000000;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.6px;
+    }
+
+    .slider-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+    }
+
+    .slider-val {
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .slider-hints {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: -2px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 99px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 52px;
+      height: 34px;
+      border-radius: 10px;
+      background: none;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+    }
+
+    .bg-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .bg-chip {
+      aspect-ratio: 1;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+    }
+
+    .bg-chip.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-sec {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 11px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      cursor: pointer;
+      display: block;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      gap: 10px;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Верхняя сцена предпросмотра -->
+  <section class="stage" id="stage">
+    <div class="preview-unit">
+      <div class="scale-box-icon" id="iconScaleWrap">
+        <div class="liquid-glass icon-shape" id="iconPreview"></div>
+      </div>
+      <span class="badge">Иконка · 192 × 192 px</span>
+    </div>
+
+    <div class="preview-unit">
+      <div class="scale-box-dock" id="dockScaleWrap">
+        <div class="dock-canvas-frame" id="dockFrame">
+          <div class="liquid-glass dock-shape" id="dockPreview"></div>
+        </div>
+      </div>
+      <span class="badge">Док-бар · 1024 × 318 px (капсула 958 × 224)</span>
+    </div>
+  </section>
+
+  <!-- Нижняя панель Android -->
+  <section class="controls-sheet">
+    <div class="sheet-header">
+      <span class="sheet-title" id="modeTitle">Режим: Liquid Glass</span>
+      <div class="export-bar">
+        <button type="button" class="btn-export" id="dlDockBtn">PNG Док</button>
+        <button type="button" class="btn-export" id="dlIconBtn">PNG Иконка</button>
+      </div>
+    </div>
+
+    <div class="sheet-scroll">
+      <div class="mode-switch">
+        <button type="button" class="mode-btn active" id="btnModeLiquid">Liquid Glass (Линза)</button>
+        <button type="button" class="mode-btn" id="btnModeBlur">Blur (Матовый)</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Оптика и прозрачность</div>
+
+        <div class="slider-block">
+          <div class="slider-top">
+            <span>Прозрачность / Плотность</span>
+            <span class="slider-val" id="valDensity">18%</span>
+          </div>
+          <input type="range" id="glassDensity" min="0" max="100" value="18">
+          <div class="slider-hints">
+            <span>← Прозрачная линза</span>
+            <span>Плотная подложка →</span>
+          </div>
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-top">
+            <span>Размытие фона (Blur)</span>
+            <span class="slider-val" id="valBlur">3 px</span>
+          </div>
+          <input type="range" id="glassBlur" min="0" max="45" value="3">
+          <div class="slider-hints">
+            <span>0 px (Liquid Glass)</span>
+            <span>35+ px (Матовый Blur)</span>
+          </div>
+        </div>
+
+        <div class="color-row">
+          <span>Оттенок стекла (<b id="valColor">#FFFFFF</b>)</span>
+          <input type="color" id="glassColor" value="#ffffff">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Объём линзы и блики</div>
+
+        <div class="slider-block">
+          <div class="slider-top">
+            <span>Объёмный блик линзы</span>
+            <span class="slider-val" id="valSheen">88%</span>
+          </div>
+          <input type="range" id="liquidSheen" min="0" max="100" value="88">
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-top">
+            <span>Радужный перелив кромки</span>
+            <span class="slider-val" id="valChroma">65%</span>
+          </div>
+          <input type="range" id="chromaShift" min="0" max="100" value="65">
+        </div>
+
+        <div class="slider-block">
+          <div class="slider-top">
+            <span>Преломление обоев (при запекании)</span>
+            <span class="slider-val" id="valRefract">75%</span>
+          </div>
+          <input type="range" id="refractionAmt" min="0" max="100" value="75">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Обои и экспорт в PNG</div>
+        <div class="bg-grid">
+          <div class="bg-chip active" data-bg="ios26" style="background: radial-gradient(circle at 25% 25%, #00f2fe, #4facfe 45%, #f093fb 80%, #1a1a2e);"></div>
+          <div class="bg-chip" data-bg="neon" style="background: radial-gradient(circle at 75% 40%, #ff0844, #ffb199 35%, #2b5876 70%, #090a0f);"></div>
+          <div class="bg-chip" data-bg="ocean" style="background: linear-gradient(160deg, #0093E9 0%, #80D0C7 100%);"></div>
+          <div class="bg-chip" data-bg="black" style="background: #000000;"></div>
+          <div class="bg-chip" data-bg="checker" style="background: repeating-conic-gradient(#444 0% 25%, #222 0% 50%) 50% / 12px 12px;"></div>
+        </div>
+
+        <div class="action-row">
+          <label class="btn-sec" for="bgUpload">Свои обои</label>
+          <input type="file" id="bgUpload" accept="image/*" hidden>
+          <button type="button" class="btn-sec" id="resetBtn">Сброс</button>
+        </div>
+
+        <label class="toggle-row">
+          <span>Запечь свои обои с линзой/блюром в PNG</span>
+          <input type="checkbox" id="bakeWallpaper" checked>
+        </label>
+
+        <label class="toggle-row">
+          <span>Рамка холста 1024×318</span>
+          <input type="checkbox" id="toggleGuides" checked>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const root = document.documentElement;
+    const stage = document.getElementById('stage');
+    const dockFrame = document.getElementById('dockFrame');
+    const dockScaleWrap = document.getElementById('dockScaleWrap');
+    const iconScaleWrap = document.getElementById('iconScaleWrap');
+
+    // Масштабирование предпросмотра под экран смартфона
+    function fitPreviewToScreen() {
+      const availW = stage.clientWidth - 32;
+      const dockScale = Math.min(1, availW / 1024);
+      dockScaleWrap.style.transform = `scale(${dockScale})`;
+      dockScaleWrap.style.width = `${1024 * dockScale}px`;
+      dockScaleWrap.style.height = `${318 * dockScale}px`;
+
+      const iconScale = Math.min(0.52, (availW * 0.26) / 192);
+      iconScaleWrap.style.transform = `scale(${iconScale})`;
+      iconScaleWrap.style.width = `${192 * iconScale}px`;
+      iconScaleWrap.style.height = `${192 * iconScale}px`;
+    }
+
+    window.addEventListener('resize', fitPreviewToScreen);
+    fitPreviewToScreen();
+
+    // Состояние настроек
+    const state = {
+      mode: 'liquid',
+      density: 18,
+      blur: 3,
+      colorHex: '#ffffff',
+      highlight: 88,
+      chroma: 65,
+      refraction: 75,
+      uploadedImg: null
+    };
+
+    const elDensity = document.getElementById('glassDensity');
+    const elBlur = document.getElementById('glassBlur');
+    const elColor = document.getElementById('glassColor');
+    const elSheen = document.getElementById('liquidSheen');
+    const elChroma = document.getElementById('chromaShift');
+    const elRefract = document.getElementById('refractionAmt');
+    const elBake = document.getElementById('bakeWallpaper');
+    const elGuides = document.getElementById('toggleGuides');
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    }
+
+    function syncAndRender() {
+      state.density = Number(elDensity.value);
+      state.blur = Number(elBlur.value);
+      state.colorHex = elColor.value;
+      state.highlight = Number(elSheen.value);
+      state.chroma = Number(elChroma.value);
+      state.refraction = Number(elRefract.value);
+
+      const t = state.density / 100;
+      const rgb = hexToRgb(state.colorHex);
+      const hi = state.highlight / 100;
+      const ch = state.chroma / 100;
+
+      const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
+      const saturatePct = state.mode === 'liquid' ? 185 : 140;
+
+      root.style.setProperty('--glass-bg', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`);
+      root.style.setProperty('--glass-blur', `${state.blur}px`);
+      root.style.setProperty('--glass-saturate', `${saturatePct}%`);
+
+      root.style.setProperty('--lens-top', (hi * 0.56).toFixed(2));
+      root.style.setProperty('--lens-bot', (hi * 0.30).toFixed(2));
+      root.style.setProperty('--rim-top', (hi * 0.96).toFixed(2));
+      root.style.setProperty('--rim-bottom', (hi * 0.60).toFixed(2));
+      root.style.setProperty('--border-hi', (0.25 + hi * 0.75).toFixed(2));
+
+      root.style.setProperty('--chroma-alpha', (ch * 0.45).toFixed(2));
+      root.style.setProperty('--chroma-border', (ch * 0.75).toFixed(2));
+      root.style.setProperty('--dark-rim', (0.25 + (1 - t) * 0.25).toFixed(2));
+
+      document.getElementById('valDensity').textContent = `${state.density}%`;
+      document.getElementById('valBlur').textContent = `${state.blur} px`;
+      document.getElementById('valColor').textContent = state.colorHex.toUpperCase();
+      document.getElementById('valSheen').textContent = `${state.highlight}%`;
+      document.getElementById('valChroma').textContent = `${state.chroma}%`;
+      document.getElementById('valRefract').textContent = `${state.refraction}%`;
+    }
+
+    const btnLiquid = document.getElementById('btnModeLiquid');
+    const btnBlur = document.getElementById('btnModeBlur');
+
+    btnLiquid.addEventListener('click', () => {
+      state.mode = 'liquid';
+      btnLiquid.classList.add('active');
+      btnBlur.classList.remove('active');
+      document.getElementById('modeTitle').textContent = 'Режим: Liquid Glass';
+      elDensity.value = 16;
+      elBlur.value = 2;
+      elColor.value = '#ffffff';
+      elSheen.value = 90;
+      elChroma.value = 70;
+      elRefract.value = 80;
+      syncAndRender();
+    });
+
+    btnBlur.addEventListener('click', () => {
+      state.mode = 'blur';
+      btnBlur.classList.add('active');
+      btnLiquid.classList.remove('active');
+      document.getElementById('modeTitle').textContent = 'Режим: Blur (Матовый)';
+      elDensity.value = 42;
+      elBlur.value = 32;
+      elColor.value = '#e8eef5';
+      elSheen.value = 25;
+      elChroma.value = 0;
+      elRefract.value = 0;
+      syncAndRender();
+    });
+
+    [elDensity, elBlur, elColor, elSheen, elChroma, elRefract].forEach(el => {
+      el.addEventListener('input', syncAndRender);
+      el.addEventListener('change', syncAndRender);
+    });
+
+    elGuides.addEventListener('change', () => {
+      dockFrame.style.borderColor = elGuides.checked ? 'rgba(255, 255, 255, 0.25)' : 'transparent';
+    });
+
+    const presets = {
+      ios26: 'radial-gradient(circle at 25% 25%, #00f2fe, #4facfe 45%, #f093fb 80%, #1a1a2e)',
+      neon: 'radial-gradient(circle at 75% 40%, #ff0844, #ffb199 35%, #2b5876 70%, #090a0f)',
+      ocean: 'linear-gradient(160deg, #0093E9 0%, #80D0C7 100%)',
+      black: '#000000'
+    };
+
+    stage.style.background = presets.ios26;
+
+    document.querySelectorAll('.bg-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.bg-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        const key = chip.dataset.bg;
+        state.uploadedImg = null;
+        stage.style.backgroundImage = '';
+        if (key === 'checker') {
+          stage.classList.add('checkerboard');
+          stage.style.background = '';
+        } else {
+          stage.classList.remove('checkerboard');
+          stage.style.background = presets[key];
+        }
+      });
+    });
+
+    document.getElementById('bgUpload').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          state.uploadedImg = img;
+          elBake.checked = true;
+        };
+        img.src = ev.target.result;
+
+        document.querySelectorAll('.bg-chip').forEach(c => c.classList.remove('active'));
+        stage.classList.remove('checkerboard');
+        stage.style.background = `url(${ev.target.result}) center bottom / cover no-repeat`;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      btnLiquid.click();
+    });
+
+    function drawRefractedWallpaper(ctx, img, boxX, boxY, boxW, boxH) {
+      const scale = img.width / 1024;
+      const srcW = boxW * scale;
+      const srcH = boxH * scale;
+      const srcX = (img.width - srcW) / 2;
+      const srcY = Math.max(0, img.height - (318 - boxY) * scale);
+
+      ctx.save();
+      if (state.blur > 0) {
+        ctx.filter = `blur(${state.blur}px) saturate(${state.mode === 'liquid' ? 160 : 130}%)`;
+      } else {
+        ctx.filter = `saturate(${state.mode === 'liquid' ? 160 : 120}%)`;
+      }
+
+      const ref = state.refraction / 100;
+      if (ref > 0.05 && state.mode === 'liquid') {
+        const strips = 48;
+        for (let i = 0; i < strips; i++) {
+          const u0 = i / strips;
+          const u1 = (i + 1) / strips;
+          const warp = (u) => {
+            const centered = u * 2 - 1;
+            const warped = Math.sign(centered) * Math.pow(Math.abs(centered), 1 + ref * 0.55);
+            return (warped + 1) / 2;
+          };
+          const wu0 = warp(u0);
+          const wu1 = warp(u1);
+
+          ctx.drawImage(
+            img,
+            srcX + wu0 * srcW, srcY, Math.max(1, (wu1 - wu0) * srcW), srcH,
+            boxX + u0 * boxW, boxY, (u1 - u0) * boxW + 0.5, boxH
+          );
+        }
+      } else {
+        ctx.drawImage(img, srcX, srcY, srcW, srcH, boxX, boxY, boxW, boxH);
+      }
+      ctx.restore();
+    }
+
+    // Экспорт PNG строго 1:1 по вашим оригинальным макетам
+    function exportPNG(type) {
+      syncAndRender();
+
+      const canvasW = type === 'dock' ? 1024 : 192;
+      const canvasH = type === 'dock' ? 318 : 192;
+
+      const boxX = type === 'dock' ? 33 : 0;
+      const boxY = type === 'dock' ? 51 : 0;
+      const boxW = type === 'dock' ? 958 : 192;
+      const boxH = type === 'dock' ? 224 : 192;
+      const radius = type === 'dock' ? 78 : 47;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      const ctx = canvas.getContext('2d');
+
+      const t = state.density / 100;
+      const rgb = hexToRgb(state.colorHex);
+      const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
+      const hi = state.highlight / 100;
+      const ch = state.chroma / 100;
+
+      function roundRectPath(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      // Внешняя тонкая тень-контур
+      ctx.save();
+      roundRectPath(boxX, boxY, boxW, boxH, radius);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(0, 0, 0, ${(0.25 + (1 - t) * 0.25).toFixed(3)})`;
+      ctx.stroke();
+      ctx.restore();
+
+      // Клип по форме капсулы / иконки
+      ctx.save();
+      roundRectPath(boxX, boxY, boxW, boxH, radius);
+      ctx.clip();
+
+      if (elBake.checked && state.uploadedImg) {
+        drawRefractedWallpaper(ctx, state.uploadedImg, boxX, boxY, boxW, boxH);
+      }
+
+      // 1. Полупрозрачный слой стекла
+      ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+
+      // 2. Хроматическое боковое свечение
+      if (ch > 0) {
+        const gradLeft = ctx.createLinearGradient(boxX, 0, boxX + boxW * 0.16, 0);
+        gradLeft.addColorStop(0, `rgba(120, 210, 255, ${(ch * 0.35).toFixed(3)})`);
+        gradLeft.addColorStop(1, 'rgba(120, 210, 255, 0)');
+        ctx.fillStyle = gradLeft;
+        ctx.fillRect(boxX, boxY, boxW * 0.16, boxH);
+
+        const gradRight = ctx.createLinearGradient(boxX + boxW, 0, boxX + boxW * 0.84, 0);
+        gradRight.addColorStop(0, `rgba(255, 160, 225, ${(ch * 0.35).toFixed(3)})`);
+        gradRight.addColorStop(1, 'rgba(255, 160, 225, 0)');
+        ctx.fillStyle = gradRight;
+        ctx.fillRect(boxX + boxW * 0.84, boxY, boxW * 0.16, boxH);
+      }
+
+      // 3. Объёмный блик линзы сверху и снизу
+      if (hi > 0) {
+        const gradTop = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.55);
+        gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
+        gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
+        gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = gradTop;
+        ctx.fillRect(boxX, boxY, boxW, boxH * 0.55);
+
+        const gradBot = ctx.createLinearGradient(boxX, boxY + boxH, boxX, boxY + boxH * 0.72);
+        gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.30).toFixed(3)})`);
+        gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = gradBot;
+        ctx.fillRect(boxX, boxY + boxH * 0.72, boxW, boxH * 0.28);
+      }
+
+      // 4. Стеклянная оптическая кромка по контуру
+      ctx.lineWidth = 5;
+      const gradBorder = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
+      gradBorder.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, 0.25 + hi * 0.75).toFixed(3)})`);
+      gradBorder.addColorStop(0.28, `rgba(140, 220, 255, ${(ch * 0.65).toFixed(3)})`);
+      gradBorder.addColorStop(0.5, 'rgba(255, 255, 255, 0.22)');
+      gradBorder.addColorStop(0.75, `rgba(255, 175, 230, ${(ch * 0.65).toFixed(3)})`);
+      gradBorder.addColorStop(1, `rgba(255, 255, 255, ${Math.min(1, 0.20 + hi * 0.65).toFixed(3)})`);
+      ctx.strokeStyle = gradBorder;
+      roundRectPath(boxX, boxY, boxW, boxH, radius);
+      ctx.stroke();
+
+      ctx.restore();
+
+      const stamp = `${state.mode}-${state.density}p-${state.blur}b`;
+      const fileName = type === 'dock'
+        ? `dock-1024x318-${stamp}.png`
+        : `icon-192x192-${stamp}.png`;
+
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }, 'image/png');
+    }
+
+    document.getElementById('dlDockBtn').addEventListener('click', () => exportPNG('dock'));
+    document.getElementById('dlIconBtn').addEventListener('click', () => exportPNG('icon'));
+
+    syncAndRender();
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Cover Studio",
+  "description": "Студия для создания обложек плейлистов, иконок приложений и док-баров iOS Liquid Glass с живыми градиентами, вырезкой фона и экспортом в высоком разрешении.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
