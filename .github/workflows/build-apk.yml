@@ -130,10 +130,14 @@ jobs:
         env:
           EXPECTED_VERSION_CODE: ${{ steps.version.outputs.version_code }}
           EXPECTED_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          KEYSTORE_PATH="$RUNNER_TEMP/coverstudio-release.jks"
           test -f "$APK_PATH"
+          test -s "$KEYSTORE_PATH"
 
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
@@ -143,19 +147,91 @@ jobs:
           test -x "$APKSIGNER"
           test -x "$AAPT2"
 
-          VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
-          echo "$VERIFY_OUT"
+          if ! VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH" 2>&1)"; then
+            echo "::error::apksigner signature verification failed." >&2
+            echo "--- apksigner diagnostic output ---" >&2
+            printf '%s\n' "$VERIFY_OUT" >&2
+            exit 1
+          fi
+          printf '%s\n' "$VERIFY_OUT"
 
-          if echo "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
+          if printf '%s\n' "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
             echo "::error::APK is signed with Android Debug certificate instead of the permanent release keystore." >&2
             exit 1
           fi
 
-          CERT_SHA256="$(echo "$VERIFY_OUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d '[:space:]')"
-          if [ -z "$CERT_SHA256" ]; then
+          if ! CERT_SHA256="$(VERIFY_OUT="$VERIFY_OUT" python3 - <<'PY'
+          import os, re, sys
+
+          text = os.environ.get("VERIFY_OUT", "")
+          lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+          patterns = [
+              re.compile(r"^\s*Signer\b.*?\bcertificate\b.*?\bSHA-?256(?:\s+digest)?\s*:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+              re.compile(r"^\s*Signer\b.*?\bSHA-?256\b.*?\bcertificate\b(?:\s+digest)?\s*:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+              re.compile(r"^\s*Certificate(?:\s*#?\d+)?\b.*?\bSHA-?256(?:\s+digest)?\s*:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+              re.compile(r"^\s*(?:Certificate\s+fingerprint\s*\(\s*SHA-?256\s*\)|SHA-?256(?:\s+certificate)?(?:\s+digest)?)\s*:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+              re.compile(r"(?:certificate|signer).*?\bsha-?256\b.*?:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+              re.compile(r"\bsha-?256\b.*?(?:certificate|signer).*?:\s*([0-9a-fA-F:\s]+)\s*$", re.I),
+          ]
+
+          for pat in patterns:
+              for line in lines:
+                  low = line.lower()
+                  if "public key" in low or "sourcestamp" in low:
+                      continue
+                  m = pat.search(line)
+                  if not m:
+                      continue
+                  digest = re.sub(r"[^0-9a-fA-F]", "", m.group(1)).lower()
+                  if len(digest) == 64 and re.fullmatch(r"[0-9a-f]{64}", digest):
+                      print(digest)
+                      sys.exit(0)
+
+          sys.exit(1)
+          PY
+          )"; then
             echo "::error::Could not extract Signer #1 SHA-256 certificate digest from apksigner output." >&2
+            echo "--- apksigner diagnostic output ---" >&2
+            printf '%s\n' "$VERIFY_OUT" >&2
             exit 1
           fi
+
+          if ! KEYSTORE_CERT_OUT="$(LC_ALL=C keytool -list -keystore "$KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1)"; then
+            echo "::error::Failed to read expected certificate fingerprint from release keystore." >&2
+            exit 1
+          fi
+
+          if ! EXPECTED_CERT_SHA256="$(KEYSTORE_CERT_OUT="$KEYSTORE_CERT_OUT" python3 - <<'PY'
+          import os, re, sys
+
+          text = os.environ.get("KEYSTORE_CERT_OUT", "")
+          lines = [line.strip() for line in text.splitlines() if line.strip()]
+          patterns = [
+              re.compile(r"Certificate\s+fingerprint\s*\(\s*SHA-?256\s*\)\s*:\s*([0-9a-fA-F: \t]+)$", re.I),
+              re.compile(r"^SHA-?256\s*:\s*([0-9a-fA-F: \t]+)$", re.I),
+          ]
+          for pat in patterns:
+              for line in lines:
+                  m = pat.search(line)
+                  if not m:
+                      continue
+                  digest = re.sub(r"[^0-9a-fA-F]", "", m.group(1)).lower()
+                  if len(digest) == 64 and re.fullmatch(r"[0-9a-f]{64}", digest):
+                      print(digest)
+                      sys.exit(0)
+          sys.exit(1)
+          PY
+          )"; then
+            echo "::error::Could not extract expected SHA-256 fingerprint from release keystore." >&2
+            exit 1
+          fi
+
+          if [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK SHA-256 ($CERT_SHA256) does not match permanent release keystore SHA-256 ($EXPECTED_CERT_SHA256)." >&2
+            exit 1
+          fi
+          echo "Verified APK certificate SHA-256 matches permanent keystore: $CERT_SHA256"
 
           BADGING_OUT="$("$AAPT2" dump badging "$APK_PATH")"
           echo "$BADGING_OUT" | head -n 5
@@ -175,6 +251,7 @@ jobs:
             echo "| \`versionCode\` | \`$EXPECTED_VERSION_CODE\` |"
             echo "| \`versionName\` | \`$EXPECTED_VERSION_NAME\` |"
             echo "| Certificate SHA-256 | \`$CERT_SHA256\` |"
+            echo "| Keystore match | \`verified\` |"
             echo ""
             echo "> Примечание: при повторном запуске старого workflow после уже вышедшего более нового запуска \`versionCode\` может оказаться меньше, чем у более позднего запуска."
           } >> "$GITHUB_STEP_SUMMARY"
