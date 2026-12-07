@@ -1,4 +1,5 @@
 import type {
+  CoverItem,
   CoverOverrides,
   CoverSettings,
   ExportOptions,
@@ -193,6 +194,25 @@ export const LIVE_GRADIENT_PRESETS: LiveGradientPreset[] = [
 export const LIVE_GRADIENT_DEFAULTS = Object.fromEntries(
   LIVE_GRADIENT_PRESETS.map((p) => [p.id, p.defaults])
 ) as Record<Exclude<LiveGradientStyleId, 'classic'>, [string, string, string]>;
+
+export const COVER_LIVE_GRADIENT_LABELS: Record<Exclude<LiveGradientStyleId, 'classic'>, string> = {
+  ember: 'Алый жар',
+  acidVortex: 'Кислотный',
+  mintGlow: 'Мята',
+  liquid: 'Жидкий поток',
+  violetAura: 'Сирень',
+  solarSlash: 'Луч огня',
+  neonSunset: 'Неон закат',
+  emeraldHourglass: 'Изумруд',
+  soft: 'Мягкий свет',
+  purpleAbyss: 'Фиолет',
+  bluePulse: 'Голубой',
+  rubyStar: 'Рубин',
+};
+
+export function getCoverLiveGradientLabel(id: Exclude<LiveGradientStyleId, 'classic'>): string {
+  return COVER_LIVE_GRADIENT_LABELS[id];
+}
 
 export const CLASSIC_PALETTES: Record<CoverSettings['paletteMood'], [string, string, string][]> = {
   natural: [
@@ -681,4 +701,153 @@ export function decodePresetCode(code: string): CoverSettings | null {
   } catch {
     return null;
   }
+}
+
+export const COVER_BACKGROUND_SETTING_KEYS = [
+  'paletteMood',
+  'gradientAmount',
+  'colorBlobAmount',
+  'lockPalette',
+  'gradientPosition',
+  'glowIntensity',
+  'blobSize',
+  'lockComposition',
+  'lockVisualStyle',
+  'referenceGradient',
+] as const;
+
+export const FAVORITE_BACKGROUND_SETTING_KEYS = [
+  'paletteMood',
+  'gradientAmount',
+  'colorBlobAmount',
+  'gradientPosition',
+  'glowIntensity',
+  'blobSize',
+  'referenceGradient',
+] as const;
+
+export function stripOverrideKeys(
+  overrides: CoverOverrides | undefined,
+  keys: readonly string[]
+): CoverOverrides {
+  if (!overrides) return {};
+  const entries = Object.entries(overrides);
+  if (!entries.length || !keys.length) return overrides;
+  const drop = new Set(keys);
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [k, v] of entries) {
+    if (drop.has(k)) {
+      changed = true;
+      continue;
+    }
+    next[k] = v;
+  }
+  return changed ? (next as CoverOverrides) : overrides;
+}
+
+export function stripBackgroundOverrides(overrides: CoverOverrides | undefined): CoverOverrides {
+  return stripOverrideKeys(overrides, COVER_BACKGROUND_SETTING_KEYS);
+}
+
+export type FavoriteBackgroundPatch = Pick<
+  CoverSettings,
+  | 'paletteMood'
+  | 'gradientAmount'
+  | 'colorBlobAmount'
+  | 'gradientPosition'
+  | 'glowIntensity'
+  | 'blobSize'
+  | 'referenceGradient'
+>;
+
+export function extractFavoriteBackgroundPatch(
+  rawSettings: Partial<CoverSettings> | undefined,
+  fallback: CoverSettings
+): FavoriteBackgroundPatch {
+  const sanitized = sanitizeSettings(rawSettings, fallback);
+  return {
+    paletteMood: sanitized.paletteMood,
+    gradientAmount: sanitized.gradientAmount,
+    colorBlobAmount: sanitized.colorBlobAmount,
+    gradientPosition: sanitized.gradientPosition,
+    glowIntensity: sanitized.glowIntensity,
+    blobSize: sanitized.blobSize,
+    referenceGradient: {
+      ...sanitized.referenceGradient,
+      colors: [...sanitized.referenceGradient.colors] as [string, string, string],
+    },
+  };
+}
+
+export function applyBackgroundPatchToSettings(
+  current: CoverSettings,
+  patch: Partial<CoverSettings>
+): CoverSettings {
+  return {
+    ...current,
+    ...patch,
+    referenceGradient: patch.referenceGradient
+      ? {
+          ...current.referenceGradient,
+          ...patch.referenceGradient,
+          colors: [...patch.referenceGradient.colors] as [string, string, string],
+        }
+      : current.referenceGradient,
+    photo: patch.photo ? { ...current.photo, ...patch.photo } : current.photo,
+  };
+}
+
+export function reconcileClassicReferenceOverride(
+  overrides: CoverOverrides | undefined,
+  globalSettings: CoverSettings
+): CoverOverrides {
+  if (globalSettings.referenceGradient.style === 'classic') {
+    return stripOverrideKeys(overrides, ['referenceGradient']);
+  }
+  const sourceRef = overrides?.referenceGradient || globalSettings.referenceGradient;
+  return {
+    ...(overrides || {}),
+    referenceGradient: {
+      ...sourceRef,
+      style: 'classic',
+      colors: [...sourceRef.colors] as [string, string, string],
+    },
+  };
+}
+
+export function resolveInspectorLiveGradient(
+  selectedCover: Pick<CoverItem, 'isPhoto' | 'referenceGradient' | 'referenceGradientConfig'> | null,
+  inspectorSettings: CoverSettings
+): ReferenceGradientConfig {
+  if (selectedCover?.referenceGradient && selectedCover.referenceGradientConfig) {
+    return selectedCover.referenceGradientConfig;
+  }
+  if (selectedCover && !selectedCover.isPhoto && !selectedCover.referenceGradient) {
+    return {
+      ...inspectorSettings.referenceGradient,
+      style: 'classic',
+      colors: [...inspectorSettings.referenceGradient.colors] as [string, string, string],
+    };
+  }
+  return inspectorSettings.referenceGradient;
+}
+
+export function cloneCoverOverrides(overrides: CoverOverrides | undefined): CoverOverrides {
+  if (!overrides) return {};
+  const next: CoverOverrides = { ...overrides };
+  if (overrides.referenceGradient) {
+    next.referenceGradient = {
+      ...overrides.referenceGradient,
+      colors: [...overrides.referenceGradient.colors] as [string, string, string],
+    };
+  } else {
+    delete next.referenceGradient;
+  }
+  if (overrides.photo) {
+    next.photo = { ...overrides.photo };
+  } else {
+    delete next.photo;
+  }
+  return next;
 }

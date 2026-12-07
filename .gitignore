@@ -11,4 +11,5 @@ coverage/
 keystore.properties
 *.b64
 *.b64.txt
+
 .aistudio/

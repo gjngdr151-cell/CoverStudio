@@ -4,8 +4,109 @@ import type {
   CustomFontData,
   FavoriteGradient,
 } from '../types/studio';
-import { cloneReferenceGradient, sanitizeSettings } from './presets';
+import { cloneCoverOverrides, cloneReferenceGradient, sanitizeSettings } from './presets';
 import { sanitizeLiquidLayerEffects } from './liquidLayerEffects';
+
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'object') {
+    const obj = err as { name?: unknown; code?: unknown; message?: unknown };
+    if (obj.name === 'QuotaExceededError' || obj.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+      return true;
+    }
+    if (obj.code === 22 || obj.code === 1014) {
+      return true;
+    }
+    if (
+      typeof obj.message === 'string' &&
+      /quota|storage.*full|disk.*full|exceeded/i.test(obj.message)
+    ) {
+      return true;
+    }
+  }
+  if (err instanceof Error && /quota|storage.*full|disk.*full|exceeded/i.test(err.message)) {
+    return true;
+  }
+  return false;
+}
+
+export interface CoalescedSaveRunner {
+  markDirty(): number;
+  markSynced(revision?: number): void;
+  getRevision(): number;
+  getSyncedRevision(): number;
+  hasPending(): boolean;
+  isInFlight(): boolean;
+  flush(): Promise<boolean>;
+}
+
+/**
+ * Single-flight coalesced persistence runner:
+ * - Skips I/O completely when nothing changed since last synced revision.
+ * - Coalesces multiple mutations arriving mid-save into at most one follow-up save.
+ * - Preserves dirty state on failure without spinning in a retry loop.
+ */
+export function createCoalescedSaveRunner(options: {
+  save: () => Promise<void>;
+  onSuccess?: () => void;
+  onError?: (err: unknown) => void;
+}): CoalescedSaveRunner {
+  let revision = 0;
+  let syncedRevision = 0;
+  let activePromise: Promise<boolean> | null = null;
+
+  return {
+    markDirty() {
+      revision += 1;
+      return revision;
+    },
+    markSynced(targetRev?: number) {
+      const next = targetRev === undefined ? revision : Math.min(targetRev, revision);
+      if (next > syncedRevision) {
+        syncedRevision = next;
+      }
+    },
+    getRevision() {
+      return revision;
+    },
+    getSyncedRevision() {
+      return syncedRevision;
+    },
+    hasPending() {
+      return revision > syncedRevision;
+    },
+    isInFlight() {
+      return activePromise !== null;
+    },
+    flush() {
+      if (activePromise) return activePromise;
+      if (revision <= syncedRevision) {
+        return Promise.resolve(true);
+      }
+
+      activePromise = (async () => {
+        try {
+          while (revision > syncedRevision) {
+            const targetRevision = revision;
+            await options.save();
+            if (targetRevision > syncedRevision) {
+              syncedRevision = targetRevision;
+            }
+          }
+          options.onSuccess?.();
+          return true;
+        } catch (err) {
+          options.onError?.(err);
+          return false;
+        } finally {
+          activePromise = null;
+        }
+      })();
+
+      return activePromise;
+    },
+  };
+}
 
 export const PRESET_STORAGE_KEY = 'cover_studio_preset_v4';
 export const LEGACY_PRESET_KEY = 'playlist_cover_preset_v23';
@@ -142,45 +243,95 @@ export function loadImageFile(file: File): Promise<{ img: HTMLImageElement; obje
   });
 }
 
+const webpBlobCache = new WeakMap<HTMLImageElement, Blob>();
+const pngBlobCache = new WeakMap<HTMLImageElement, Blob>();
+
 function imageToDataUrl(img: HTMLImageElement): string {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w <= 0 || h <= 0) {
+    throw new Error('Изображение ещё не декодировано');
+  }
   const c = document.createElement('canvas');
-  c.width = img.naturalWidth || img.width;
-  c.height = img.naturalHeight || img.height;
-  const ctx = c.getContext('2d');
-  if (!ctx) throw new Error('Canvas недоступен');
-  ctx.drawImage(img, 0, 0);
-  return c.toDataURL('image/png');
+  c.width = w;
+  c.height = h;
+  try {
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Canvas недоступен');
+    ctx.drawImage(img, 0, 0);
+    return c.toDataURL('image/png');
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
-function imageToWebpBlob(img: HTMLImageElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth || img.width;
-    c.height = img.naturalHeight || img.height;
+async function imageToWebpBlob(img: HTMLImageElement): Promise<Blob> {
+  const cached = webpBlobCache.get(img);
+  if (cached) return cached;
+
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w <= 0 || h <= 0) {
+    throw new Error('Изображение ещё не декодировано');
+  }
+
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  try {
     const ctx = c.getContext('2d');
     if (!ctx) {
-      reject(new Error('Canvas недоступен'));
-      return;
+      throw new Error('Canvas недоступен');
     }
     ctx.drawImage(img, 0, 0);
-    c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Не удалось подготовить Blob'))), 'image/webp', 0.92);
-  });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      c.toBlob(
+        (result) => (result ? resolve(result) : reject(new Error('Не удалось подготовить Blob'))),
+        'image/webp',
+        0.92
+      );
+    });
+    webpBlobCache.set(img, blob);
+    return blob;
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
-function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth || img.width;
-    c.height = img.naturalHeight || img.height;
+async function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
+  const cached = pngBlobCache.get(img);
+  if (cached) return cached;
+
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w <= 0 || h <= 0) {
+    throw new Error('3D-слой ещё не декодирован');
+  }
+
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  try {
     const ctx = c.getContext('2d');
     if (!ctx) {
-      reject(new Error('Canvas недоступен'));
-      return;
+      throw new Error('Canvas недоступен');
     }
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0);
-    c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Не удалось подготовить PNG Blob'))), 'image/png');
-  });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      c.toBlob(
+        (result) => (result ? resolve(result) : reject(new Error('Не удалось подготовить PNG Blob'))),
+        'image/png'
+      );
+    });
+    pngBlobCache.set(img, blob);
+    return blob;
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
 export function sanitizeLiquidLayerTransform(raw: {
@@ -369,39 +520,45 @@ export async function saveWorkspaceToIndexedDb(
   customLogoDataUrl: string | null,
   customFont: CustomFontData | null
 ): Promise<void> {
+  // Encode sequentially so mobile WebView allocates at most one temporary canvas at a time.
+  const serializedItems = [];
+  for (const item of items) {
+    const imageBlob = await imageToWebpBlob(item.img);
+    const liquidBlob = item.liquidLayer ? await imageToPngBlob(item.liquidLayer.img) : null;
+    serializedItems.push({
+      id: item.id,
+      title: item.title,
+      subtitle: item.subtitle,
+      image: imageBlob,
+      isPhoto: item.isPhoto,
+      offsetX: item.offsetX,
+      offsetY: item.offsetY,
+      zoom: item.zoom,
+      rotation: item.rotation,
+      extractedPalette: item.extractedPalette,
+      referenceGradient: item.referenceGradient,
+      referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
+      classicSeed: item.classicSeed,
+      overrides: cloneCoverOverrides(item.overrides),
+      liquidLayer: item.liquidLayer && liquidBlob
+        ? {
+            image: liquidBlob,
+            offsetX: item.liquidLayer.offsetX,
+            offsetY: item.liquidLayer.offsetY,
+            scale: item.liquidLayer.scale,
+            rotation: item.liquidLayer.rotation,
+            effects: sanitizeLiquidLayerEffects(item.liquidLayer.effects),
+          }
+        : null,
+    });
+  }
+
   const payload = {
     version: 4,
     settings,
     customLogoDataUrl,
     customFont,
-    items: await Promise.all(
-      items.map(async (item) => ({
-        id: item.id,
-        title: item.title,
-        subtitle: item.subtitle,
-        image: await imageToWebpBlob(item.img),
-        isPhoto: item.isPhoto,
-        offsetX: item.offsetX,
-        offsetY: item.offsetY,
-        zoom: item.zoom,
-        rotation: item.rotation,
-        extractedPalette: item.extractedPalette,
-        referenceGradient: item.referenceGradient,
-        referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
-        classicSeed: item.classicSeed,
-        overrides: item.overrides,
-        liquidLayer: item.liquidLayer
-          ? {
-              image: await imageToPngBlob(item.liquidLayer.img),
-              offsetX: item.liquidLayer.offsetX,
-              offsetY: item.liquidLayer.offsetY,
-              scale: item.liquidLayer.scale,
-              rotation: item.liquidLayer.rotation,
-              effects: sanitizeLiquidLayerEffects(item.liquidLayer.effects),
-            }
-          : null,
-      }))
-    ),
+    items: serializedItems,
   };
 
   let db: IDBDatabase | null = null;
@@ -435,11 +592,23 @@ export async function loadWorkspaceFromIndexedDb(): Promise<unknown> {
   }
 }
 
-function loadImageFromSource(src: string | Blob): Promise<{ img: HTMLImageElement; objectUrl: string }> {
+function loadImageFromSource(
+  src: string | Blob,
+  blobCacheKind?: 'webp' | 'png'
+): Promise<{ img: HTMLImageElement; objectUrl: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     let objUrl = '';
-    img.onload = () => resolve({ img, objectUrl: objUrl });
+    img.onload = () => {
+      if (src instanceof Blob) {
+        if (blobCacheKind === 'webp' && src.type === 'image/webp') {
+          webpBlobCache.set(img, src);
+        } else if (blobCacheKind === 'png' && src.type === 'image/png') {
+          pngBlobCache.set(img, src);
+        }
+      }
+      resolve({ img, objectUrl: objUrl });
+    };
     img.onerror = () => {
       if (objUrl) URL.revokeObjectURL(objUrl);
       reject(new Error('Не удалось декодировать изображение'));
@@ -485,7 +654,7 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
       if (isStr && (item.image as string).length > MAX_IMAGE_DATA_LENGTH) {
         throw new Error('Слишком большой размер изображения в проекте');
       }
-      const { img, objectUrl } = await loadImageFromSource(item.image as string | Blob);
+      const { img, objectUrl } = await loadImageFromSource(item.image as string | Blob, 'webp');
       const palRaw = item.extractedPalette;
       const extractedPalette: [string, string, string] | null =
         Array.isArray(palRaw) && palRaw.length === 3 && palRaw.every((c) => typeof c === 'string')
@@ -498,7 +667,7 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
         const lIsStr = typeof rawLayer.image === 'string' && rawLayer.image.startsWith('data:image/');
         const lIsBlob = rawLayer.image instanceof Blob;
         if (lIsBlob || (lIsStr && (rawLayer.image as string).length <= MAX_IMAGE_DATA_LENGTH)) {
-          const loaded = await loadImageFromSource(rawLayer.image as string | Blob);
+          const loaded = await loadImageFromSource(rawLayer.image as string | Blob, 'png');
           const tr = sanitizeLiquidLayerTransform(rawLayer);
           liquidLayer = {
             img: loaded.img,
@@ -528,7 +697,7 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
         classicSeed: Number.isFinite(Number(item.classicSeed)) ? Number(item.classicSeed) : null,
         overrides:
           item.overrides && typeof item.overrides === 'object' && !Array.isArray(item.overrides)
-            ? (item.overrides as CoverItem['overrides'])
+            ? cloneCoverOverrides(item.overrides as CoverItem['overrides'])
             : {},
         liquidLayer,
       };

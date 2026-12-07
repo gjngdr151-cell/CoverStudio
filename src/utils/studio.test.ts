@@ -42,14 +42,23 @@ import {
 import {
   DEFAULT_COVER_SETTINGS,
   DEFAULT_PHOTO_ADJUSTMENTS,
+  LIVE_GRADIENT_PRESETS,
+  applyBackgroundPatchToSettings,
   applyPhotoPatch,
+  cloneCoverOverrides,
   decodePresetCode,
   encodePresetCode,
+  extractFavoriteBackgroundPatch,
+  getCoverLiveGradientLabel,
   getPhotoColorMode,
   mergeSettings,
   photoColorModePatch,
+  reconcileClassicReferenceOverride,
+  resolveInspectorLiveGradient,
   sanitizePhotoAdjustments,
   sanitizeSettings,
+  stripBackgroundOverrides,
+  stripOverrideKeys,
 } from './presets';
 import {
   DEFAULT_LIQUID_ART_STATE,
@@ -58,7 +67,11 @@ import {
   evaluateOrganicDisplacement,
   sanitizeLiquidArtState,
 } from './liquidArt3d';
-import { sanitizeLiquidLayerTransform } from './storage';
+import {
+  createCoalescedSaveRunner,
+  isQuotaExceededError,
+  sanitizeLiquidLayerTransform,
+} from './storage';
 import {
   buildLiquidLayerFilterString,
   cloneLiquidLayerEffects,
@@ -187,16 +200,50 @@ test('analog film texture plan is deterministic, subtle, and preserves film pres
   assert.equal(decoded?.textureMode, 'film');
 });
 
-test('zip builder writes PK local headers and end-of-central-directory signature', () => {
-  const bytes = buildZipBytes([
-    { name: 'hello.txt', data: new TextEncoder().encode('hello world') },
-    { name: 'num.bin', data: new Uint8Array([1, 2, 3, 4]) },
-  ]);
+test('zip builder writes valid UTF-8 headers, DOS timestamp, and handles Cyrillic filenames cleanly', () => {
+  const fixedDate = new Date(2026, 11, 7, 14, 30, 22); // 2026-12-07 14:30:22
+  const cyrillicName = '01_Мой_Альбом_2026_Трек_№1.png';
+  const sampleData = new TextEncoder().encode('PNG_MOCK_DATA');
+
+  const bytes = buildZipBytes(
+    [
+      { name: cyrillicName, data: sampleData },
+      { name: '02_Cover_DreamPop.jpg', data: new Uint8Array([1, 2, 3, 4]) },
+    ],
+    fixedDate
+  );
+
   // Local header signature PK\x03\x04
   assert.equal(bytes[0], 0x50);
   assert.equal(bytes[1], 0x4b);
   assert.equal(bytes[2], 0x03);
   assert.equal(bytes[3], 0x04);
+
+  const lv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Flags at byte 6: bit 11 (2048 / 0x0800) for UTF-8
+  const flags = lv.getUint16(6, true);
+  assert.equal(flags & 2048, 2048);
+
+  // Compression at byte 8: 0 (store)
+  assert.equal(lv.getUint16(8, true), 0);
+
+  // DOS time and date at bytes 10 and 12 must be non-zero and match 2026-12-07
+  const timeVal = lv.getUint16(10, true);
+  const dateVal = lv.getUint16(12, true);
+  assert.ok(timeVal > 0);
+  assert.ok(dateVal > 0);
+  const year = ((dateVal >> 9) & 0x7f) + 1980;
+  const month = (dateVal >> 5) & 0x0f;
+  const day = dateVal & 0x1f;
+  assert.equal(year, 2026);
+  assert.equal(month, 12);
+  assert.equal(day, 7);
+
+  // Filename length at byte 26
+  const nameLen = lv.getUint16(26, true);
+  const extractedName = new TextDecoder().decode(bytes.subarray(30, 30 + nameLen));
+  assert.equal(extractedName, cyrillicName);
+
   // End of central directory PK\x05\x06 near end
   const eocdOffset = bytes.length - 22;
   assert.equal(bytes[eocdOffset], 0x50);
@@ -204,7 +251,39 @@ test('zip builder writes PK local headers and end-of-central-directory signature
   assert.equal(bytes[eocdOffset + 2], 0x05);
   assert.equal(bytes[eocdOffset + 3], 0x06);
 
-  assert.equal(sanitizeFilename('  DreamPop / #01!  '), 'DreamPop_#01!');
+  // Verify central directory entry attributes & counts
+  const totalEntries = lv.getUint16(eocdOffset + 8, true);
+  assert.equal(totalEntries, 2);
+});
+
+test('sanitizeFilename preserves Cyrillic letters, numbers, and cleans dangerous characters', () => {
+  // Russian text with spaces, punctuation and numbers
+  assert.equal(
+    sanitizeFilename('Мой новый альбом 2026: часть 1 / трек №1'),
+    'Мой_новый_альбом_2026_часть_1_трек_№1'
+  );
+  assert.equal(
+    sanitizeFilename('Cover Studio — «Золотая коллекция»'),
+    'Cover_Studio_—_«Золотая_коллекция»'
+  );
+
+  // Control characters and forbidden filesystem symbols
+  assert.equal(sanitizeFilename('Bad*Name?With:Forbidden<Chars>|And/Slashes\\'), 'Bad_Name_With_Forbidden_Chars_And_Slashes');
+  assert.equal(sanitizeFilename('Ctrl\x00Chars\x1fTest'), 'Ctrl_Chars_Test');
+
+  // Trimming leading/trailing dots and underscores
+  assert.equal(sanitizeFilename('___...Cover_Name...___'), 'Cover_Name');
+
+  // Blank / empty input falls back to default
+  assert.equal(sanitizeFilename('   '), 'cover');
+  assert.equal(sanitizeFilename(''), 'cover');
+  assert.equal(sanitizeFilename('   ', 'my_fallback'), 'my_fallback');
+
+  // Max length clipping at 70 characters without corruption
+  const longName = 'Очень_длинное_название_обложки_которое_должно_быть_аккуратно_обрезано_до_лимита_символов';
+  const sanitizedLong = sanitizeFilename(longName);
+  assert.ok(sanitizedLong.length <= 70);
+  assert.ok(/[А-Яа-яЁё]/.test(sanitizedLong));
 });
 
 test('cutout auto-removal, invert, brush, and alpha bounds work cleanly', () => {
@@ -622,4 +701,216 @@ test('Cover Studio wave logo uses original smooth geometry distinct from legacy 
   assert.ok(calls.filter((c) => c === 'bezierCurveTo').length >= 18);
   assert.equal(calls[0], 'save');
   assert.equal(calls[calls.length - 1], 'restore');
+});
+
+test('cover live gradient button labels are short, unique, Cyrillic, and without ellipses', () => {
+  const labels = LIVE_GRADIENT_PRESETS.map((p) => getCoverLiveGradientLabel(p.id));
+  assert.equal(labels.length, 12);
+  assert.equal(new Set(labels).size, 12);
+  for (const label of labels) {
+    assert.ok(label.length >= 3 && label.length <= 12, `unexpected length for "${label}"`);
+    assert.ok(/[А-Яа-яЁё]/.test(label), `expected Russian label for "${label}"`);
+    assert.ok(!label.includes('...') && !label.includes('…'), `label must not truncate: "${label}"`);
+  }
+});
+
+test('scope background helpers isolate selected overrides, clean global overrides, and extract only background favorite fields', () => {
+  const customOverrides = {
+    paletteMood: 'warm' as const,
+    glowIntensity: 130,
+    referenceGradient: {
+      style: 'ember' as const,
+      colors: ['#ff0000', '#00ff00', '#0000ff'] as [string, string, string],
+      softness: 60,
+      intensity: 110,
+    },
+    fontChoice: 'playfair' as const,
+    textColorMode: 'black' as const,
+    fontScale: 120,
+  };
+
+  // Stripping only changed keys preserves unrelated overrides
+  const afterPaletteStrip = stripOverrideKeys(customOverrides, ['paletteMood', 'referenceGradient']);
+  assert.equal(afterPaletteStrip.paletteMood, undefined);
+  assert.equal(afterPaletteStrip.referenceGradient, undefined);
+  assert.equal(afterPaletteStrip.glowIntensity, 130);
+  assert.equal(afterPaletteStrip.fontChoice, 'playfair');
+  assert.equal(afterPaletteStrip.textColorMode, 'black');
+  assert.equal(afterPaletteStrip.fontScale, 120);
+
+  // Stripping all background keys preserves typography/layout/effects overrides
+  const afterBgStrip = stripBackgroundOverrides(customOverrides);
+  assert.deepEqual(afterBgStrip, {
+    fontChoice: 'playfair',
+    textColorMode: 'black',
+    fontScale: 120,
+  });
+
+  // No-op strip preserves object identity
+  assert.equal(stripOverrideKeys(afterBgStrip, ['paletteMood']), afterBgStrip);
+
+  // Favorite extraction never leaks typography/layout/effects into cover or global settings
+  const dirtyFav = {
+    paletteMood: 'dark',
+    glowIntensity: 85,
+    fontChoice: 'mono',
+    layoutStyle: 'editorial',
+    showLiquidGlass: true,
+    referenceGradient: {
+      style: 'mintGlow',
+      colors: ['#5ef28e', '#28a856', '#051108'],
+      softness: 75,
+      intensity: 105,
+    },
+  } as Partial<typeof DEFAULT_COVER_SETTINGS>;
+
+  const favPatch = extractFavoriteBackgroundPatch(dirtyFav, DEFAULT_COVER_SETTINGS);
+  assert.equal(favPatch.paletteMood, 'dark');
+  assert.equal(favPatch.glowIntensity, 85);
+  assert.equal(favPatch.referenceGradient.style, 'mintGlow');
+  assert.equal('fontChoice' in favPatch, false);
+  assert.equal('layoutStyle' in favPatch, false);
+  assert.equal('showLiquidGlass' in favPatch, false);
+
+  const mergedGlobal = applyBackgroundPatchToSettings(DEFAULT_COVER_SETTINGS, favPatch);
+  assert.equal(mergedGlobal.fontChoice, DEFAULT_COVER_SETTINGS.fontChoice);
+  assert.equal(mergedGlobal.layoutStyle, DEFAULT_COVER_SETTINGS.layoutStyle);
+  assert.equal(mergedGlobal.showLiquidGlass, DEFAULT_COVER_SETTINGS.showLiquidGlass);
+  assert.equal(mergedGlobal.paletteMood, 'dark');
+  assert.equal(mergedGlobal.referenceGradient.style, 'mintGlow');
+
+  // Reconcile classic reference override keeps classic state distinct only when global is live
+  const classicGlobal = applyBackgroundPatchToSettings(DEFAULT_COVER_SETTINGS, {
+    referenceGradient: { ...DEFAULT_COVER_SETTINGS.referenceGradient, style: 'classic' },
+  });
+  const reconciledWhenGlobalClassic = reconcileClassicReferenceOverride(customOverrides, classicGlobal);
+  assert.equal(reconciledWhenGlobalClassic.referenceGradient, undefined);
+  assert.equal(reconciledWhenGlobalClassic.fontChoice, 'playfair');
+
+  const reconciledWhenGlobalLive = reconcileClassicReferenceOverride(
+    { fontChoice: 'oswald' },
+    DEFAULT_COVER_SETTINGS
+  );
+  assert.equal(reconciledWhenGlobalLive.referenceGradient?.style, 'classic');
+  assert.equal(reconciledWhenGlobalLive.fontChoice, 'oswald');
+
+  // Inspector live gradient resolves classic covers as 'classic' instead of leaking global live style
+  const resolvedClassic = resolveInspectorLiveGradient(
+    { isPhoto: false, referenceGradient: false, referenceGradientConfig: null },
+    DEFAULT_COVER_SETTINGS
+  );
+  assert.equal(resolvedClassic.style, 'classic');
+
+  const resolvedLive = resolveInspectorLiveGradient(
+    {
+      isPhoto: false,
+      referenceGradient: true,
+      referenceGradientConfig: {
+        style: 'ember',
+        colors: ['#f22b0c', '#ff7e30', '#120203'],
+        softness: 70,
+        intensity: 100,
+      },
+    },
+    DEFAULT_COVER_SETTINGS
+  );
+  assert.equal(resolvedLive.style, 'ember');
+
+  // Cloning overrides must never inject undefined photo/referenceGradient keys
+  assert.deepEqual(Object.keys(cloneCoverOverrides({})), []);
+  assert.deepEqual(Object.keys(cloneCoverOverrides({ fontChoice: 'playfair' })), ['fontChoice']);
+  const clonedWithNested = cloneCoverOverrides({
+    photo: { brightness: 110 },
+    referenceGradient: resolvedLive,
+  });
+  assert.deepEqual(Object.keys(clonedWithNested).sort(), ['photo', 'referenceGradient']);
+  assert.notEqual(clonedWithNested.referenceGradient?.colors, resolvedLive.colors);
+});
+
+test('isQuotaExceededError detects DOMException names, legacy codes, and quota messages safely', () => {
+  assert.equal(isQuotaExceededError({ name: 'QuotaExceededError' }), true);
+  assert.equal(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' }), true);
+  assert.equal(isQuotaExceededError({ code: 22 }), true);
+  assert.equal(isQuotaExceededError({ code: 1014 }), true);
+  assert.equal(isQuotaExceededError(new Error('Storage quota exceeded for origin')), true);
+
+  assert.equal(isQuotaExceededError(new Error('Database blocked')), false);
+  assert.equal(isQuotaExceededError(null), false);
+  assert.equal(isQuotaExceededError(undefined), false);
+});
+
+test('createCoalescedSaveRunner skips unchanged state, coalesces concurrent edits, and preserves dirty state on failure', async () => {
+  let saveCalls = 0;
+  let successCalls = 0;
+  let errors: unknown[] = [];
+  let releaseFirst!: () => void;
+  let blockFirst = true;
+  let shouldFail = false;
+
+  const runner = createCoalescedSaveRunner({
+    save: async () => {
+      saveCalls += 1;
+      if (shouldFail) {
+        throw { name: 'QuotaExceededError' };
+      }
+      if (blockFirst) {
+        blockFirst = false;
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    },
+    onSuccess: () => {
+      successCalls += 1;
+    },
+    onError: (err) => {
+      errors.push(err);
+    },
+  });
+
+  // Unchanged initial state triggers zero writes
+  assert.equal(runner.hasPending(), false);
+  assert.equal(await runner.flush(), true);
+  assert.equal(saveCalls, 0);
+
+  // Restored state marked synced triggers zero writes
+  runner.markDirty();
+  runner.markSynced();
+  assert.equal(runner.hasPending(), false);
+  assert.equal(await runner.flush(), true);
+  assert.equal(saveCalls, 0);
+
+  // Concurrent mutations during an in-flight save coalesce into one follow-up save
+  runner.markDirty();
+  const p1 = runner.flush();
+  assert.equal(runner.isInFlight(), true);
+
+  runner.markDirty();
+  runner.markDirty();
+  runner.markDirty();
+  const p2 = runner.flush();
+  assert.equal(p1, p2);
+
+  releaseFirst();
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1, true);
+  assert.equal(r2, true);
+  assert.equal(saveCalls, 2);
+  assert.equal(successCalls, 1);
+  assert.equal(runner.hasPending(), false);
+
+  // Save failure keeps pending dirty state for a clean subsequent retry
+  shouldFail = true;
+  runner.markDirty();
+  const failed = await runner.flush();
+  assert.equal(failed, false);
+  assert.equal(errors.length, 1);
+  assert.equal(isQuotaExceededError(errors[0]), true);
+  assert.equal(runner.hasPending(), true);
+
+  shouldFail = false;
+  const recovered = await runner.flush();
+  assert.equal(recovered, true);
+  assert.equal(runner.hasPending(), false);
+  assert.equal(successCalls, 2);
 });

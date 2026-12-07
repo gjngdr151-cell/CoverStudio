@@ -59,21 +59,30 @@ import {
   DEFAULT_COVER_SETTINGS,
   DEFAULT_EXPORT_OPTIONS,
   DEFAULT_PHOTO_ADJUSTMENTS,
+  FAVORITE_BACKGROUND_SETTING_KEYS,
   LIVE_GRADIENT_DEFAULTS,
   STARTER_SUBTITLES,
   STARTER_TITLES,
+  applyBackgroundPatchToSettings,
   applyPhotoPatch,
+  cloneCoverOverrides,
   cloneReferenceGradient,
   decodePresetCode,
+  extractFavoriteBackgroundPatch,
   mergeSettings,
+  reconcileClassicReferenceOverride,
+  resolveInspectorLiveGradient,
   sanitizeSettings,
+  stripOverrideKeys,
 } from './utils/presets';
 import {
   LEGACY_PRESET_KEY,
   PRESET_STORAGE_KEY,
   THEME_MODE_STORAGE_KEY,
   THEME_STORAGE_KEY,
+  createCoalescedSaveRunner,
   hydrateProjectPayload,
+  isQuotaExceededError,
   loadFavorites,
   loadImageFile,
   loadWorkspaceFromIndexedDb,
@@ -84,6 +93,7 @@ import {
   saveWorkspaceToIndexedDb,
   serializeProjectJson,
   writeStorage,
+  type CoalescedSaveRunner,
 } from './utils/storage';
 import { useEscapeKey, useToasts } from './utils/uiConstants';
 import {
@@ -119,18 +129,7 @@ function cloneCoverItems(list: CoverItem[]): CoverItem[] {
     ...item,
     extractedPalette: item.extractedPalette ? [...item.extractedPalette] : null,
     referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
-    overrides: item.overrides
-      ? {
-          ...item.overrides,
-          referenceGradient: item.overrides.referenceGradient
-            ? {
-                ...item.overrides.referenceGradient,
-                colors: [...item.overrides.referenceGradient.colors] as [string, string, string],
-              }
-            : undefined,
-          photo: item.overrides.photo ? { ...item.overrides.photo } : undefined,
-        }
-      : {},
+    overrides: cloneCoverOverrides(item.overrides),
     liquidLayer: item.liquidLayer
       ? {
           ...item.liquidLayer,
@@ -339,16 +338,62 @@ export default function App() {
     return () => window.removeEventListener('resize', syncHeaderHeight);
   }, [studioMode]);
   const autosaveTimerRef = useRef<number | null>(null);
-  const needsAutosaveRef = useRef(false);
+  const isHydratingRef = useRef(true);
+  const storageErrorNotifiedRef = useRef(false);
+  const pushToastRef = useRef(pushToast);
+  pushToastRef.current = pushToast;
 
   const settingsRef = useRef<CoverSettings>(settings);
   const itemsRef = useRef<CoverItem[]>(items);
+  const customLogoRef = useRef<string | null>(customLogoDataUrl);
+  const customFontRef = useRef<CustomFontData | null>(customFont);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
+  useEffect(() => {
+    customLogoRef.current = customLogoDataUrl;
+  }, [customLogoDataUrl]);
+  useEffect(() => {
+    customFontRef.current = customFont;
+  }, [customFont]);
+
+  const saveRunnerRef = useRef<CoalescedSaveRunner | null>(null);
+  if (!saveRunnerRef.current) {
+    saveRunnerRef.current = createCoalescedSaveRunner({
+      save: async () => {
+        await saveWorkspaceToIndexedDb(
+          settingsRef.current,
+          itemsRef.current,
+          customLogoRef.current,
+          customFontRef.current
+        );
+      },
+      onSuccess: () => {
+        storageErrorNotifiedRef.current = false;
+        setAutosaveLabel('Автоматически сохранено');
+      },
+      onError: (err) => {
+        const quota = isQuotaExceededError(err);
+        setAutosaveLabel(
+          quota
+            ? 'Недостаточно места на устройстве — сохраните JSON'
+            : 'Автосохранение недоступно — используйте экспорт JSON'
+        );
+        if (!storageErrorNotifiedRef.current) {
+          storageErrorNotifiedRef.current = true;
+          pushToastRef.current(
+            quota
+              ? 'Недостаточно места в хранилище устройства — скачайте проект в JSON'
+              : 'Автосохранение недоступно — скачайте резервную копию в JSON',
+            'error'
+          );
+        }
+      },
+    });
+  }
 
   const coversHistoryRef = useRef<{ settings: CoverSettings; items: CoverItem[] }[]>([]);
   const coversHistIdxRef = useRef(-1);
@@ -451,8 +496,22 @@ export default function App() {
   );
 
   const markMutated = useCallback(() => {
-    needsAutosaveRef.current = true;
     hasUserMutatedRef.current = true;
+    saveRunnerRef.current?.markDirty();
+    setAutosaveLabel((prev) =>
+      prev === 'Есть несохранённые правки' ? prev : 'Есть несохранённые правки'
+    );
+  }, []);
+
+  const flushCoverAutosave = useCallback((): Promise<boolean> => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    if (isHydratingRef.current && !hasUserMutatedRef.current) {
+      return Promise.resolve(true);
+    }
+    return saveRunnerRef.current ? saveRunnerRef.current.flush() : Promise.resolve(true);
   }, []);
 
   // Restore the saved workspace; a fresh install starts with an empty cover list
@@ -468,27 +527,43 @@ export default function App() {
           const restoredItems = payload.items.filter(
             (item) => !/^starter_[012]_(soft|liquid|bluePulse)$/.test(item.id)
           );
+          settingsRef.current = payload.settings;
+          itemsRef.current = restoredItems;
+          customLogoRef.current = payload.customLogoDataUrl;
           setSettings(payload.settings);
           setItems(restoredItems);
           setSelectedId(restoredItems[0]?.id ?? null);
           setCustomLogoDataUrl(payload.customLogoDataUrl);
           if (payload.customFont) {
             await registerCustomFontFace(payload.customFont);
+            if (!alive || hasUserMutatedRef.current) return;
+            customFontRef.current = payload.customFont;
             setCustomFont(payload.customFont);
+          } else {
+            customFontRef.current = null;
           }
           pushCoversHistory(payload.settings, restoredItems);
+          saveRunnerRef.current?.markSynced();
           setAutosaveLabel('Восстановлен последний проект');
           return;
         }
 
         const base = loadInitialSettings();
+        settingsRef.current = base;
+        itemsRef.current = [];
+        customLogoRef.current = null;
+        customFontRef.current = null;
         setItems([]);
         setSelectedId(null);
         pushCoversHistory(base, []);
+        saveRunnerRef.current?.markSynced();
       } catch {
         // fallback cleanly
       } finally {
-        if (alive) setIsHydrating(false);
+        if (alive) {
+          isHydratingRef.current = false;
+          setIsHydrating(false);
+        }
       }
     })();
 
@@ -499,21 +574,43 @@ export default function App() {
 
   // Debounced autosave to IndexedDB
   useEffect(() => {
-    if (isHydrating || !needsAutosaveRef.current) return;
-    if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = window.setTimeout(async () => {
-      try {
-        await saveWorkspaceToIndexedDb(settings, items, customLogoDataUrl, customFont);
-        needsAutosaveRef.current = false;
-        setAutosaveLabel('Автоматически сохранено');
-      } catch {
-        setAutosaveLabel('Автосохранение недоступно — используйте экспорт JSON');
-      }
-    }, 950);
+    if (isHydrating || !saveRunnerRef.current?.hasPending()) return;
+    if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void saveRunnerRef.current?.flush();
+    }, 800);
     return () => {
-      if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
     };
   }, [isHydrating, settings, items, customLogoDataUrl, customFont]);
+
+  // Flush pending cover changes immediately when backgrounding, switching browser tabs, or closing
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushCoverAutosave();
+      }
+    };
+    const onPageHide = () => {
+      void flushCoverAutosave();
+    };
+    const onBeforeUnload = () => {
+      void flushCoverAutosave();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      void flushCoverAutosave();
+    };
+  }, [flushCoverAutosave]);
 
   // Keep selectedId valid
   useEffect(() => {
@@ -549,8 +646,12 @@ export default function App() {
     isUndoingCoversRef.current = true;
     coversHistIdxRef.current -= 1;
     const snap = coversHistoryRef.current[coversHistIdxRef.current];
-    setSettings(cloneCoverSettings(snap.settings));
-    setItems(cloneCoverItems(snap.items));
+    const restoredSettings = cloneCoverSettings(snap.settings);
+    const restoredItems = cloneCoverItems(snap.items);
+    settingsRef.current = restoredSettings;
+    itemsRef.current = restoredItems;
+    setSettings(restoredSettings);
+    setItems(restoredItems);
     setCoversHistStatus({
       canUndo: coversHistIdxRef.current > 0,
       canRedo: coversHistIdxRef.current < coversHistoryRef.current.length - 1,
@@ -566,8 +667,12 @@ export default function App() {
     isUndoingCoversRef.current = true;
     coversHistIdxRef.current += 1;
     const snap = coversHistoryRef.current[coversHistIdxRef.current];
-    setSettings(cloneCoverSettings(snap.settings));
-    setItems(cloneCoverItems(snap.items));
+    const restoredSettings = cloneCoverSettings(snap.settings);
+    const restoredItems = cloneCoverItems(snap.items);
+    settingsRef.current = restoredSettings;
+    itemsRef.current = restoredItems;
+    setSettings(restoredSettings);
+    setItems(restoredItems);
     setCoversHistStatus({
       canUndo: coversHistIdxRef.current > 0,
       canRedo: coversHistIdxRef.current < coversHistoryRef.current.length - 1,
@@ -607,19 +712,20 @@ export default function App() {
       nextSettings: CoverSettings,
       onlyId: string | null,
       glowOnly = false,
-      switchLiveId: string | null = null
+      switchAllLive = false,
+      baseItems?: CoverItem[],
+      baseChanged = false
     ) => {
       const taskId = ++gradTaskRef.current;
       if (!nextSettings.lockPalette) lockedPaletteRef.current = null;
       if (!nextSettings.lockComposition) lockedCompSeedRef.current = null;
 
-      const sourceItems = itemsRef.current;
+      const sourceItems = baseItems ?? itemsRef.current;
       let changedAny = false;
       const updated = await Promise.all(
         sourceItems.map(async (item) => {
           const skipLive =
-            item.referenceGradient &&
-            (glowOnly || (!onlyId && item.id !== switchLiveId));
+            item.referenceGradient && (glowOnly || (!onlyId && !switchAllLive));
           if ((onlyId && item.id !== onlyId) || item.isPhoto || skipLive) {
             return item;
           }
@@ -653,14 +759,16 @@ export default function App() {
       );
 
       if (taskId === gradTaskRef.current) {
-        if (changedAny) {
-          itemsRef.current = updated;
-          setItems(updated);
+        const finalItems = changedAny ? updated : sourceItems;
+        if (changedAny || baseChanged) {
+          itemsRef.current = finalItems;
+          markMutated();
+          setItems(finalItems);
         }
-        pushCoversHistory(settingsRef.current, changedAny ? updated : sourceItems);
+        pushCoversHistory(settingsRef.current, finalItems);
       }
     },
-    [pushCoversHistory]
+    [markMutated, pushCoversHistory]
   );
 
   const handleUpdateSettings = useCallback(
@@ -670,47 +778,62 @@ export default function App() {
       const curItems = itemsRef.current;
       const isGlowOnly =
         regenerateGradient && Object.keys(patch).length === 1 && 'glowIntensity' in patch;
+      const explicitClassic = patch.referenceGradient?.style === 'classic';
       if (scope === 'selected' && selectedCover) {
-        const nextItems = curItems.map((item) =>
-          item.id === selectedCover.id
-            ? { ...item, overrides: { ...item.overrides, ...patch } }
-            : item
-        );
+        const nextItems = curItems.map((item) => {
+          if (item.id !== selectedCover.id) return item;
+          const mergedOverrides: CoverItem['overrides'] = {
+            ...item.overrides,
+            ...patch,
+          };
+          const nextOverrides = explicitClassic
+            ? reconcileClassicReferenceOverride(mergedOverrides, curSettings)
+            : mergedOverrides;
+          return { ...item, overrides: nextOverrides };
+        });
         itemsRef.current = nextItems;
         setItems(nextItems);
         if (regenerateGradient) {
-          const eff = mergeSettings(curSettings, { ...selectedCover.overrides, ...patch });
-          void regenerateClassicCovers(eff, selectedCover.id, isGlowOnly);
+          const updatedTarget = nextItems.find((item) => item.id === selectedCover.id);
+          const eff = mergeSettings(curSettings, updatedTarget?.overrides);
+          void regenerateClassicCovers(eff, selectedCover.id, isGlowOnly, false, nextItems, true);
         } else {
           pushCoversHistory(curSettings, nextItems);
         }
         return;
       }
 
-      const nextSettings: CoverSettings = {
-        ...curSettings,
-        ...patch,
-        referenceGradient: patch.referenceGradient
-          ? {
-              ...curSettings.referenceGradient,
-              ...patch.referenceGradient,
-              colors: [...patch.referenceGradient.colors] as [string, string, string],
-            }
-          : curSettings.referenceGradient,
-        photo: patch.photo ? { ...curSettings.photo, ...patch.photo } : curSettings.photo,
-      };
+      const nextSettings = applyBackgroundPatchToSettings(curSettings, patch);
       settingsRef.current = nextSettings;
       setSettings(nextSettings);
-      const explicitClassic = patch.referenceGradient?.style === 'classic';
+
+      const patchKeys = Object.keys(patch);
+      let cleanedChanged = false;
+      const cleanedItems = curItems.map((item) => {
+        const stripped = stripOverrideKeys(item.overrides, patchKeys);
+        if (stripped === item.overrides) return item;
+        cleanedChanged = true;
+        return { ...item, overrides: stripped };
+      });
+
       if (regenerateGradient) {
+        if (cleanedChanged) {
+          itemsRef.current = cleanedItems;
+        }
         void regenerateClassicCovers(
           nextSettings,
           null,
           isGlowOnly,
-          explicitClassic && !isGlowOnly ? (selectedCover?.id ?? null) : null
+          explicitClassic && !isGlowOnly,
+          cleanedItems,
+          cleanedChanged
         );
       } else {
-        pushCoversHistory(nextSettings, curItems);
+        if (cleanedChanged) {
+          itemsRef.current = cleanedItems;
+          setItems(cleanedItems);
+        }
+        pushCoversHistory(nextSettings, cleanedChanged ? cleanedItems : curItems);
       }
     },
     [scope, selectedCover, markMutated, pushCoversHistory, regenerateClassicCovers]
@@ -726,13 +849,15 @@ export default function App() {
   const handleResetSelectedOverrides = useCallback(() => {
     if (!selectedCover) return;
     markMutated();
-    const nextItems = items.map((item) =>
+    const curSettings = settingsRef.current;
+    const nextItems = itemsRef.current.map((item) =>
       item.id === selectedCover.id ? { ...item, overrides: {} } : item
     );
+    itemsRef.current = nextItems;
     setItems(nextItems);
-    pushCoversHistory(settings, nextItems);
+    pushCoversHistory(curSettings, nextItems);
     pushToast('Индивидуальные настройки обложки сброшены', 'info');
-  }, [selectedCover, items, settings, markMutated, pushCoversHistory, pushToast]);
+  }, [selectedCover, markMutated, pushCoversHistory, pushToast]);
 
   const handleResetSection = useCallback(
     (tab: SidebarTabId) => {
@@ -807,19 +932,23 @@ export default function App() {
   );
 
   const handleAddGradient = useCallback(async () => {
-    if (items.length >= MAX_COVERS) {
+    const curItems = itemsRef.current;
+    const curSettings = settingsRef.current;
+    if (curItems.length >= MAX_COVERS) {
       pushToast(`Максимум ${MAX_COVERS} обложек`, 'error');
       return;
     }
     markMutated();
-    const isLive = settings.referenceGradient.style !== 'classic';
+    const isLive = curSettings.referenceGradient.style !== 'classic';
     try {
       const { img, seed } = await generateGradientImage({
-        settings,
-        referenceConfig: isLive ? settings.referenceGradient : null,
+        settings: curSettings,
+        referenceConfig: isLive ? curSettings.referenceGradient : null,
       });
       lastClassicSeedRef.current = seed;
-      const idx = items.length;
+      const latestItems = itemsRef.current;
+      const latestSettings = settingsRef.current;
+      const idx = latestItems.length;
       const newCover: CoverItem = {
         id: makeId(),
         title: STARTER_TITLES[idx] || `Vibe ${idx + 1}`,
@@ -832,28 +961,28 @@ export default function App() {
         zoom: 1,
         rotation: 0,
         extractedPalette: isLive
-          ? ([...settings.referenceGradient.colors] as [string, string, string])
+          ? ([...latestSettings.referenceGradient.colors] as [string, string, string])
           : extractPaletteFromImage(img),
         referenceGradient: isLive,
-        referenceGradientConfig: isLive ? cloneReferenceGradient(settings.referenceGradient) : null,
+        referenceGradientConfig: isLive ? cloneReferenceGradient(latestSettings.referenceGradient) : null,
         classicSeed: isLive ? null : seed,
         overrides: {},
       };
-      const next = [...items, newCover];
+      const next = [...latestItems, newCover];
+      itemsRef.current = next;
       setItems(next);
       setSelectedId(newCover.id);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(latestSettings, next);
       pushToast('Добавлена новая обложка', 'success');
     } catch {
       pushToast('Не удалось создать градиент', 'error');
     }
-  }, [items, settings, markMutated, pushCoversHistory, pushToast]);
+  }, [markMutated, pushCoversHistory, pushToast]);
 
   const handleUploadPhotos = useCallback(
     async (files: FileList) => {
       const list = Array.from(files).slice(0, MAX_COVERS);
       if (!list.length) return;
-      markMutated();
       const loaded = (
         await Promise.all(
           list.map(async (f) => {
@@ -871,9 +1000,11 @@ export default function App() {
         return;
       }
 
-      const slotsLeft = MAX_COVERS - items.length;
-      const append = items.length > 0 && loaded.length <= slotsLeft;
-      const baseIdx = append ? items.length : 0;
+      const curItems = itemsRef.current;
+      const curSettings = settingsRef.current;
+      const slotsLeft = MAX_COVERS - curItems.length;
+      const append = curItems.length > 0 && loaded.length <= slotsLeft;
+      const baseIdx = append ? curItems.length : 0;
 
       const created: CoverItem[] = loaded.map((res, idx) => ({
         id: makeId('photo'),
@@ -893,10 +1024,12 @@ export default function App() {
         overrides: {},
       }));
 
-      const next = append ? [...items, ...created] : created;
+      const next = append ? [...curItems, ...created] : created;
+      itemsRef.current = next;
+      markMutated();
       setItems(next);
       setSelectedId(created[0].id);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(curSettings, next);
 
       if (files.length > MAX_COVERS) {
         pushToast(`Загружены первые ${MAX_COVERS} изображений`, 'info');
@@ -906,11 +1039,13 @@ export default function App() {
         pushToast(`Загружено фото: ${loaded.length}`, 'success');
       }
     },
-    [items, settings, markMutated, pushCoversHistory, pushToast]
+    [markMutated, pushCoversHistory, pushToast]
   );
 
   const handleGenerate4Variants = useCallback(async () => {
-    if (items.length > 5) {
+    const curItems = itemsRef.current;
+    const curSettings = settingsRef.current;
+    if (curItems.length > 5) {
       pushToast('Освободите минимум 4 слота (максимум 9)', 'error');
       return;
     }
@@ -926,8 +1061,8 @@ export default function App() {
       const created: CoverItem[] = [];
       for (let i = 0; i < 4; i++) {
         const variantSettings: CoverSettings = {
-          ...settings,
-          paletteMood: settings.lockVisualStyle ? settings.paletteMood : moods[i],
+          ...curSettings,
+          paletteMood: curSettings.lockVisualStyle ? curSettings.paletteMood : moods[i],
           colorBlobAmount: i % 2 === 0 ? 'few' : 'many',
           gradientAmount: i % 2 === 0 ? 'less' : 'more',
           gradientPosition: positions[i],
@@ -937,7 +1072,7 @@ export default function App() {
           referenceConfig: null,
           seed: baseSeed + i * 15401,
         });
-        const idx = items.length + i;
+        const idx = curItems.length + i;
         created.push({
           id: makeId('var'),
           title: `${baseTitle || STARTER_TITLES[idx] || 'Playlist'} · ${tags[i]}`,
@@ -956,99 +1091,232 @@ export default function App() {
           overrides: {},
         });
       }
-      const next = [...items, ...created];
+      const latestItems = itemsRef.current;
+      const next = [...latestItems, ...created];
+      itemsRef.current = next;
+      markMutated();
       setItems(next);
       setSelectedId(created[0].id);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(settingsRef.current, next);
       pushToast('Создано 4 обложки для сравнения', 'success');
     } catch {
       pushToast('Не удалось создать все варианты', 'error');
     } finally {
       setIsGenerating4(false);
     }
-  }, [items, selectedCover, settings, markMutated, pushCoversHistory, pushToast]);
+  }, [selectedCover, markMutated, pushCoversHistory, pushToast]);
 
   const handleApplyLiveGradient = useCallback(
     async (cfg: ReferenceGradientConfig) => {
       markMutated();
-      const nextSettings: CoverSettings = {
-        ...settings,
-        referenceGradient: cloneReferenceGradient(cfg) || settings.referenceGradient,
-      };
-      setSettings(nextSettings);
-      if (!selectedCover) return;
-
+      const curSettings = settingsRef.current;
+      const curItems = itemsRef.current;
+      const normalizedCfg = cloneReferenceGradient(cfg) || curSettings.referenceGradient;
+      const isLive = normalizedCfg.style !== 'classic';
       const taskId = ++gradTaskRef.current;
+
       try {
-        const { img } = await generateGradientImage({ settings: nextSettings, referenceConfig: cfg });
+        if (scope === 'selected' && selectedCover) {
+          const targetId = selectedCover.id;
+          const nextOverrides: CoverItem['overrides'] = {
+            ...selectedCover.overrides,
+            referenceGradient: cloneReferenceGradient(normalizedCfg) || normalizedCfg,
+          };
+          const effSettings = mergeSettings(curSettings, nextOverrides);
+          const { img, seed } = await generateGradientImage({
+            settings: effSettings,
+            referenceConfig: isLive ? normalizedCfg : null,
+          });
+          if (taskId !== gradTaskRef.current) return;
+          if (!isLive) lastClassicSeedRef.current = seed;
+
+          const latestItems = itemsRef.current;
+          const nextItems = latestItems.map((item) =>
+            item.id === targetId
+              ? {
+                  ...item,
+                  img,
+                  isPhoto: false,
+                  offsetX: 0,
+                  offsetY: 0,
+                  zoom: 1,
+                  rotation: 0,
+                  referenceGradient: isLive,
+                  referenceGradientConfig: isLive ? cloneReferenceGradient(normalizedCfg) : null,
+                  classicSeed: isLive ? null : seed,
+                  extractedPalette: isLive
+                    ? ([...normalizedCfg.colors] as [string, string, string])
+                    : extractPaletteFromImage(img),
+                  overrides: nextOverrides,
+                }
+              : item
+          );
+          itemsRef.current = nextItems;
+          markMutated();
+          setItems(nextItems);
+          pushCoversHistory(curSettings, nextItems);
+          return;
+        }
+
+        const nextSettings = applyBackgroundPatchToSettings(curSettings, {
+          referenceGradient: normalizedCfg,
+        });
+        settingsRef.current = nextSettings;
+        setSettings(nextSettings);
+
+        if (!curItems.length) {
+          pushCoversHistory(nextSettings, curItems);
+          return;
+        }
+
+        const { img, seed } = await generateGradientImage({
+          settings: nextSettings,
+          referenceConfig: isLive ? normalizedCfg : null,
+        });
         if (taskId !== gradTaskRef.current) return;
-        const nextItems = items.map((item) =>
-          item.id === selectedCover.id
-            ? {
-                ...item,
-                img,
-                isPhoto: false,
-                offsetX: 0,
-                offsetY: 0,
-                zoom: 1,
-                rotation: 0,
-                referenceGradient: cfg.style !== 'classic',
-                referenceGradientConfig: cfg.style !== 'classic' ? cloneReferenceGradient(cfg) : null,
-                extractedPalette: [...cfg.colors] as [string, string, string],
-              }
-            : item
-        );
+        if (!isLive) lastClassicSeedRef.current = seed;
+        const palette = isLive
+          ? ([...normalizedCfg.colors] as [string, string, string])
+          : extractPaletteFromImage(img);
+
+        const nextItems = itemsRef.current.map((item) => {
+          const nextOverrides = stripOverrideKeys(item.overrides, ['referenceGradient']);
+          if (item.isPhoto) {
+            return nextOverrides === item.overrides ? item : { ...item, overrides: nextOverrides };
+          }
+          return {
+            ...item,
+            img,
+            isPhoto: false,
+            offsetX: 0,
+            offsetY: 0,
+            zoom: 1,
+            rotation: 0,
+            referenceGradient: isLive,
+            referenceGradientConfig: isLive ? cloneReferenceGradient(normalizedCfg) : null,
+            classicSeed: isLive ? null : seed,
+            extractedPalette: [...palette] as [string, string, string],
+            overrides: nextOverrides,
+          };
+        });
+        itemsRef.current = nextItems;
+        markMutated();
         setItems(nextItems);
         pushCoversHistory(nextSettings, nextItems);
       } catch {
         pushToast('Ошибка генерации живого градиента', 'error');
       }
     },
-    [selectedCover, items, settings, markMutated, pushCoversHistory, pushToast]
+    [scope, selectedCover, markMutated, pushCoversHistory, pushToast]
   );
 
   const handleReturnToClassic = useCallback(async () => {
     markMutated();
-    const nextSettings: CoverSettings = {
-      ...settings,
-      referenceGradient: { ...settings.referenceGradient, style: 'classic' },
-    };
-    setSettings(nextSettings);
-    if (!selectedCover) return;
+    const curSettings = settingsRef.current;
+    const curItems = itemsRef.current;
+    const taskId = ++gradTaskRef.current;
+
     try {
-      const { img, seed } = await generateGradientImage({ settings: nextSettings, referenceConfig: null });
-      lastClassicSeedRef.current = seed;
-      const nextItems = items.map((item) =>
-        item.id === selectedCover.id
-          ? {
-              ...item,
-              img,
-              isPhoto: false,
-              referenceGradient: false,
-              referenceGradientConfig: null,
-              classicSeed: seed,
-              extractedPalette: extractPaletteFromImage(img),
-            }
-          : item
+      if (scope === 'selected' && selectedCover) {
+        const targetId = selectedCover.id;
+        const nextOverrides = reconcileClassicReferenceOverride(selectedCover.overrides, curSettings);
+        const effSettings = mergeSettings(curSettings, nextOverrides);
+        const { img, seed } = await generateGradientImage({
+          settings: effSettings,
+          referenceConfig: null,
+        });
+        if (taskId !== gradTaskRef.current) return;
+        lastClassicSeedRef.current = seed;
+
+        const nextItems = itemsRef.current.map((item) =>
+          item.id === targetId
+            ? {
+                ...item,
+                img,
+                isPhoto: false,
+                referenceGradient: false,
+                referenceGradientConfig: null,
+                classicSeed: seed,
+                extractedPalette: extractPaletteFromImage(img),
+                overrides: nextOverrides,
+              }
+            : item
+        );
+        itemsRef.current = nextItems;
+        markMutated();
+        setItems(nextItems);
+        pushCoversHistory(curSettings, nextItems);
+        pushToast('Возвращён классический градиент', 'info');
+        return;
+      }
+
+      const nextSettings = applyBackgroundPatchToSettings(curSettings, {
+        referenceGradient: { ...curSettings.referenceGradient, style: 'classic' },
+      });
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+
+      if (!curItems.length) {
+        pushCoversHistory(nextSettings, curItems);
+        return;
+      }
+
+      const nextItems = await Promise.all(
+        curItems.map(async (item) => {
+          const nextOverrides = stripOverrideKeys(item.overrides, ['referenceGradient']);
+          if (item.isPhoto) {
+            return nextOverrides === item.overrides ? item : { ...item, overrides: nextOverrides };
+          }
+          const { img, seed } = await generateGradientImage({
+            settings: nextSettings,
+            referenceConfig: null,
+          });
+          lastClassicSeedRef.current = seed;
+          return {
+            ...item,
+            img,
+            isPhoto: false,
+            referenceGradient: false,
+            referenceGradientConfig: null,
+            classicSeed: seed,
+            extractedPalette: extractPaletteFromImage(img),
+            overrides: nextOverrides,
+          };
+        })
       );
+      if (taskId !== gradTaskRef.current) return;
+      itemsRef.current = nextItems;
+      markMutated();
       setItems(nextItems);
       pushCoversHistory(nextSettings, nextItems);
       pushToast('Возвращён классический градиент', 'info');
     } catch {
       pushToast('Не удалось обновить фон', 'error');
     }
-  }, [selectedCover, items, settings, markMutated, pushCoversHistory, pushToast]);
+  }, [scope, selectedCover, markMutated, pushCoversHistory, pushToast]);
 
   const handleApplyGradientSeed = useCallback(
     async (seed: number) => {
       markMutated();
-      const { img } = await generateGradientImage({ settings, referenceConfig: null, seed });
-      lastClassicSeedRef.current = seed;
-      lockedCompSeedRef.current = seed;
-      const palette = extractPaletteFromImage(img);
-      if (selectedCover) {
-        const nextItems = items.map((item) =>
-          item.id === selectedCover.id
+      const curSettings = settingsRef.current;
+      const curItems = itemsRef.current;
+      const taskId = ++gradTaskRef.current;
+
+      if (scope === 'selected' && selectedCover) {
+        const targetId = selectedCover.id;
+        const nextOverrides = reconcileClassicReferenceOverride(selectedCover.overrides, curSettings);
+        const effSettings = mergeSettings(curSettings, nextOverrides);
+        const { img } = await generateGradientImage({
+          settings: effSettings,
+          referenceConfig: null,
+          seed,
+        });
+        if (taskId !== gradTaskRef.current) return;
+        lastClassicSeedRef.current = seed;
+        lockedCompSeedRef.current = seed;
+        const palette = extractPaletteFromImage(img);
+        const nextItems = itemsRef.current.map((item) =>
+          item.id === targetId
             ? {
                 ...item,
                 img,
@@ -1061,16 +1329,63 @@ export default function App() {
                 referenceGradientConfig: null,
                 classicSeed: seed,
                 extractedPalette: palette,
+                overrides: nextOverrides,
               }
             : item
         );
+        itemsRef.current = nextItems;
+        markMutated();
         setItems(nextItems);
-        pushCoversHistory(settings, nextItems);
-      } else if (items.length < MAX_COVERS) {
+        pushCoversHistory(curSettings, nextItems);
+        return;
+      }
+
+      const nextSettings = applyBackgroundPatchToSettings(curSettings, {
+        referenceGradient: { ...curSettings.referenceGradient, style: 'classic' },
+      });
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+
+      const { img } = await generateGradientImage({
+        settings: nextSettings,
+        referenceConfig: null,
+        seed,
+      });
+      if (taskId !== gradTaskRef.current) return;
+      lastClassicSeedRef.current = seed;
+      lockedCompSeedRef.current = seed;
+      const palette = extractPaletteFromImage(img);
+
+      if (curItems.length > 0) {
+        const nextItems = itemsRef.current.map((item) => {
+          const nextOverrides = stripOverrideKeys(item.overrides, ['referenceGradient']);
+          if (item.isPhoto) {
+            return nextOverrides === item.overrides ? item : { ...item, overrides: nextOverrides };
+          }
+          return {
+            ...item,
+            img,
+            isPhoto: false,
+            offsetX: 0,
+            offsetY: 0,
+            zoom: 1,
+            rotation: 0,
+            referenceGradient: false,
+            referenceGradientConfig: null,
+            classicSeed: seed,
+            extractedPalette: [...palette] as [string, string, string],
+            overrides: nextOverrides,
+          };
+        });
+        itemsRef.current = nextItems;
+        markMutated();
+        setItems(nextItems);
+        pushCoversHistory(nextSettings, nextItems);
+      } else if (curItems.length < MAX_COVERS) {
         const created: CoverItem = {
           id: makeId(),
-          title: STARTER_TITLES[items.length] || `Vibe ${items.length + 1}`,
-          subtitle: STARTER_SUBTITLES[items.length] || '',
+          title: STARTER_TITLES[curItems.length] || `Vibe ${curItems.length + 1}`,
+          subtitle: STARTER_SUBTITLES[curItems.length] || '',
           img,
           objectUrl: null,
           isPhoto: false,
@@ -1084,31 +1399,33 @@ export default function App() {
           classicSeed: seed,
           overrides: {},
         };
-        const nextItems = [...items, created];
+        const nextItems = [...curItems, created];
+        itemsRef.current = nextItems;
+        markMutated();
         setItems(nextItems);
         setSelectedId(created.id);
-        pushCoversHistory(settings, nextItems);
+        pushCoversHistory(nextSettings, nextItems);
       }
     },
-    [selectedCover, items, settings, markMutated, pushCoversHistory, pushToast]
+    [scope, selectedCover, markMutated, pushCoversHistory]
   );
 
   const handleSaveFavorite = useCallback(
     (rawName: string) => {
       const name = rawName || `Мой градиент ${favorites.length + 1}`;
+      const eff = activeInspectorSettings;
+      const liveCfg = resolveInspectorLiveGradient(selectedCover, eff);
       const fav: FavoriteGradient = {
         id: makeId('fav'),
         name,
         settings: {
-          paletteMood: settings.paletteMood,
-          gradientAmount: settings.gradientAmount,
-          colorBlobAmount: settings.colorBlobAmount,
-          gradientPosition: settings.gradientPosition,
-          glowIntensity: settings.glowIntensity,
-          blobSize: settings.blobSize,
-          referenceGradient:
-            cloneReferenceGradient(selectedCover?.referenceGradientConfig || settings.referenceGradient) ||
-            settings.referenceGradient,
+          paletteMood: eff.paletteMood,
+          gradientAmount: eff.gradientAmount,
+          colorBlobAmount: eff.colorBlobAmount,
+          gradientPosition: eff.gradientPosition,
+          glowIntensity: eff.glowIntensity,
+          blobSize: eff.blobSize,
+          referenceGradient: cloneReferenceGradient(liveCfg) || eff.referenceGradient,
         },
         seed: selectedCover?.classicSeed || lastClassicSeedRef.current,
         paletteIndex: lockedPaletteRef.current,
@@ -1119,43 +1436,112 @@ export default function App() {
       setDialogState({ kind: 'none' });
       pushToast(`Градиент «${name}» добавлен в избранное`, 'success');
     },
-    [favorites, settings, selectedCover, pushToast]
+    [favorites, activeInspectorSettings, selectedCover, pushToast]
   );
 
   const handleLoadFavorite = useCallback(
     async (fav: FavoriteGradient) => {
       markMutated();
-      const nextSettings = sanitizeSettings(fav.settings, settings);
-      setSettings(nextSettings);
-      const isLive = nextSettings.referenceGradient.style !== 'classic';
-      if (selectedCover) {
+      const curSettings = settingsRef.current;
+      const curItems = itemsRef.current;
+      const taskId = ++gradTaskRef.current;
+      const bgPatch = extractFavoriteBackgroundPatch(fav.settings, curSettings);
+      const isLive = bgPatch.referenceGradient.style !== 'classic';
+
+      if (scope === 'selected' && selectedCover) {
+        const targetId = selectedCover.id;
+        const nextOverrides: CoverItem['overrides'] = {
+          ...selectedCover.overrides,
+          ...bgPatch,
+          referenceGradient: cloneReferenceGradient(bgPatch.referenceGradient) || bgPatch.referenceGradient,
+        };
+        const eff = mergeSettings(curSettings, nextOverrides);
         const { img } = await generateGradientImage({
-          settings: nextSettings,
-          referenceConfig: isLive ? nextSettings.referenceGradient : null,
+          settings: eff,
+          referenceConfig: isLive ? bgPatch.referenceGradient : null,
           seed: fav.seed,
           paletteIndex: fav.paletteIndex,
         });
-        const nextItems = items.map((item) =>
-          item.id === selectedCover.id
+        if (taskId !== gradTaskRef.current) return;
+        if (!isLive) lastClassicSeedRef.current = fav.seed;
+
+        const nextItems = itemsRef.current.map((item) =>
+          item.id === targetId
             ? {
                 ...item,
                 img,
                 isPhoto: false,
+                offsetX: 0,
+                offsetY: 0,
+                zoom: 1,
+                rotation: 0,
                 referenceGradient: isLive,
-                referenceGradientConfig: isLive ? cloneReferenceGradient(nextSettings.referenceGradient) : null,
+                referenceGradientConfig: isLive ? cloneReferenceGradient(bgPatch.referenceGradient) : null,
                 classicSeed: isLive ? null : fav.seed,
                 extractedPalette: isLive
-                  ? ([...nextSettings.referenceGradient.colors] as [string, string, string])
+                  ? ([...bgPatch.referenceGradient.colors] as [string, string, string])
                   : extractPaletteFromImage(img),
+                overrides: nextOverrides,
               }
             : item
         );
+        itemsRef.current = nextItems;
+        markMutated();
         setItems(nextItems);
-        pushCoversHistory(nextSettings, nextItems);
+        pushCoversHistory(curSettings, nextItems);
+        pushToast(`Загружен «${fav.name}»`, 'success');
+        return;
       }
+
+      const nextSettings = applyBackgroundPatchToSettings(curSettings, bgPatch);
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+
+      if (!curItems.length) {
+        pushCoversHistory(nextSettings, curItems);
+        pushToast(`Загружен «${fav.name}»`, 'success');
+        return;
+      }
+
+      const { img } = await generateGradientImage({
+        settings: nextSettings,
+        referenceConfig: isLive ? bgPatch.referenceGradient : null,
+        seed: fav.seed,
+        paletteIndex: fav.paletteIndex,
+      });
+      if (taskId !== gradTaskRef.current) return;
+      if (!isLive) lastClassicSeedRef.current = fav.seed;
+      const palette = isLive
+        ? ([...bgPatch.referenceGradient.colors] as [string, string, string])
+        : extractPaletteFromImage(img);
+
+      const nextItems = itemsRef.current.map((item) => {
+        const nextOverrides = stripOverrideKeys(item.overrides, FAVORITE_BACKGROUND_SETTING_KEYS);
+        if (item.isPhoto) {
+          return nextOverrides === item.overrides ? item : { ...item, overrides: nextOverrides };
+        }
+        return {
+          ...item,
+          img,
+          isPhoto: false,
+          offsetX: 0,
+          offsetY: 0,
+          zoom: 1,
+          rotation: 0,
+          referenceGradient: isLive,
+          referenceGradientConfig: isLive ? cloneReferenceGradient(bgPatch.referenceGradient) : null,
+          classicSeed: isLive ? null : fav.seed,
+          extractedPalette: [...palette] as [string, string, string],
+          overrides: nextOverrides,
+        };
+      });
+      itemsRef.current = nextItems;
+      markMutated();
+      setItems(nextItems);
+      pushCoversHistory(nextSettings, nextItems);
       pushToast(`Загружен «${fav.name}»`, 'success');
     },
-    [settings, selectedCover, items, markMutated, pushCoversHistory, pushToast]
+    [scope, selectedCover, markMutated, pushCoversHistory, pushToast]
   );
 
   const handleDeleteFavorite = useCallback(
@@ -1206,6 +1592,7 @@ export default function App() {
           dataUrl,
         };
         await registerCustomFontFace(fontData);
+        customFontRef.current = fontData;
         setCustomFont(fontData);
         handleUpdateSettings({ fontChoice: 'custom' });
         pushToast(`Шрифт «${name}» подключён`, 'success');
@@ -1229,6 +1616,7 @@ export default function App() {
           r.onerror = () => reject(new Error('Ошибка чтения'));
           r.readAsDataURL(file);
         });
+        customLogoRef.current = dataUrl;
         setCustomLogoDataUrl(dataUrl);
         handleUpdateSettings({ logoMode: 'custom' });
         pushToast('Логотип загружен', 'success');
@@ -1300,27 +1688,52 @@ export default function App() {
     setIsZipping(true);
     try {
       await new Promise((r) => setTimeout(r, 30));
-      const files = items.map((item, idx) => {
-        const eff = getEffectiveSettings(item);
-        const { dataUrl, ext } = exportCoverDataUrl({
-          item,
-          index: idx,
-          settings: eff,
-          resolution: exportOptions.resolution,
-          format: exportOptions.format,
-          quality: exportOptions.quality,
-          customLogoImg,
-          customFontFamily: customFont?.family ?? null,
-          isLightTheme: !isDark,
-        });
-        return {
-          name: `${String(idx + 1).padStart(2, '0')}_${sanitizeFilename(item.title || `cover_${idx + 1}`)}.${ext}`,
-          data: dataUrlToBytes(dataUrl),
-        };
-      });
+      const files: { name: string; data: Uint8Array }[] = [];
+      let failCount = 0;
+
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        try {
+          if (idx > 0) {
+            // Yield between covers to let GC reclaim canvas buffers and prevent UI thread stall
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          const eff = getEffectiveSettings(item);
+          const { dataUrl, ext } = exportCoverDataUrl({
+            item,
+            index: idx,
+            settings: eff,
+            resolution: exportOptions.resolution,
+            format: exportOptions.format,
+            quality: exportOptions.quality,
+            customLogoImg,
+            customFontFamily: customFont?.family ?? null,
+            isLightTheme: !isDark,
+          });
+          const data = dataUrlToBytes(dataUrl);
+          const safeName = sanitizeFilename(item.title || `cover_${idx + 1}`);
+          files.push({
+            name: `${String(idx + 1).padStart(2, '0')}_${safeName}.${ext}`,
+            data,
+          });
+        } catch (itemErr) {
+          console.warn(`[handleDownloadZip] Error exporting cover #${idx + 1}:`, itemErr);
+          failCount++;
+        }
+      }
+
+      if (!files.length) {
+        pushToast('Не удалось сформировать обложки для ZIP', 'error');
+        return;
+      }
+
       const blob = createZipBlob(files);
       triggerBlobDownload(blob, `cover_studio_${exportOptions.resolution}px.zip`);
-      pushToast(`ZIP готов: ${files.length} файлов (${exportOptions.resolution} px)`, 'success');
+      if (failCount > 0) {
+        pushToast(`ZIP готов: ${files.length} из ${items.length} файлов (${exportOptions.resolution} px)`, 'info');
+      } else {
+        pushToast(`ZIP готов: ${files.length} файлов (${exportOptions.resolution} px)`, 'success');
+      }
     } catch {
       pushToast('Не удалось собрать ZIP — попробуйте скачать по одной', 'error');
     } finally {
@@ -1343,26 +1756,28 @@ export default function App() {
         pushToast('Неверный код пресета', 'error');
         return false;
       }
-      markMutated();
+      settingsRef.current = parsed;
       setSettings(parsed);
+      markMutated();
       writeStorage(PRESET_STORAGE_KEY, JSON.stringify(parsed));
-      pushCoversHistory(parsed, items);
+      pushCoversHistory(parsed, itemsRef.current);
       pushToast('Пресет применён', 'success');
       return true;
     },
-    [items, markMutated, pushCoversHistory, pushToast]
+    [markMutated, pushCoversHistory, pushToast]
   );
 
   const handleResetAllSettings = useCallback(() => {
     removeStorage(PRESET_STORAGE_KEY);
     removeStorage(LEGACY_PRESET_KEY);
     const fresh = sanitizeSettings(DEFAULT_COVER_SETTINGS);
-    markMutated();
+    settingsRef.current = fresh;
     setSettings(fresh);
-    pushCoversHistory(fresh, items);
+    markMutated();
+    pushCoversHistory(fresh, itemsRef.current);
     setDialogState({ kind: 'none' });
     pushToast('Все глобальные настройки сброшены', 'info');
-  }, [items, markMutated, pushCoversHistory, pushToast]);
+  }, [markMutated, pushCoversHistory, pushToast]);
 
   const handleExportJson = useCallback(() => {
     try {
@@ -1382,32 +1797,37 @@ export default function App() {
         if (file.size > MAX_JSON_SIZE) throw new Error('Файл превышает лимит 100 МБ');
         const parsed = JSON.parse(await file.text());
         const hydrated = await hydrateProjectPayload(parsed);
-        markMutated();
+        settingsRef.current = hydrated.settings;
+        itemsRef.current = hydrated.items;
+        customLogoRef.current = hydrated.customLogoDataUrl;
         setSettings(hydrated.settings);
         setItems(hydrated.items);
         setSelectedId(hydrated.items[0]?.id ?? null);
         setCustomLogoDataUrl(hydrated.customLogoDataUrl);
         if (hydrated.customFont) {
           await registerCustomFontFace(hydrated.customFont);
+          customFontRef.current = hydrated.customFont;
           setCustomFont(hydrated.customFont);
         } else {
+          customFontRef.current = null;
           setCustomFont(null);
         }
+        markMutated();
         pushCoversHistory(hydrated.settings, hydrated.items);
-        setAutosaveLabel('Проект импортирован');
+        void flushCoverAutosave();
         pushToast(`Импортировано обложек: ${hydrated.items.length}`, 'success');
       } catch (err) {
         pushToast(err instanceof Error ? err.message : 'Не удалось открыть JSON-проект', 'error');
       }
     },
-    [markMutated, pushCoversHistory, pushToast]
+    [flushCoverAutosave, markMutated, pushCoversHistory, pushToast]
   );
 
   const mutateCover = useCallback(
     (id: string, fn: (item: CoverItem) => CoverItem, commit = false) => {
-      markMutated();
       const next = itemsRef.current.map((item) => (item.id === id ? fn(item) : item));
       itemsRef.current = next;
+      markMutated();
       setItems(next);
       if (commit) pushCoversHistory(settingsRef.current, next);
     },
@@ -1416,47 +1836,52 @@ export default function App() {
 
   const moveCover = useCallback(
     (idx: number, delta: -1 | 1) => {
+      const curItems = itemsRef.current;
       const target = idx + delta;
-      if (target < 0 || target >= items.length) return;
-      markMutated();
-      const next = [...items];
+      if (target < 0 || target >= curItems.length) return;
+      const next = [...curItems];
       const [moved] = next.splice(idx, 1);
       next.splice(target, 0, moved);
+      itemsRef.current = next;
+      markMutated();
       setItems(next);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(settingsRef.current, next);
     },
-    [items, settings, markMutated, pushCoversHistory]
+    [markMutated, pushCoversHistory]
   );
 
   const duplicateCover = useCallback(
     (item: CoverItem) => {
-      if (items.length >= MAX_COVERS) {
+      const curItems = itemsRef.current;
+      if (curItems.length >= MAX_COVERS) {
         pushToast(`Максимум ${MAX_COVERS} обложек`, 'error');
         return;
       }
-      markMutated();
       const copy: CoverItem = {
         ...cloneCoverItems([item])[0],
         id: makeId('copy'),
         title: `${item.title} — копия`,
       };
-      const next = [...items, copy];
+      const next = [...curItems, copy];
+      itemsRef.current = next;
+      markMutated();
       setItems(next);
       setSelectedId(copy.id);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(settingsRef.current, next);
       pushToast('Обложка продублирована', 'info');
     },
-    [items, settings, markMutated, pushCoversHistory, pushToast]
+    [markMutated, pushCoversHistory, pushToast]
   );
 
   const deleteCover = useCallback(
     (id: string) => {
+      const next = itemsRef.current.filter((i) => i.id !== id);
+      itemsRef.current = next;
       markMutated();
-      const next = items.filter((i) => i.id !== id);
       setItems(next);
-      pushCoversHistory(settings, next);
+      pushCoversHistory(settingsRef.current, next);
     },
-    [items, settings, markMutated, pushCoversHistory]
+    [markMutated, pushCoversHistory]
   );
 
   const replaceCoverPhoto = useCallback(
@@ -1464,8 +1889,7 @@ export default function App() {
       try {
         const { img, objectUrl } = await loadImageFile(file);
         const palette = extractPaletteFromImage(img);
-        markMutated();
-        const next = items.map((item) =>
+        const next = itemsRef.current.map((item) =>
           item.id === id
             ? {
                 ...item,
@@ -1483,14 +1907,16 @@ export default function App() {
               }
             : item
         );
+        itemsRef.current = next;
+        markMutated();
         setItems(next);
-        pushCoversHistory(settings, next);
+        pushCoversHistory(settingsRef.current, next);
         pushToast('Фотография заменена · палитра извлечена', 'success');
       } catch (err) {
         pushToast(err instanceof Error ? err.message : 'Не удалось загрузить фото', 'error');
       }
     },
-    [items, settings, markMutated, pushCoversHistory, pushToast]
+    [markMutated, pushCoversHistory, pushToast]
   );
 
   const applyLiquid3DToSelectedCover = useCallback(
@@ -1537,11 +1963,15 @@ export default function App() {
   const randomizeCoverGradient = useCallback(
     async (id: string) => {
       markMutated();
+      const curSettings = settingsRef.current;
+      const targetItem = itemsRef.current.find((item) => item.id === id);
+      if (!targetItem) return;
       try {
-        const { img, seed } = await generateGradientImage({ settings, referenceConfig: null });
+        const eff = mergeSettings(curSettings, targetItem.overrides);
+        const { img, seed } = await generateGradientImage({ settings: eff, referenceConfig: null });
         lastClassicSeedRef.current = seed;
         const palette = extractPaletteFromImage(img);
-        const next = items.map((item) =>
+        const next = itemsRef.current.map((item) =>
           item.id === id
             ? {
                 ...item,
@@ -1556,16 +1986,19 @@ export default function App() {
                 referenceGradientConfig: null,
                 classicSeed: seed,
                 extractedPalette: palette,
+                overrides: reconcileClassicReferenceOverride(item.overrides, curSettings),
               }
             : item
         );
+        itemsRef.current = next;
+        markMutated();
         setItems(next);
-        pushCoversHistory(settings, next);
+        pushCoversHistory(curSettings, next);
       } catch {
         pushToast('Не удалось сгенерировать градиент', 'error');
       }
     },
-    [items, settings, markMutated, pushCoversHistory, pushToast]
+    [markMutated, pushCoversHistory, pushToast]
   );
 
   const extractPaletteToStudio = useCallback(
@@ -1605,6 +2038,9 @@ export default function App() {
   };
 
   const switchStudioMode = (mode: StudioMode) => {
+    if (studioMode === 'covers' && mode !== 'covers') {
+      void flushCoverAutosave();
+    }
     clearToasts();
     setMobileSheetTab(null);
     setStudioMode(mode);
@@ -1649,11 +2085,13 @@ export default function App() {
     onAutoMatchFont: handleAutoMatchFont,
     onUploadCustomFont: handleUploadCustomFont,
     onRemoveCustomFont: () => {
+      customFontRef.current = null;
       setCustomFont(null);
       handleUpdateSettings({ fontChoice: 'jakarta' });
     },
     onUploadCustomLogo: handleUploadCustomLogo,
     onRemoveCustomLogo: () => {
+      customLogoRef.current = null;
       setCustomLogoDataUrl(null);
       handleUpdateSettings({ logoMode: 'none' });
     },

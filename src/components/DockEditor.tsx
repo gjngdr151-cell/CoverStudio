@@ -164,6 +164,55 @@ export function DockEditor({
     settingsRef.current = settings;
   }, [settings]);
 
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+  const lastPersistedJsonRef = useRef<string | null>(JSON.stringify(settings));
+  const storageErrorNotifiedRef = useRef(false);
+
+  const persistDockSettingsNow = useCallback((target: DockSettings, notifyError = true) => {
+    try {
+      const serialized = JSON.stringify(target);
+      if (serialized === lastPersistedJsonRef.current) return;
+      const ok = writeStorage(DOCK_SETTINGS_KEY, serialized);
+      if (ok) {
+        lastPersistedJsonRef.current = serialized;
+        storageErrorNotifiedRef.current = false;
+      } else if (notifyError && !storageErrorNotifiedRef.current) {
+        storageErrorNotifiedRef.current = true;
+        onToastRef.current(
+          'Не удалось сохранить настройки док-бара в локальное хранилище',
+          'error'
+        );
+      }
+    } catch {
+      if (notifyError && !storageErrorNotifiedRef.current) {
+        storageErrorNotifiedRef.current = true;
+        onToastRef.current(
+          'Не удалось сохранить настройки док-бара в локальное хранилище',
+          'error'
+        );
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const flushDock = () => {
+      persistDockSettingsNow(settingsRef.current, false);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushDock();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushDock);
+    window.addEventListener('beforeunload', flushDock);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushDock);
+      window.removeEventListener('beforeunload', flushDock);
+      flushDock();
+    };
+  }, [persistDockSettingsNow]);
+
   const historyRef = useRef<DockSettings[]>([settings]);
   const historyIdxRef = useRef(0);
   const isUndoingRef = useRef(false);
@@ -181,7 +230,7 @@ export function DockEditor({
       const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
       settingsRef.current = next;
       setSettings(next);
-      writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(next));
+      persistDockSettingsNow(next, true);
       if (!isUndoingRef.current) {
         const slice = historyRef.current.slice(0, historyIdxRef.current + 1);
         slice.push(next);
@@ -191,7 +240,7 @@ export function DockEditor({
         syncHistoryStatus();
       }
     },
-    [syncHistoryStatus]
+    [persistDockSettingsNow, syncHistoryStatus]
   );
 
   const undo = useCallback(() => {
@@ -201,12 +250,12 @@ export function DockEditor({
     const target = historyRef.current[historyIdxRef.current];
     settingsRef.current = target;
     setSettings(target);
-    writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(target));
+    persistDockSettingsNow(target, true);
     syncHistoryStatus();
     requestAnimationFrame(() => {
       isUndoingRef.current = false;
     });
-  }, [syncHistoryStatus]);
+  }, [persistDockSettingsNow, syncHistoryStatus]);
 
   const redo = useCallback(() => {
     if (historyIdxRef.current >= historyRef.current.length - 1) return;
@@ -215,12 +264,12 @@ export function DockEditor({
     const target = historyRef.current[historyIdxRef.current];
     settingsRef.current = target;
     setSettings(target);
-    writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(target));
+    persistDockSettingsNow(target, true);
     syncHistoryStatus();
     requestAnimationFrame(() => {
       isUndoingRef.current = false;
     });
-  }, [syncHistoryStatus]);
+  }, [persistDockSettingsNow, syncHistoryStatus]);
 
   useEffect(() => {
     onRegisterHistory?.({ undo, redo });

@@ -41,8 +41,10 @@ import {
   LIVE_GRADIENT_PRESETS,
   MOOD_PRESETS,
   encodePresetCode,
+  getCoverLiveGradientLabel,
   getPhotoColorMode,
   photoColorModePatch,
+  resolveInspectorLiveGradient,
   type PhotoColorMode,
 } from '../utils/presets';
 import { BTN_SECONDARY, SELECT_CLASS, scheduleLiveThumbRender } from '../utils/uiConstants';
@@ -219,7 +221,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
   const [presetCodeValue, setPresetCodeValue] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
 
-  const liveCfg: ReferenceGradientConfig = selectedCover?.referenceGradientConfig || settings.referenceGradient;
+  const liveCfg: ReferenceGradientConfig = resolveInspectorLiveGradient(selectedCover, settings);
   const overrideCount = selectedCover ? Object.keys(selectedCover.overrides || {}).length : 0;
 
   useEffect(() => {
@@ -916,13 +918,20 @@ export function CoverSidebar(props: CoverSidebarProps) {
               <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Живые градиенты</h3>
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400">12 стилей</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className="grid grid-cols-2 gap-1.5"
+              data-testid="cover-live-gradients-grid"
+            >
               {LIVE_GRADIENT_PRESETS.map((preset) => {
                 const active = liveCfg.style === preset.id;
+                const label = getCoverLiveGradientLabel(preset.id);
                 return (
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={active}
+                    title={preset.hint}
+                    data-testid={`cover-live-grad-${preset.id}`}
                     onClick={() =>
                       onApplyLiveGradient({
                         style: preset.id,
@@ -931,22 +940,23 @@ export function CoverSidebar(props: CoverSidebarProps) {
                         intensity: liveCfg.intensity,
                       })
                     }
-                    className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
+                    className={`min-h-[44px] px-2 py-1.5 rounded-xl border text-left transition-colors flex items-center gap-2 min-w-0 ${
                       active
-                        ? 'border-blue-500 ring-1 ring-blue-500/35'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/35'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80'
                     }`}
                   >
                     <canvas
                       ref={(el) => {
                         thumbCanvasRefs.current[preset.id] = el;
                       }}
-                      width={96}
-                      height={96}
-                      className="w-full aspect-square rounded-lg block"
+                      width={56}
+                      height={56}
+                      aria-hidden="true"
+                      className="w-7 h-7 rounded-md shrink-0 block border border-black/10 dark:border-white/10"
                     />
-                    <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
-                      {preset.name}
+                    <span className="text-[11.5px] font-semibold leading-tight break-words min-w-0">
+                      {label}
                     </span>
                   </button>
                 );

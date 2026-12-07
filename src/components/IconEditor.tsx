@@ -87,6 +87,11 @@ import {
 } from '../utils/iconRenderer';
 import { LIVE_GRADIENT_PRESETS } from '../utils/presets';
 import {
+  type CoalescedSaveRunner,
+  createCoalescedSaveRunner,
+  isQuotaExceededError,
+} from '../utils/storage';
+import {
   BTN_SECONDARY,
   CHECKERBOARD_STYLE,
   scheduleLiveThumbRender,
@@ -297,9 +302,14 @@ export function IconEditor({
   const historyStateRef = useRef<IconHistoryState>(createInitialIconHistory(doc));
   const isUndoingRef = useRef(false);
   const isHydratingRef = useRef(true);
+  const isMountedRef = useRef(true);
   const hasUserMutatedRef = useRef(false);
-  const needsAutosaveRef = useRef(false);
+  const storageErrorNotifiedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+
+  const saveRunnerRef = useRef<CoalescedSaveRunner | null>(null);
 
   useEffect(() => {
     ensureIconPlateImage(ICON_PLATE_BORDER_ALT_SRC).catch(() => {});
@@ -331,7 +341,7 @@ export function IconEditor({
 
   const markMutated = useCallback(() => {
     hasUserMutatedRef.current = true;
-    needsAutosaveRef.current = true;
+    saveRunnerRef.current?.markDirty();
     setAutosaveStatus('Есть несохранённые правки');
   }, []);
 
@@ -497,13 +507,6 @@ export function IconEditor({
     onSizeChange?.(clampIconSize(doc.base.size));
   }, [doc.base.size, onSizeChange]);
 
-  // Clean up ObjectURLs when IconEditor unmounts
-  useEffect(() => {
-    return () => {
-      registry.clearMemory();
-    };
-  }, [registry]);
-
   // Hydrate active/latest icon project from IndexedDB v2 on mount
   useEffect(() => {
     let alive = true;
@@ -525,14 +528,17 @@ export function IconEditor({
               clean = { ...clean, base: { ...clean.base, customPlateUrl: plateUrl } };
             }
           }
-          if (!alive) return;
+          if (!alive || hasUserMutatedRef.current) return;
           docRef.current = clean;
           setDoc(clean);
           historyStateRef.current = createInitialIconHistory(clean);
           syncRegistryWithDocumentAndHistory(clean, historyStateRef.current);
           syncHistoryStatus();
           bumpAssets();
+          saveRunnerRef.current?.markSynced();
           setAutosaveStatus('Восстановлен проект');
+        } else if (!hasUserMutatedRef.current) {
+          saveRunnerRef.current?.markSynced();
         }
       } catch {
         if (!alive) return;
@@ -566,8 +572,8 @@ export function IconEditor({
     [registry, doc.bgPhotoAssetId, assetVersion]
   );
 
-  const persistDocumentRecord = useCallback(
-    async (targetDoc: IconDocument, silent = true): Promise<IconProjectRecord | null> => {
+  const writeIconRecordToDb = useCallback(
+    async (targetDoc: IconDocument): Promise<IconProjectRecord> => {
       const thumb = renderIconDocumentThumbnail(
         targetDoc,
         registry.getImage(targetDoc.bgPhotoAssetId),
@@ -582,40 +588,153 @@ export function IconEditor({
         createdAt: targetDoc.createdAt,
         updatedAt: targetDoc.updatedAt || Date.now(),
       };
-      try {
-        await saveIconProjectToDb(record, registry);
+      await saveIconProjectToDb(record, registry);
+      if (isMountedRef.current) {
+        storageErrorNotifiedRef.current = false;
         setStorageAvailable(true);
         const list = await listIconProjectsFromDb();
-        setProjects(list);
-        setAutosaveStatus('Сохранено');
+        if (isMountedRef.current) {
+          setProjects(list);
+          setAutosaveStatus('Сохранено');
+        }
+      }
+      return record;
+    },
+    [registry]
+  );
+
+  if (!saveRunnerRef.current) {
+    saveRunnerRef.current = createCoalescedSaveRunner({
+      save: async () => {
+        await writeIconRecordToDb(docRef.current);
+      },
+      onSuccess: () => {
+        storageErrorNotifiedRef.current = false;
+        if (isMountedRef.current) {
+          setStorageAvailable(true);
+          setAutosaveStatus('Сохранено');
+        }
+      },
+      onError: (err) => {
+        const quota = isQuotaExceededError(err);
+        if (isMountedRef.current) {
+          setStorageAvailable(false);
+          setAutosaveStatus(
+            quota
+              ? 'Недостаточно места (доступен JSON)'
+              : 'Ошибка сохранения (доступен JSON)'
+          );
+          if (!storageErrorNotifiedRef.current) {
+            storageErrorNotifiedRef.current = true;
+            onToastRef.current(
+              quota
+                ? 'Недостаточно места в хранилище устройства — скачайте проект иконки в JSON'
+                : 'Не удалось автосохранить проект иконки — скачайте JSON-копию',
+              'error'
+            );
+          }
+        }
+      },
+    });
+  }
+
+  const flushIconAutosave = useCallback((): Promise<boolean> => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    if (isHydratingRef.current && !hasUserMutatedRef.current) {
+      return Promise.resolve(true);
+    }
+    return saveRunnerRef.current ? saveRunnerRef.current.flush() : Promise.resolve(true);
+  }, []);
+
+  const persistDocumentRecord = useCallback(
+    async (targetDoc: IconDocument, silent = true): Promise<IconProjectRecord | null> => {
+      try {
+        const record = await writeIconRecordToDb(targetDoc);
+        if (targetDoc.id === docRef.current.id) {
+          saveRunnerRef.current?.markSynced();
+        }
         return record;
-      } catch {
-        setStorageAvailable(false);
-        setAutosaveStatus('Ошибка сохранения (доступен JSON)');
-        if (!silent) {
-          onToast('Не удалось сохранить проект в IndexedDB — скачайте JSON-копию', 'error');
+      } catch (err) {
+        const quota = isQuotaExceededError(err);
+        if (isMountedRef.current) {
+          setStorageAvailable(false);
+          setAutosaveStatus(
+            quota
+              ? 'Недостаточно места (доступен JSON)'
+              : 'Ошибка сохранения (доступен JSON)'
+          );
+          if (!silent) {
+            onToast(
+              quota
+                ? 'Недостаточно места на устройстве — скачайте проект иконки в JSON'
+                : 'Не удалось сохранить проект в IndexedDB — скачайте JSON-копию',
+              'error'
+            );
+          }
         }
         return null;
       }
     },
-    [onToast, registry]
+    [onToast, writeIconRecordToDb]
   );
 
   // Debounced autosave (~650 ms)
   useEffect(() => {
-    if (isHydratingRef.current || !needsAutosaveRef.current) return;
+    if (isHydratingRef.current || !saveRunnerRef.current?.hasPending()) return;
     if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = window.setTimeout(async () => {
+    autosaveTimerRef.current = window.setTimeout(() => {
       autosaveTimerRef.current = null;
-      needsAutosaveRef.current = false;
-      await persistDocumentRecord(docRef.current, true);
+      void saveRunnerRef.current?.flush();
     }, 650);
     return () => {
       if (autosaveTimerRef.current !== null) {
         window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
       }
     };
-  }, [doc, persistDocumentRecord]);
+  }, [doc]);
+
+  // Flush pending icon edits on hide/unload/tab switch BEFORE releasing in-memory registry blobs
+  useEffect(() => {
+    isMountedRef.current = true;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushIconAutosave();
+      }
+    };
+    const onPageHide = () => {
+      void flushIconAutosave();
+    };
+    const onBeforeUnload = () => {
+      void flushIconAutosave();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      isMountedRef.current = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      const runner = saveRunnerRef.current;
+      const shouldFlush =
+        runner && (!isHydratingRef.current || hasUserMutatedRef.current) && (runner.hasPending() || runner.isInFlight());
+      if (shouldFlush) {
+        void runner.flush().finally(() => {
+          registry.clearMemory();
+        });
+      } else {
+        registry.clearMemory();
+      }
+    };
+  }, [flushIconAutosave, registry]);
 
   const isDesktop = useIsDesktop(() => setMobileSheetTab(null));
   useEscapeKey(Boolean(mobileSheetTab), () => setMobileSheetTab(null));
@@ -1053,6 +1172,7 @@ export function IconEditor({
   };
 
   const handleCreateNewProject = async (name: string) => {
+    await flushIconAutosave();
     const fresh = createDefaultIconDocument(undefined, name);
     fresh.base.name = sanitizeFilename(name, 'app-icon');
     docRef.current = fresh;
@@ -1074,6 +1194,9 @@ export function IconEditor({
 
   const handleOpenSavedProject = async (projectId: string) => {
     try {
+      if (projectId !== docRef.current.id) {
+        await flushIconAutosave();
+      }
       const loaded = await loadIconProjectFromDb(projectId);
       if (!loaded) {
         onToast('Проект не найден в базе данных', 'error');
@@ -1094,6 +1217,7 @@ export function IconEditor({
       syncRegistryWithDocumentAndHistory(hydratedDoc, historyStateRef.current);
       syncHistoryStatus();
       bumpAssets();
+      saveRunnerRef.current?.markSynced();
       setAutosaveStatus('Открыт проект');
       onToast(`Открыт проект «${loaded.name}»`, 'success');
     } catch {

@@ -129,7 +129,11 @@ function sampleAmbientRgb(ctx: CanvasRenderingContext2D, w: number, h: number): 
   tmp.width = sampleSize;
   tmp.height = sampleSize;
   const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-  if (!tCtx) return { r: 210, g: 220, b: 245 };
+  if (!tCtx) {
+    tmp.width = 0;
+    tmp.height = 0;
+    return { r: 210, g: 220, b: 245 };
+  }
   tCtx.drawImage(ctx.canvas, 0, 0, w, h, 0, 0, sampleSize, sampleSize);
   const data = tCtx.getImageData(0, 0, sampleSize, sampleSize).data;
   let rSum = 0;
@@ -143,6 +147,8 @@ function sampleAmbientRgb(ctx: CanvasRenderingContext2D, w: number, h: number): 
     bSum += data[i + 2];
     count++;
   }
+  tmp.width = 0;
+  tmp.height = 0;
   if (!count) return { r: 210, g: 220, b: 245 };
   return {
     r: Math.round(rSum / count),
@@ -812,6 +818,8 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
       applyDuotone(tCtx, dw, dh, photo.duotoneDark, photo.duotoneLight);
       ctx.drawImage(tmp, 0, 0, w, h);
     }
+    tmp.width = 0;
+    tmp.height = 0;
   }
 
   const hasLiquid = Boolean(item.liquidLayer?.img);
@@ -870,6 +878,8 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(tmp, 0, 0, w, h);
       }
+      tmp.width = 0;
+      tmp.height = 0;
     }
   };
 
@@ -886,6 +896,8 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
         applyFilmGrain(tCtx, gw, gh, settings.grainAmount);
         ctx.drawImage(tmp, 0, 0, w, h);
       }
+      tmp.width = 0;
+      tmp.height = 0;
     }
   };
 
@@ -1100,78 +1112,83 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     } else {
       const ambientRgb = ambientAmt > 0.005 || glowAmt > 0.005 ? sampleAmbientRgb(ctx, w, h) : null;
       const off = document.createElement('canvas');
-      off.width = w;
-      off.height = h;
-      const oCtx = off.getContext('2d', { willReadFrequently: needsDuotone });
-      if (oCtx) {
-        oCtx.clearRect(0, 0, w, h);
-        oCtx.save();
-        if (filterStr && 'filter' in oCtx) {
-          oCtx.filter = filterStr;
-        }
-        oCtx.translate(w / 2 + (layer.offsetX || 0) * s, h / 2 + (layer.offsetY || 0) * s);
-        if (lRot !== 0) oCtx.rotate(lRot);
-        oCtx.drawImage(lImg, -drawLW / 2, -drawLH / 2, drawLW, drawLH);
-        oCtx.restore();
-
-        // Alpha-safe duotone mapped strictly onto non-transparent 3D pixels (no edge fringe)
-        if (needsDuotone) {
-          applyDuotone(oCtx, w, h, photo.duotoneDark, photo.duotoneLight);
-        }
-
-        // Subtle color-temperature harmony sampled from backdrop (source-atop preserves exact alpha)
-        if (ambientAmt > 0.005 && ambientRgb) {
-          const tintColor = `rgb(${ambientRgb.r},${ambientRgb.g},${ambientRgb.b})`;
+      try {
+        off.width = w;
+        off.height = h;
+        const oCtx = off.getContext('2d', { willReadFrequently: needsDuotone });
+        if (oCtx) {
+          oCtx.clearRect(0, 0, w, h);
           oCtx.save();
-          oCtx.globalCompositeOperation = 'source-atop';
-          oCtx.globalAlpha = clamp(ambientAmt * 0.28, 0, 0.32);
-          oCtx.fillStyle = tintColor;
-          oCtx.fillRect(0, 0, w, h);
+          if (filterStr && 'filter' in oCtx) {
+            oCtx.filter = filterStr;
+          }
+          oCtx.translate(w / 2 + (layer.offsetX || 0) * s, h / 2 + (layer.offsetY || 0) * s);
+          if (lRot !== 0) oCtx.rotate(lRot);
+          oCtx.drawImage(lImg, -drawLW / 2, -drawLH / 2, drawLW, drawLH);
           oCtx.restore();
 
-          // Preserve specular metallic highlights & volume by gently blending filtered luminance
-          oCtx.save();
-          oCtx.globalCompositeOperation = 'soft-light';
-          oCtx.globalAlpha = clamp(ambientAmt * 0.22, 0, 0.25);
-          oCtx.drawImage(off, 0, 0);
-          oCtx.restore();
-        }
+          // Alpha-safe duotone mapped strictly onto non-transparent 3D pixels (no edge fringe)
+          if (needsDuotone) {
+            applyDuotone(oCtx, w, h, photo.duotoneDark, photo.duotoneLight);
+          }
 
-        // 1. Natural soft drop shadow behind the 3D object (shadow-only pass so opacity < 100% never double-stacks)
-        if (shadowAmt > 0.005) {
-          const offShift = w * 2 + 128;
+          // Subtle color-temperature harmony sampled from backdrop (source-atop preserves exact alpha)
+          if (ambientAmt > 0.005 && ambientRgb) {
+            const tintColor = `rgb(${ambientRgb.r},${ambientRgb.g},${ambientRgb.b})`;
+            oCtx.save();
+            oCtx.globalCompositeOperation = 'source-atop';
+            oCtx.globalAlpha = clamp(ambientAmt * 0.28, 0, 0.32);
+            oCtx.fillStyle = tintColor;
+            oCtx.fillRect(0, 0, w, h);
+            oCtx.restore();
+
+            // Preserve specular metallic highlights & volume by gently blending filtered luminance
+            oCtx.save();
+            oCtx.globalCompositeOperation = 'soft-light';
+            oCtx.globalAlpha = clamp(ambientAmt * 0.22, 0, 0.25);
+            oCtx.drawImage(off, 0, 0);
+            oCtx.restore();
+          }
+
+          // 1. Natural soft drop shadow behind the 3D object (shadow-only pass so opacity < 100% never double-stacks)
+          if (shadowAmt > 0.005) {
+            const offShift = w * 2 + 128;
+            ctx.save();
+            ctx.globalAlpha = layerAlpha;
+            ctx.shadowColor = `rgba(6,8,14,${(0.56 * shadowAmt).toFixed(3)})`;
+            ctx.shadowBlur = (16 + 44 * shadowAmt) * s;
+            ctx.shadowOffsetX = offShift;
+            ctx.shadowOffsetY = (8 + 20 * shadowAmt) * s;
+            ctx.drawImage(off, -offShift, 0);
+            ctx.restore();
+          }
+
+          // 2. Soft volumetric luminous aura (screen blend, zero hard border)
+          if (glowAmt > 0.005) {
+            const gr = ambientRgb ? Math.round(ambientRgb.r * 0.45 + 255 * 0.55) : 235;
+            const gg = ambientRgb ? Math.round(ambientRgb.g * 0.45 + 255 * 0.55) : 242;
+            const gb = ambientRgb ? Math.round(ambientRgb.b * 0.45 + 255 * 0.55) : 255;
+            const offShift = w * 2 + 128;
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            ctx.globalAlpha = clamp(layerAlpha * (0.22 + 0.5 * glowAmt), 0, 0.78);
+            ctx.shadowColor = `rgba(${gr},${gg},${gb},${(0.85 * glowAmt).toFixed(3)})`;
+            ctx.shadowBlur = (18 + 48 * glowAmt) * s;
+            ctx.shadowOffsetX = offShift;
+            ctx.shadowOffsetY = 0;
+            ctx.drawImage(off, -offShift, 0);
+            ctx.restore();
+          }
+
+          // 3. Crisp primary 3D layer pass (preserves highlights, reflections & exact alpha anti-aliasing)
           ctx.save();
           ctx.globalAlpha = layerAlpha;
-          ctx.shadowColor = `rgba(6,8,14,${(0.56 * shadowAmt).toFixed(3)})`;
-          ctx.shadowBlur = (16 + 44 * shadowAmt) * s;
-          ctx.shadowOffsetX = offShift;
-          ctx.shadowOffsetY = (8 + 20 * shadowAmt) * s;
-          ctx.drawImage(off, -offShift, 0);
+          ctx.drawImage(off, 0, 0);
           ctx.restore();
         }
-
-        // 2. Soft volumetric luminous aura (screen blend, zero hard border)
-        if (glowAmt > 0.005) {
-          const gr = ambientRgb ? Math.round(ambientRgb.r * 0.45 + 255 * 0.55) : 235;
-          const gg = ambientRgb ? Math.round(ambientRgb.g * 0.45 + 255 * 0.55) : 242;
-          const gb = ambientRgb ? Math.round(ambientRgb.b * 0.45 + 255 * 0.55) : 255;
-          const offShift = w * 2 + 128;
-          ctx.save();
-          ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = clamp(layerAlpha * (0.22 + 0.5 * glowAmt), 0, 0.78);
-          ctx.shadowColor = `rgba(${gr},${gg},${gb},${(0.85 * glowAmt).toFixed(3)})`;
-          ctx.shadowBlur = (18 + 48 * glowAmt) * s;
-          ctx.shadowOffsetX = offShift;
-          ctx.shadowOffsetY = 0;
-          ctx.drawImage(off, -offShift, 0);
-          ctx.restore();
-        }
-
-        // 3. Crisp primary 3D layer pass (preserves highlights, reflections & exact alpha anti-aliasing)
-        ctx.save();
-        ctx.globalAlpha = layerAlpha;
-        ctx.drawImage(off, 0, 0);
-        ctx.restore();
+      } finally {
+        off.width = 0;
+        off.height = 0;
       }
     }
 
@@ -1439,14 +1456,14 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     roundedRectPath(ctx, 0, 0, w, h, cornerRadius);
     ctx.fill();
     ctx.restore();
+  }
 
-    if (opaqueBackdrop) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = opaqueBackdrop;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
+  if (opaqueBackdrop) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = opaqueBackdrop;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
 }
 
@@ -1462,28 +1479,33 @@ export function exportCoverDataUrl(params: {
   isLightTheme: boolean;
 }): { dataUrl: string; mime: string; ext: string } {
   const canvas = document.createElement('canvas');
-  const mime =
-    params.format === 'jpeg' ? 'image/jpeg' : params.format === 'webp' ? 'image/webp' : 'image/png';
-  const ext = params.format === 'jpeg' ? 'jpg' : params.format;
+  try {
+    const mime =
+      params.format === 'jpeg' ? 'image/jpeg' : params.format === 'webp' ? 'image/webp' : 'image/png';
+    const ext = params.format === 'jpeg' ? 'jpg' : params.format;
 
-  renderCoverCanvas({
-    canvas,
-    item: params.item,
-    index: params.index,
-    settings: params.settings,
-    customLogoImg: params.customLogoImg,
-    customFontFamily: params.customFontFamily,
-    fastMode: false,
-    targetWidth: params.resolution,
-    opaqueBackdrop: params.format === 'jpeg' ? (params.isLightTheme ? '#f4f5f8' : '#0b0c10') : null,
-  });
+    renderCoverCanvas({
+      canvas,
+      item: params.item,
+      index: params.index,
+      settings: params.settings,
+      customLogoImg: params.customLogoImg,
+      customFontFamily: params.customFontFamily,
+      fastMode: false,
+      targetWidth: params.resolution,
+      opaqueBackdrop: params.format === 'jpeg' ? (params.isLightTheme ? '#f4f5f8' : '#0b0c10') : null,
+    });
 
-  const q = clamp(params.quality / 100, 0.6, 1);
-  return {
-    dataUrl: params.format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, q),
-    mime,
-    ext,
-  };
+    const q = clamp(params.quality / 100, 0.6, 1);
+    return {
+      dataUrl: params.format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, q),
+      mime,
+      ext,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 export function renderGridPreviewCanvas(params: {
@@ -1509,28 +1531,33 @@ export function renderGridPreviewCanvas(params: {
   const cell = (size - pad * 2 - gap * 2) / 3;
   const cellCanvas = document.createElement('canvas');
 
-  for (let i = 0; i < 9; i++) {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    const x = pad + col * (cell + gap);
-    const y = pad + row * (cell + gap);
-    if (items[i]) {
-      const effective: CoverSettings = { ...getEffectiveSettings(items[i]), aspectRatio: '1:1' };
-      renderCoverCanvas({
-        canvas: cellCanvas,
-        item: items[i],
-        index: i,
-        settings: effective,
-        customLogoImg,
-        customFontFamily,
-        fastMode: false,
-        targetWidth: 640,
-      });
-      ctx.drawImage(cellCanvas, x, y, cell, cell);
-    } else {
-      ctx.fillStyle = isLightTheme ? '#dfe4ed' : '#181a21';
-      roundedRectPath(ctx, x, y, cell, cell, 120);
-      ctx.fill();
+  try {
+    for (let i = 0; i < 9; i++) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const x = pad + col * (cell + gap);
+      const y = pad + row * (cell + gap);
+      if (items[i]) {
+        const effective: CoverSettings = { ...getEffectiveSettings(items[i]), aspectRatio: '1:1' };
+        renderCoverCanvas({
+          canvas: cellCanvas,
+          item: items[i],
+          index: i,
+          settings: effective,
+          customLogoImg,
+          customFontFamily,
+          fastMode: false,
+          targetWidth: 640,
+        });
+        ctx.drawImage(cellCanvas, x, y, cell, cell);
+      } else {
+        ctx.fillStyle = isLightTheme ? '#dfe4ed' : '#181a21';
+        roundedRectPath(ctx, x, y, cell, cell, 120);
+        ctx.fill();
+      }
     }
+  } finally {
+    cellCanvas.width = 0;
+    cellCanvas.height = 0;
   }
 }
