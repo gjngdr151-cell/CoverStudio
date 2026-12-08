@@ -39,7 +39,14 @@ export function getCachedLiveThumb(config: ReferenceGradientConfig, seed: number
 
   if (thumbCache.size > 48) {
     const oldest = thumbCache.keys().next().value;
-    if (oldest !== undefined) thumbCache.delete(oldest);
+    if (oldest !== undefined) {
+      const oldCanvas = thumbCache.get(oldest);
+      thumbCache.delete(oldest);
+      if (oldCanvas) {
+        oldCanvas.width = 0;
+        oldCanvas.height = 0;
+      }
+    }
   }
   thumbCache.set(key, canvas);
   return canvas;

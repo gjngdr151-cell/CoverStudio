@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Crosshair,
@@ -12,7 +12,6 @@ import {
   Scissors,
   Shapes,
   Shield,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -63,7 +62,6 @@ import {
   serializeIconProjectToJson,
   stepIconHistoryRedo,
   stepIconHistoryUndo,
-  syncActiveLayerToBaseSettings,
   toggleIconLayerLock,
   toggleIconLayerVisibility,
   updateIconLayer,
@@ -71,14 +69,18 @@ import {
 import {
   DEFAULT_ICON_SETTINGS,
   ICON_EXPORT_SIZES,
-  ICON_PLATE_BORDER_ALT_SRC,
-  ICON_PLATE_BORDER_SRC,
+  ICON_PLATE_COLOR_SWATCHES,
+  ICON_PLATE_GRADIENT_PRESETS,
+  ICON_PLATE_MATERIAL_OPTIONS,
   ICON_PLATE_PRESETS,
+  ICON_PLATE_SHAPE_OPTIONS,
   ICON_PREVIEW_SIZES,
   ICON_SHAPE_OPTIONS,
   ICON_SOLID_SWATCHES,
   clampIconSize,
   computeIconFitFromImage,
+  computeIconSurfaceRect,
+  drawMagicOsSafeGuide,
   ensureIconPlateImage,
   exportIconDocumentDataUrl,
   formatIconFilename,
@@ -105,8 +107,12 @@ import {
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from '../utils/zip';
-import { type Cutout3DApplyResult, Cutout3DModal } from './Cutout3DModal';
+import type { Cutout3DApplyResult } from './Cutout3DModal';
 import { CutoutModal } from './CutoutModal';
+
+const Cutout3DModal = lazy(() =>
+  import('./Cutout3DModal').then((m) => ({ default: m.Cutout3DModal }))
+);
 import { IconLayersPanel } from './IconLayersPanel';
 import { IconProjectsModal } from './IconProjectsModal';
 import { IconSizeControl } from './IconSizeControl';
@@ -276,6 +282,8 @@ export function IconEditor({
     initialParams: null,
   });
 
+  const [showMagicOsGuide, setShowMagicOsGuide] = useState(false);
+
   const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewCanvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({});
   const thumbCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
@@ -310,11 +318,6 @@ export function IconEditor({
   onToastRef.current = onToast;
 
   const saveRunnerRef = useRef<CoalescedSaveRunner | null>(null);
-
-  useEffect(() => {
-    ensureIconPlateImage(ICON_PLATE_BORDER_ALT_SRC).catch(() => {});
-    ensureIconPlateImage(ICON_PLATE_BORDER_SRC).catch(() => {});
-  }, []);
 
   const syncRegistryWithDocumentAndHistory = useCallback(
     (activeDoc: IconDocument, histState: IconHistoryState) => {
@@ -1101,12 +1104,16 @@ export function IconEditor({
         pCtx.imageSmoothingQuality = 'high';
         pCtx.drawImage(canvas, 0, 0, hiDpi, hiDpi);
       }
+
+      if (showMagicOsGuide) {
+        drawMagicOsSafeGuide(ctx, sz);
+      }
     });
     return () => cancelAnimationFrame(raf);
-  }, [doc, bgPhotoImg, resolveLayerImage, assetVersion]);
+  }, [doc, bgPhotoImg, resolveLayerImage, assetVersion, showMagicOsGuide]);
 
   const handleDownloadPng = useCallback(
-    (explicitSize?: number) => {
+    async (explicitSize?: number) => {
       const targetSize = clampIconSize(explicitSize ?? docRef.current.base.size);
       const dataUrl = exportIconDocumentDataUrl(
         docRef.current,
@@ -1114,22 +1121,32 @@ export function IconEditor({
         registry.getImage(docRef.current.bgPhotoAssetId),
         (l) => registry.getImage(l.assetId)
       );
-      if (!dataUrl) {
+      if (!dataUrl || !dataUrl.includes(',')) {
         onToast('Не удалось сформировать PNG', 'error');
         return;
       }
-      triggerDataUrlDownload(dataUrl, formatIconFilename(docRef.current.base.name, targetSize));
-      onToast(`Скачана иконка ${targetSize}×${targetSize} px`, 'success');
+      const saved = await triggerDataUrlDownload(
+        dataUrl,
+        formatIconFilename(docRef.current.base.name, targetSize)
+      );
+      if (saved) {
+        onToast(`Скачана иконка ${targetSize}×${targetSize} px`, 'success');
+      } else {
+        onToast('Не удалось сохранить PNG', 'error');
+      }
     },
     [onToast, registry]
   );
 
   useEffect(() => {
-    onRegisterDownload?.(() => handleDownloadPng());
+    onRegisterDownload?.(() => {
+      void handleDownloadPng();
+    });
     return () => onRegisterDownload?.(null);
   }, [handleDownloadPng, onRegisterDownload]);
 
   const handleDownloadZip = async () => {
+    if (isZipping) return;
     setIsZipping(true);
     try {
       const current = docRef.current;
@@ -1138,15 +1155,52 @@ export function IconEditor({
         (a, b) => a - b
       );
       const bgImg = registry.getImage(current.bgPhotoAssetId);
-      const entries = sizes.map((sz) => ({
-        name: `${base}_${sz}x${sz}.png`,
-        data: dataUrlToBytes(
-          exportIconDocumentDataUrl(current, sz, bgImg, (l) => registry.getImage(l.assetId))
-        ),
-      }));
+      const entries: { name: string; data: Uint8Array }[] = [];
+      const exportedSizes: number[] = [];
+      let failCount = 0;
+
+      for (let i = 0; i < sizes.length; i++) {
+        const sz = sizes[i];
+        if (i > 0) {
+          await new Promise((r) => setTimeout(r, 16));
+        }
+        try {
+          const dataUrl = exportIconDocumentDataUrl(current, sz, bgImg, (l) =>
+            registry.getImage(l.assetId)
+          );
+          if (!dataUrl || !dataUrl.includes(',')) {
+            failCount++;
+            continue;
+          }
+          const data = dataUrlToBytes(dataUrl);
+          if (!data.length) {
+            failCount++;
+            continue;
+          }
+          entries.push({ name: `${base}_${sz}x${sz}.png`, data });
+          exportedSizes.push(sz);
+        } catch {
+          failCount++;
+        }
+      }
+
+      if (!entries.length) {
+        onToast('Не удалось сформировать PNG для ZIP-архива', 'error');
+        return;
+      }
+
       const zipBlob = createZipBlob(entries);
-      triggerBlobDownload(zipBlob, `${base}_icons.zip`);
-      onToast(`ZIP-набор (${sizes.join(', ')} px) скачан`, 'success');
+      const saved = await triggerBlobDownload(zipBlob, `${base}_icons.zip`);
+      if (!saved) {
+        onToast('Не удалось сохранить ZIP-архив', 'error');
+      } else if (failCount > 0) {
+        onToast(
+          `ZIP-набор: ${entries.length} из ${sizes.length} (${exportedSizes.join(', ')} px)`,
+          'info'
+        );
+      } else {
+        onToast(`ZIP-набор (${exportedSizes.join(', ')} px) скачан`, 'success');
+      }
     } catch {
       onToast('Ошибка создания ZIP-архива', 'error');
     } finally {
@@ -1347,8 +1401,12 @@ export function IconEditor({
       const jsonText = await serializeIconProjectToJson(target, registry);
       const blob = new Blob([jsonText], { type: 'application/json' });
       const fileName = `${sanitizeFilename(target.name || 'icon-project', 'icon-project')}.iconstudio.json`;
-      triggerBlobDownload(blob, fileName);
-      onToast(`Проект экспортирован в ${fileName}`, 'success');
+      const saved = await triggerBlobDownload(blob, fileName);
+      if (saved) {
+        onToast(`Проект экспортирован в ${fileName}`, 'success');
+      } else {
+        onToast('Не удалось сохранить файл проекта JSON', 'error');
+      }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Ошибка экспорта проекта JSON', 'error');
     }
@@ -1457,19 +1515,6 @@ export function IconEditor({
         commitCurrentDraft();
       }
     }
-  };
-
-  const applyDarkSquirclePreset = () => {
-    commitBaseSettings({
-      shape: 'squircle',
-      bgMode: 'solid',
-      solidColor: '#1b1c1f',
-      solidDepth: true,
-      rimGloss: 75,
-      showLiquidGlass: false,
-      padding: 0,
-    });
-    onToast('Применён стиль тёмного сквиркла', 'info');
   };
 
   const updateRefGradient = (cfg: ReferenceGradientConfig, isDraft = false) => {
@@ -1771,13 +1816,6 @@ export function IconEditor({
               />
             </div>
           )}
-
-          <hr className="border-zinc-200 dark:border-zinc-800" />
-
-          <button type="button" onClick={applyDarkSquirclePreset} className={`w-full ${BTN_SECONDARY}`}>
-            <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-            <span>Тёмный сквиркл (как в примере)</span>
-          </button>
         </>
       )}
 
@@ -1790,7 +1828,7 @@ export function IconEditor({
                   Подложка под иконку
                 </span>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {settings.plateEnabled ? 'Активна и отображается' : 'Отключена'}
+                  {settings.plateEnabled ? 'Программная генерация активна' : 'Отключена'}
                 </p>
               </div>
               <button
@@ -1841,43 +1879,352 @@ export function IconEditor({
             </div>
           </div>
 
-          <div className="space-y-2">
+          {/* 1. Форма и 2. Скругление */}
+          <div className="space-y-2.5 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
             <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-              Векторные стили подложки
+              1. Форма подложки
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              {ICON_PLATE_PRESETS.filter((p) => p.id !== 'custom').map((p) => {
-                const active = settings.platePreset === p.id && settings.plateEnabled;
+            <div className="grid grid-cols-3 gap-1.5">
+              {ICON_PLATE_SHAPE_OPTIONS.map((opt) => {
+                const active = (settings.plateShape ?? 'match') === opt.id;
                 return (
                   <button
-                    key={p.id}
+                    key={opt.id}
                     type="button"
-                    onClick={() => {
-                      if (p.id === 'custom' && !settings.customPlateUrl) {
-                        plateFileInputRef.current?.click();
-                      } else {
-                        commitBaseSettings({ platePreset: p.id, plateEnabled: true });
+                    aria-pressed={active}
+                    onClick={() =>
+                      commitBaseSettings({ plateShape: opt.id, plateEnabled: true })
+                    }
+                    className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {(settings.plateShape ?? 'match') === 'rounded' && (
+              <div className="pt-1">
+                <BaseDraftSlider
+                  id="icon-plate-radius"
+                  label="Скругление углов"
+                  value={settings.plateRadius ?? 28}
+                  min={0}
+                  max={50}
+                  unit="%"
+                  onDraft={(v) =>
+                    draftBaseSettings({ plateShape: 'rounded', plateRadius: v, plateEnabled: true })
+                  }
+                  onCommitDraft={commitCurrentDraft}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* 3. Цвет / 4. Градиент */}
+          <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                2. Цвет и градиент
+              </span>
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitBaseSettings({
+                      plateFillMode: 'solid',
+                      plateTintEnabled: false,
+                      plateEnabled: true,
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    (settings.plateFillMode ?? 'gradient') === 'solid'
+                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  Цвет
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitBaseSettings({
+                      plateFillMode: 'gradient',
+                      plateTintEnabled: false,
+                      plateEnabled: true,
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    (settings.plateFillMode ?? 'gradient') === 'gradient'
+                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  Градиент
+                </button>
+              </div>
+            </div>
+
+            {(settings.plateFillMode ?? 'gradient') === 'solid' ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Цвет подложки"
+                    value={settings.plateColor ?? '#2563eb'}
+                    onChange={(e) =>
+                      commitBaseSettings({
+                        plateColor: e.target.value,
+                        plateFillMode: 'solid',
+                        plateTintEnabled: false,
+                        plateEnabled: true,
+                      })
+                    }
+                    className="w-9 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                  />
+                  <input
+                    type="text"
+                    aria-label="HEX цвет подложки"
+                    value={settings.plateColor ?? '#2563eb'}
+                    onChange={(e) =>
+                      commitBaseSettings({
+                        plateColor: e.target.value,
+                        plateFillMode: 'solid',
+                        plateTintEnabled: false,
+                        plateEnabled: true,
+                      })
+                    }
+                    className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-mono text-xs uppercase"
+                  />
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {ICON_PLATE_COLOR_SWATCHES.map((sw) => {
+                    const active =
+                      (settings.plateColor ?? '#2563eb').toLowerCase() === sw.hex.toLowerCase();
+                    return (
+                      <button
+                        key={sw.hex}
+                        type="button"
+                        onClick={() =>
+                          commitBaseSettings({
+                            plateColor: sw.hex,
+                            plateFillMode: 'solid',
+                            plateTintEnabled: false,
+                            plateEnabled: true,
+                          })
+                        }
+                        className={`px-1.5 py-1.5 rounded-lg border text-[10px] font-medium flex items-center gap-1 transition-colors min-w-0 ${
+                          active
+                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                        <span className="truncate">{sw.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {ICON_PLATE_GRADIENT_PRESETS.map((gp) => {
+                    const active =
+                      (settings.plateGradientFrom ?? '').toLowerCase() === gp.from.toLowerCase() &&
+                      (settings.plateGradientTo ?? '').toLowerCase() === gp.to.toLowerCase();
+                    return (
+                      <button
+                        key={gp.id}
+                        type="button"
+                        onClick={() =>
+                          commitBaseSettings({
+                            plateFillMode: 'gradient',
+                            plateGradientFrom: gp.from,
+                            plateGradientTo: gp.to,
+                            plateGradientAngle: gp.angle,
+                            plateTintEnabled: false,
+                            plateEnabled: true,
+                          })
+                        }
+                        className={`p-1.5 rounded-lg border text-left transition-all flex items-center gap-1.5 min-w-0 ${
+                          active
+                            ? 'border-blue-500 ring-1 ring-blue-500/35 bg-blue-500/10'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
+                        }`}
+                      >
+                        <span
+                          className="w-5 h-5 rounded-md border border-black/10 shrink-0"
+                          style={{
+                            backgroundImage: `linear-gradient(${gp.angle}deg, ${gp.from}, ${gp.to})`,
+                          }}
+                        />
+                        <span className="text-[10px] font-semibold truncate text-zinc-800 dark:text-zinc-200">
+                          {gp.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    <input
+                      type="color"
+                      value={settings.plateGradientFrom ?? '#38bdf8'}
+                      onChange={(e) =>
+                        commitBaseSettings({
+                          plateFillMode: 'gradient',
+                          plateGradientFrom: e.target.value,
+                          plateTintEnabled: false,
+                          plateEnabled: true,
+                        })
                       }
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 ${
+                      className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                    />
+                    <span>Цвет 1</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    <input
+                      type="color"
+                      value={settings.plateGradientTo ?? '#1d4ed8'}
+                      onChange={(e) =>
+                        commitBaseSettings({
+                          plateFillMode: 'gradient',
+                          plateGradientTo: e.target.value,
+                          plateTintEnabled: false,
+                          plateEnabled: true,
+                        })
+                      }
+                      className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                    />
+                    <span>Цвет 2</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitBaseSettings({ plateGradientType: 'linear', plateEnabled: true })
+                    }
+                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
+                      (settings.plateGradientType ?? 'linear') === 'linear'
+                        ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    Линейный
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitBaseSettings({ plateGradientType: 'radial', plateEnabled: true })
+                    }
+                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
+                      (settings.plateGradientType ?? 'linear') === 'radial'
+                        ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    Радиальный
+                  </button>
+                </div>
+                {(settings.plateGradientType ?? 'linear') === 'linear' && (
+                  <BaseDraftSlider
+                    id="icon-plate-angle"
+                    label="Угол градиента"
+                    value={settings.plateGradientAngle ?? 145}
+                    min={0}
+                    max={360}
+                    unit="°"
+                    onDraft={(v) =>
+                      draftBaseSettings({
+                        plateFillMode: 'gradient',
+                        plateGradientAngle: v,
+                        plateEnabled: true,
+                      })
+                    }
+                    onCommitDraft={commitCurrentDraft}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 5. Материал */}
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              3. Материал поверхности
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {ICON_PLATE_MATERIAL_OPTIONS.map((mat) => {
+                const active = (settings.plateMaterial ?? 'volume') === mat.id && settings.plateEnabled;
+                const c1 =
+                  (settings.plateFillMode ?? 'gradient') === 'solid'
+                    ? (settings.plateColor ?? '#2563eb')
+                    : (settings.plateGradientFrom ?? '#38bdf8');
+                const c2 =
+                  (settings.plateFillMode ?? 'gradient') === 'solid'
+                    ? (settings.plateColor ?? '#2563eb')
+                    : (settings.plateGradientTo ?? '#1d4ed8');
+                const previewStyle: React.CSSProperties =
+                  mat.id === 'matte'
+                    ? { background: `linear-gradient(180deg, ${c1}, ${c2})` }
+                    : mat.id === 'glossy'
+                      ? {
+                          background: `radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.12) 48%, transparent 52%), linear-gradient(160deg, ${c1}, ${c2})`,
+                          boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.75)',
+                        }
+                      : mat.id === 'volume'
+                        ? {
+                            background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.48), transparent 60%), linear-gradient(155deg, ${c1}, ${c2})`,
+                            boxShadow:
+                              'inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -3px 5px rgba(0,0,0,0.45)',
+                          }
+                        : mat.id === 'glass'
+                          ? {
+                              background: `linear-gradient(135deg, rgba(255,255,255,0.65), rgba(255,255,255,0.12) 45%, rgba(255,255,255,0.32)), linear-gradient(135deg, ${c1}55, ${c2}55)`,
+                              boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.85)',
+                            }
+                          : mat.id === 'metallic'
+                            ? {
+                                background: `linear-gradient(135deg, rgba(255,255,255,0.5) 0%, rgba(0,0,0,0.22) 26%, rgba(255,255,255,0.58) 50%, rgba(0,0,0,0.3) 76%, rgba(255,255,255,0.36) 100%), linear-gradient(145deg, ${c1}, ${c2})`,
+                              }
+                            : {
+                                background: '#0b0e16',
+                                boxShadow: `inset 0 0 0 2px ${c1}, 0 0 8px ${c1}`,
+                              };
+                return (
+                  <button
+                    key={mat.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      commitBaseSettings({ plateMaterial: mat.id, plateEnabled: true })
+                    }
+                    className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2.5 min-w-0 ${
                       active
                         ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/35'
                         : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-zinc-300 dark:hover:border-zinc-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        {p.label}
-                      </span>
-                      {p.badge && (
-                        <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
-                          {p.badge}
-                        </span>
-                      )}
+                    <span
+                      className="w-8 h-8 rounded-lg shrink-0 border border-black/15 dark:border-white/15"
+                      style={previewStyle}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        {mat.label}
+                      </div>
+                      <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight line-clamp-2">
+                        {mat.sub}
+                      </div>
                     </div>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">
-                      {p.sub}
-                    </span>
                   </button>
                 );
               })}
@@ -1900,14 +2247,14 @@ export function IconEditor({
               label="Непрозрачность"
               value={settings.plateOpacity}
               min={10}
-              max={150}
+              max={100}
               unit="%"
               onDraft={(v) => draftBaseSettings({ plateOpacity: v, plateEnabled: true })}
               onCommitDraft={commitCurrentDraft}
             />
             <BaseDraftSlider
               id="icon-plate-blur"
-              label="Размытие (эффект матовости)"
+              label="Мягкость / размытие"
               value={settings.plateBlur}
               min={0}
               max={20}
@@ -1923,7 +2270,7 @@ export function IconEditor({
                 Обрезать по форме иконки
               </span>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Маскирование под форму ({settings.shape}) без выступающих пикселей
+                Маскирование под контур ({ICON_SHAPE_OPTIONS.find((s) => s.id === settings.shape)?.label ?? settings.shape})
               </p>
             </div>
             <input
@@ -1934,73 +2281,21 @@ export function IconEditor({
             />
           </label>
 
-          <div className="space-y-2.5 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Оттенок подложки
-                </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Тонирование бортика и акрила
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.plateTintEnabled}
-                onChange={(e) => commitBaseSettings({ plateTintEnabled: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-              />
-            </div>
-
-            {settings.plateTintEnabled && (
-              <div className="space-y-2 pt-1 border-t border-zinc-100 dark:border-zinc-800">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={settings.plateTintColor}
-                    onChange={(e) => commitBaseSettings({ plateTintColor: e.target.value })}
-                    className="w-9 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent"
-                  />
-                  <input
-                    type="text"
-                    value={settings.plateTintColor}
-                    onChange={(e) => commitBaseSettings({ plateTintColor: e.target.value })}
-                    className="flex-1 min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-mono text-xs uppercase"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
-                    { hex: '#ffffff', label: 'Белый' },
-                    { hex: '#cce7ff', label: 'Лёд' },
-                    { hex: '#1c1f26', label: 'Графит' },
-                    { hex: '#34d399', label: 'Мята' },
-                    { hex: '#f59e0b', label: 'Золото' },
-                    { hex: '#c084fc', label: 'Неон' },
-                  ].map((s) => (
-                    <button
-                      key={s.hex}
-                      type="button"
-                      onClick={() => commitBaseSettings({ plateTintColor: s.hex })}
-                      className="px-2 py-1 rounded-md text-[10px] font-medium border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-1"
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: s.hex }}
-                      />
-                      <span>{s.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() =>
                 commitBaseSettings({
                   platePreset: 'borderAlt',
+                  plateShape: 'match',
+                  plateRadius: 28,
+                  plateFillMode: 'gradient',
+                  plateColor: '#2563eb',
+                  plateGradientFrom: '#38bdf8',
+                  plateGradientTo: '#1d4ed8',
+                  plateGradientAngle: 145,
+                  plateGradientType: 'linear',
+                  plateMaterial: 'volume',
                   plateScale: 100,
                   plateOpacity: 100,
                   plateBlur: 0,
@@ -2090,6 +2385,23 @@ export function IconEditor({
                 );
               })}
             </div>
+            {settings.shape === 'magicos' && (() => {
+              const rect = computeIconSurfaceRect(settings.size, 'magicos', settings.padding);
+              return (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                  Поверхность MagicOS 8: {rect.innerSize}×{rect.innerSize} px внутри {rect.fullSize}×{rect.fullSize} px (отступ {rect.padPx} px со всех сторон, безопасная зона значка {rect.safeGlyphSize} px).
+                </p>
+              );
+            })()}
+            <label className="flex items-center gap-2.5 pt-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showMagicOsGuide}
+                onChange={(e) => setShowMagicOsGuide(e.target.checked)}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <span>Показать разметку MagicOS 8 (не экспортируется)</span>
+            </label>
           </div>
 
           <div className="space-y-3">
@@ -2399,10 +2711,10 @@ export function IconEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="icon-stage-section"
-          className={`relative border transition-colors flex flex-col items-center justify-center ${
+          className={`relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 lg:rounded-2xl lg:p-10'
-              : 'rounded-2xl p-5 sm:p-10'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
+              : 'rounded-2xl p-5 sm:p-10 justify-center'
           } ${
             isDragOver ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-zinc-200 dark:border-zinc-800'
           } ${
@@ -2416,7 +2728,7 @@ export function IconEditor({
         >
           <div
             data-cs-slider-preserve
-            className={`aspect-square flex items-center justify-center ${
+            className={`aspect-square my-auto flex items-center justify-center ${
               mobileSheetTab
                 ? 'max-lg:h-full max-lg:w-auto max-lg:max-w-full lg:w-full lg:max-w-[360px]'
                 : 'w-full max-w-[300px] sm:max-w-[360px]'
@@ -2441,8 +2753,8 @@ export function IconEditor({
                   commitBaseSettings({ bgPhotoX: 0, bgPhotoY: 0 });
                 }
               }}
-              className={`w-full h-full object-contain touch-none select-none drop-shadow-[0_18px_36px_rgba(0,0,0,0.38)] ${
-                canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+              className={`w-full h-full object-contain select-none drop-shadow-[0_18px_36px_rgba(0,0,0,0.38)] ${
+                canDrag ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
               }`}
             />
           </div>
@@ -2735,15 +3047,25 @@ export function IconEditor({
         }}
       />
 
-      <Cutout3DModal
-        open={cutout3dState.open}
-        sourceImg={cutout3dState.sourceImg}
-        sourceName={cutout3dState.sourceName}
-        initialParams={cutout3dState.initialParams}
-        isEditing={Boolean(cutout3dState.editingLayerId)}
-        onClose={() => setCutout3dState((prev) => ({ ...prev, open: false }))}
-        onApply={handleApplyCutout3D}
-      />
+      {cutout3dState.open && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs text-white flex items-center justify-center text-xs">
+              Загрузка 3D-редактора…
+            </div>
+          }
+        >
+          <Cutout3DModal
+            open={cutout3dState.open}
+            sourceImg={cutout3dState.sourceImg}
+            sourceName={cutout3dState.sourceName}
+            initialParams={cutout3dState.initialParams}
+            isEditing={Boolean(cutout3dState.editingLayerId)}
+            onClose={() => setCutout3dState((prev) => ({ ...prev, open: false }))}
+            onApply={handleApplyCutout3D}
+          />
+        </Suspense>
+      )}
 
       <IconProjectsModal
         open={projectsOpen}

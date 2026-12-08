@@ -11,19 +11,15 @@ import {
   Download,
   FileUp,
   FolderDown,
-  ImagePlus,
-  Layers,
   LayoutGrid,
   Palette,
   RotateCcw,
   Save,
   Shuffle,
   Sliders,
-  Sparkles,
   Trash2,
   Type,
   Upload,
-  Wand2,
 } from 'lucide-react';
 import type {
   CoverItem,
@@ -35,7 +31,6 @@ import type {
   ReferenceGradientConfig,
   SidebarTabId,
 } from '../types/studio';
-import { generateGradientImage } from '../utils/color';
 import {
   DUOTONE_PRESETS,
   LIVE_GRADIENT_PRESETS,
@@ -47,6 +42,7 @@ import {
   resolveInspectorLiveGradient,
   type PhotoColorMode,
 } from '../utils/presets';
+import { MAX_COVERS } from '../utils/storage';
 import { BTN_SECONDARY, SELECT_CLASS, scheduleLiveThumbRender } from '../utils/uiConstants';
 import { PwaInstallButton, isStandaloneOrAndroidApp } from './PwaInstallButton';
 import { RangeSlider } from './RangeSlider';
@@ -67,53 +63,6 @@ export const COVER_MOBILE_SHEET_TITLES: Record<SidebarTabId, string> = {
   export: 'Экспорт и проект',
 };
 
-const COVER_QUICK_TEMPLATES: {
-  id: string;
-  name: string;
-  hint: string;
-  settings: Partial<CoverSettings>;
-}[] = [
-  {
-    id: 'minimal',
-    name: 'Минимализм',
-    hint: 'Чистая типографика',
-    settings: {
-      layoutStyle: 'bottom', showNum: false, showSubtitle: false, showSideLines: false,
-      showDash: false, showDot: true, logoMode: 'none', showLiquidGlass: false,
-      textureMode: 'none', geometryMode: 'none', geometryOpacity: 0, geometryGlow: 0,
-      fontChoice: 'jakarta', fontScale: 96, firstLineScale: 118, subtitleScale: 92,
-      textAlignChoice: 'left', letterSpacing: 0, lineSpacing: 100,
-      shadeMode: 'rounded', shadePower: 18, grainAmount: 0,
-    },
-  },
-  {
-    id: 'editorial',
-    name: 'Редакционный',
-    hint: 'Журнальная композиция',
-    settings: {
-      layoutStyle: 'editorial', showNum: true, showSubtitle: true, showSideLines: false,
-      showDash: true, showDot: false, logoMode: 'wave', showLiquidGlass: false,
-      textureMode: 'paper', geometryMode: 'lines', geometryOpacity: 22, geometryGlow: 8,
-      fontChoice: 'playfair', fontScale: 100, firstLineScale: 122, subtitleScale: 88,
-      textAlignChoice: 'left', letterSpacing: 2, lineSpacing: 104,
-      shadeMode: 'direct', shadePower: 28, grainAmount: 12,
-    },
-  },
-  {
-    id: 'neon',
-    name: 'Неон',
-    hint: 'Яркий цифровой стиль',
-    settings: {
-      layoutStyle: 'center', showNum: true, showSubtitle: true, showSideLines: true,
-      showDash: false, showDot: false, logoMode: 'wave', showLiquidGlass: true,
-      textureMode: 'haze', geometryMode: 'rings', geometryOpacity: 42, geometryGlow: 65,
-      fontChoice: 'oswald', fontScale: 104, firstLineScale: 124, subtitleScale: 90,
-      textAlignChoice: 'center', letterSpacing: 3, lineSpacing: 98,
-      shadeMode: 'rounded', shadePower: 42, grainAmount: 6,
-    },
-  },
-];
-
 interface CoverSidebarProps {
   activeTab: SidebarTabId;
   onChangeTab: (tab: SidebarTabId) => void;
@@ -129,24 +78,17 @@ interface CoverSidebarProps {
   customLogoDataUrl: string | null;
   customFont: CustomFontData | null;
   autosaveLabel: string;
-  isGenerating4: boolean;
   isZipping: boolean;
   onUpdateSettings: (patch: Partial<CoverSettings>, regenerateGradient?: boolean) => void;
   onUpdatePhoto: (patch: Partial<PhotoAdjustments>) => void;
   onResetSelectedOverrides: () => void;
   onResetSection: (tab: SidebarTabId) => void;
-  onUploadPhotos: (files: FileList) => void;
-  onAddGradient: () => void;
-  onGenerate4Variants: () => void;
   onOpenLiquid3D: () => void;
   onApplyLiveGradient: (cfg: ReferenceGradientConfig) => void;
   onReturnToClassic: () => void;
-  onApplyGradientSeed: (seed: number) => void;
   onOpenSaveFavorite: () => void;
   onLoadFavorite: (fav: FavoriteGradient) => void;
   onDeleteFavorite: (id: string) => void;
-  onRandomLayout: () => void;
-  onAutoMatchFont: () => void;
   onUploadCustomFont: (file: File) => void;
   onRemoveCustomFont: () => void;
   onUploadCustomLogo: (file: File) => void;
@@ -176,24 +118,17 @@ export function CoverSidebar(props: CoverSidebarProps) {
     customLogoDataUrl,
     customFont,
     autosaveLabel,
-    isGenerating4,
     isZipping,
     onUpdateSettings,
     onUpdatePhoto,
     onResetSelectedOverrides,
     onResetSection,
-    onUploadPhotos,
-    onAddGradient,
-    onGenerate4Variants,
     onOpenLiquid3D,
     onApplyLiveGradient,
     onReturnToClassic,
-    onApplyGradientSeed,
     onOpenSaveFavorite,
     onLoadFavorite,
     onDeleteFavorite,
-    onRandomLayout,
-    onAutoMatchFont,
     onUploadCustomFont,
     onRemoveCustomFont,
     onUploadCustomLogo,
@@ -207,16 +142,12 @@ export function CoverSidebar(props: CoverSidebarProps) {
     onImportJson,
   } = props;
 
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const thumbCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
 
   const [favId, setFavId] = useState('');
-  const [variants6, setVariants6] = useState<{ seed: number; dataUrl: string }[]>([]);
-  const [activeSeed6, setActiveSeed6] = useState<number | null>(null);
-  const [isGenerating6, setIsGenerating6] = useState(false);
   const [showPresetCode, setShowPresetCode] = useState(false);
   const [presetCodeValue, setPresetCodeValue] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -235,29 +166,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
     liveCfg.softness,
     liveCfg.intensity,
   ]);
-
-  const handleGenerate6Variants = async () => {
-    setIsGenerating6(true);
-    try {
-      const list: { seed: number; dataUrl: string }[] = [];
-      for (let i = 0; i < 6; i++) {
-        const seed = Math.floor(Math.random() * 2147483640) + 1;
-        const { img } = await generateGradientImage({ settings, referenceConfig: null, seed });
-        const c = document.createElement('canvas');
-        c.width = 220;
-        c.height = 220;
-        const ctx = c.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, 220, 220);
-          list.push({ seed, dataUrl: c.toDataURL('image/webp', 0.85) });
-        }
-      }
-      setVariants6(list);
-      setActiveSeed6(list[0]?.seed ?? null);
-    } finally {
-      setIsGenerating6(false);
-    }
-  };
 
   const handleCopyCode = async () => {
     try {
@@ -359,46 +267,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {activeTab === 'covers' && (
         <div className="space-y-5">
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Добавить обложки</h3>
-            <button
-              type="button"
-              onClick={() => photoInputRef.current?.click()}
-              className="w-full min-h-[46px] px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/70 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-sm font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <ImagePlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>Загрузить фото (до 9)</span>
-            </button>
-            <input
-              ref={photoInputRef}
-              type="file"
-              multiple
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files?.length) onUploadPhotos(e.target.files);
-                e.target.value = '';
-              }}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={items.length >= 9}
-                onClick={onAddGradient}
-                className="min-h-[42px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Градиент</span>
-              </button>
-              <button
-                type="button"
-                disabled={items.length > 5 || isGenerating4}
-                onClick={onGenerate4Variants}
-                className={BTN_SECONDARY}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>{isGenerating4 ? 'Создаю…' : '+4 обложки'}</span>
-              </button>
-            </div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Обложки и 3D-слой</h3>
             <button
               type="button"
               onClick={onOpenLiquid3D}
@@ -406,37 +275,19 @@ export function CoverSidebar(props: CoverSidebarProps) {
             >
               <span className="inline-flex items-center gap-2">
                 <Box className="w-4 h-4 shrink-0" />
-                <span>3D Liquid Art</span>
+                <span>3D-элементы</span>
               </span>
               <span aria-hidden="true">→</span>
             </button>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-              Используется {items.length} из 9 слотов.
-            </p>
-          </section>
-
-          <hr className="border-zinc-200 dark:border-zinc-800" />
-
-          <section className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Быстрые стили</h3>
-              <span className="text-[10px] text-zinc-500 dark:text-zinc-400">1 касание</span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {COVER_QUICK_TEMPLATES.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  onClick={() => onUpdateSettings(template.settings)}
-                  className="min-h-[66px] px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-left hover:border-blue-400 hover:bg-blue-50/60 dark:hover:bg-blue-950/20 transition-colors"
-                  title={template.hint}
-                >
-                  <span className="block text-[11px] leading-tight font-semibold text-zinc-900 dark:text-zinc-100">{template.name}</span>
-                  <span className="block mt-1 text-[9px] leading-tight text-zinc-500 dark:text-zinc-400">{template.hint}</span>
-                </button>
-              ))}
-            </div>
-            <p className="text-[10px] leading-relaxed text-zinc-500 dark:text-zinc-400">Шаблон меняет компоновку и оформление, но не заменяет вашу фотографию и текст.</p>
+            {items.length > MAX_COVERS ? (
+              <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300/90 tabular-nums">
+                В проекте {items.length} обложек (лимит — {MAX_COVERS}). Все данные сохранены; добавление и дублирование заблокированы до удаления лишних.
+              </p>
+            ) : (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                Используется {items.length} из {MAX_COVERS} слотов.
+              </p>
+            )}
           </section>
 
           <hr className="border-zinc-200 dark:border-zinc-800" />
@@ -1220,15 +1071,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 />
                 <span>Фиксировать расположение пятен</span>
               </label>
-              <label className="flex items-center gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer min-h-[28px]">
-                <input
-                  type="checkbox"
-                  checked={settings.lockVisualStyle}
-                  onChange={(e) => onUpdateSettings({ lockVisualStyle: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
-                />
-                <span>Сохранять палитру в «+4 обложках»</span>
-              </label>
             </div>
 
             <div className="space-y-2 pt-1">
@@ -1280,42 +1122,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               )}
             </div>
 
-            <div className="space-y-2 pt-1">
-              <button
-                type="button"
-                disabled={isGenerating6}
-                onClick={handleGenerate6Variants}
-                className={`w-full ${BTN_SECONDARY}`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>{isGenerating6 ? 'Подбираю 6 фонов…' : 'Подобрать 6 фонов'}</span>
-              </button>
-              {variants6.length > 0 && (
-                <div className="grid grid-cols-3 gap-2">
-                  {variants6.map((v, idx) => (
-                    <button
-                      key={v.seed}
-                      type="button"
-                      onClick={() => {
-                        setActiveSeed6(v.seed);
-                        onApplyGradientSeed(v.seed);
-                      }}
-                      className={`p-1 rounded-xl border bg-zinc-50 dark:bg-zinc-900 transition-all ${
-                        activeSeed6 === v.seed
-                          ? 'border-blue-500 ring-1 ring-blue-500/40'
-                          : 'border-zinc-200 dark:border-zinc-800'
-                      }`}
-                    >
-                      <img
-                        src={v.dataUrl}
-                        alt={`Вариант градиента ${idx + 1}`}
-                        className="w-full aspect-square rounded-lg object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </section>
 
           <button type="button" onClick={() => onResetSection('background')} className={`w-full ${BTN_SECONDARY}`}>
@@ -1378,16 +1184,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   </button>
                 );
               })}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={onRandomLayout} className={BTN_SECONDARY}>
-                <Shuffle className="w-3.5 h-3.5" />
-                <span>Случайный макет</span>
-              </button>
-              <button type="button" onClick={onAutoMatchFont} className={BTN_SECONDARY}>
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>Подбор шрифта</span>
-              </button>
             </div>
           </section>
 

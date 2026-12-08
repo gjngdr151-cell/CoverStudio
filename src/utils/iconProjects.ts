@@ -14,8 +14,12 @@ import type {
   IconOverlayBlend,
   IconOverlayFit,
   IconOverlayStyle,
+  IconPlateFillMode,
+  IconPlateGradientType,
+  IconPlateMaterial,
   IconPlateMode,
   IconPlatePresetId,
+  IconPlateShape,
   IconSettings,
   IconShape,
   LiveGradientStyleId,
@@ -41,7 +45,7 @@ export const MAX_ICON_ASSET_BYTES = 25 * 1024 * 1024;
 export const MAX_ICON_ASSET_PIXELS = 24_000_000;
 export const MAX_ICON_ASSET_DIM = 4096;
 
-const VALID_SHAPES = new Set<IconShape>(['squircle', 'ios', 'circle', 'square']);
+const VALID_SHAPES = new Set<IconShape>(['magicos', 'squircle', 'ios', 'circle', 'square']);
 const VALID_BG_MODES = new Set<IconBgMode>(['live', 'solid', 'photo', 'plate']);
 const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>([
   'borderAlt',
@@ -57,6 +61,10 @@ const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>([
   'custom',
 ]);
 const VALID_PLATE_MODES = new Set<IconPlateMode>(['background', 'frame']);
+const VALID_PLATE_SHAPES = new Set<IconPlateShape>(['match', 'magicos', 'squircle', 'rounded', 'circle', 'square']);
+const VALID_PLATE_FILL_MODES = new Set<IconPlateFillMode>(['solid', 'gradient']);
+const VALID_PLATE_GRADIENT_TYPES = new Set<IconPlateGradientType>(['linear', 'radial']);
+const VALID_PLATE_MATERIALS = new Set<IconPlateMaterial>(['matte', 'glossy', 'volume', 'glass', 'metallic', 'neon']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
 const VALID_STYLES = new Set<IconOverlayStyle>(['none', 'bevel', 'enamel', 'clay', 'glass', 'neon']);
 const VALID_BLENDS = new Set<IconOverlayBlend>(['source-over', 'screen', 'multiply', 'overlay']);
@@ -127,6 +135,23 @@ export function sanitizeIconSettings(raw: unknown): IconSettings {
     plateMode: VALID_PLATE_MODES.has(obj.plateMode as IconPlateMode)
       ? (obj.plateMode as IconPlateMode)
       : d.plateMode,
+    plateShape: VALID_PLATE_SHAPES.has(obj.plateShape as IconPlateShape)
+      ? (obj.plateShape as IconPlateShape)
+      : d.plateShape,
+    plateRadius: sanitizeNumber(obj.plateRadius, 0, 50, d.plateRadius ?? 28),
+    plateFillMode: VALID_PLATE_FILL_MODES.has(obj.plateFillMode as IconPlateFillMode)
+      ? (obj.plateFillMode as IconPlateFillMode)
+      : d.plateFillMode,
+    plateColor: sanitizeHex(obj.plateColor, d.plateColor ?? '#2563eb'),
+    plateGradientFrom: sanitizeHex(obj.plateGradientFrom, d.plateGradientFrom ?? '#38bdf8'),
+    plateGradientTo: sanitizeHex(obj.plateGradientTo, d.plateGradientTo ?? '#1d4ed8'),
+    plateGradientAngle: sanitizeNumber(obj.plateGradientAngle, 0, 360, d.plateGradientAngle ?? 145),
+    plateGradientType: VALID_PLATE_GRADIENT_TYPES.has(obj.plateGradientType as IconPlateGradientType)
+      ? (obj.plateGradientType as IconPlateGradientType)
+      : d.plateGradientType,
+    plateMaterial: VALID_PLATE_MATERIALS.has(obj.plateMaterial as IconPlateMaterial)
+      ? (obj.plateMaterial as IconPlateMaterial)
+      : d.plateMaterial,
     plateOpacity: sanitizeNumber(obj.plateOpacity, 10, 150, d.plateOpacity),
     plateScale: sanitizeNumber(obj.plateScale, 80, 115, d.plateScale),
     plateBlur: sanitizeNumber(obj.plateBlur, 0, 20, d.plateBlur),
@@ -1022,23 +1047,31 @@ export class IconAssetRegistry {
       const decoded = await this.adapter.decodeImage(tempUrl, file);
       if (Math.max(decoded.width, decoded.height) > MAX_ICON_ASSET_DIM && typeof document !== 'undefined') {
         const ratio = MAX_ICON_ASSET_DIM / Math.max(decoded.width, decoded.height);
+        const scaledW = Math.max(1, Math.round(decoded.width * ratio));
+        const scaledH = Math.max(1, Math.round(decoded.height * ratio));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(decoded.width * ratio);
-        canvas.height = Math.round(decoded.height * ratio);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas недоступен');
-        ctx.drawImage(decoded.img, 0, 0, canvas.width, canvas.height);
-        const scaledBlob = await new Promise<Blob>((resolve, reject) => {
-          canvas.toBlob(
-            (b) => (b ? resolve(b) : reject(new Error('Не удалось масштабировать изображение'))),
-            'image/png',
-          );
-        });
+        canvas.width = scaledW;
+        canvas.height = scaledH;
+        let scaledBlob: Blob;
+        try {
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas недоступен');
+          ctx.drawImage(decoded.img, 0, 0, scaledW, scaledH);
+          scaledBlob = await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob(
+              (b) => (b ? resolve(b) : reject(new Error('Не удалось масштабировать изображение'))),
+              'image/png',
+            );
+          });
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
         this.adapter.revokeObjectURL(tempUrl);
         return await this.registerBlob(scaledBlob, {
           name: file.name,
-          width: canvas.width,
-          height: canvas.height,
+          width: scaledW,
+          height: scaledH,
           retain: options?.retain,
         });
       }
@@ -1072,20 +1105,28 @@ export class IconAssetRegistry {
     }
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
+    const targetW = Math.max(1, w);
+    const targetH = Math.max(1, h);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, w);
-    canvas.height = Math.max(1, h);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas недоступен');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Не удалось сохранить слой'))), 'image/png');
-    });
+    canvas.width = targetW;
+    canvas.height = targetH;
+    let blob: Blob;
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas недоступен');
+      ctx.clearRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0);
+      blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Не удалось сохранить слой'))), 'image/png');
+      });
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
     return this.registerBlob(blob, {
       name,
-      width: canvas.width,
-      height: canvas.height,
+      width: targetW,
+      height: targetH,
       img,
       retain: options?.retain,
     });

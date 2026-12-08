@@ -52,7 +52,7 @@ const RootRouter: React.FC = () => {
       <Suspense
         fallback={
           <div className="min-h-dvh bg-[#f4f5f8] dark:bg-[#090a0d] text-zinc-600 dark:text-zinc-300 flex items-center justify-center text-xs">
-            Загрузка 3D Liquid Art…
+            Загрузка раздела «3D-элементы»…
           </div>
         }
       >

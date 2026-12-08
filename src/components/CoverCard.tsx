@@ -29,6 +29,12 @@ import {
   hasCustomLiquidEffectsModified,
   sanitizeLiquidLayerEffects,
 } from '../utils/liquidLayerEffects';
+import {
+  type CanvasGestureSnapshot,
+  exceedsDragDeadzone,
+  exceedsPinchDeadzone,
+  hasCanvasGestureChanged,
+} from '../utils/coverHistoryHelpers';
 
 interface CoverCardProps {
   item: CoverItem;
@@ -42,6 +48,7 @@ interface CoverCardProps {
   onSelect: () => void;
   onUpdateTitle: (title: string) => void;
   onUpdateSubtitle: (subtitle: string) => void;
+  onCommitText?: () => void;
   onUpdateTransform: (
     patch: Partial<Pick<CoverItem, 'offsetX' | 'offsetY' | 'zoom' | 'rotation'>>,
     commitHistory?: boolean
@@ -69,16 +76,11 @@ interface PointerPos {
   y: number;
 }
 
-interface InteractionState {
-  mode: 'none' | 'pan' | 'text' | 'liquid' | 'pinch' | 'pinch-liquid';
+interface InteractionState extends CanvasGestureSnapshot {
+  moved: boolean;
+  pinchMoved: boolean;
   startX: number;
   startY: number;
-  origOffsetX: number;
-  origOffsetY: number;
-  origTextX: number;
-  origTextY: number;
-  origLiquidX: number;
-  origLiquidY: number;
   pinchDist: number;
   pinchZoom: number;
   pinchLiquidScale: number;
@@ -96,6 +98,7 @@ export function CoverCard({
   onSelect,
   onUpdateTitle,
   onUpdateSubtitle,
+  onCommitText,
   onUpdateTransform,
   onUpdateTextOffset,
   onUpdateLiquidLayer,
@@ -120,14 +123,26 @@ export function CoverCard({
   const pointersRef = useRef<Map<number, PointerPos>>(new Map());
   const gestureRef = useRef<InteractionState>({
     mode: 'none',
+    moved: false,
+    pinchMoved: false,
     startX: 0,
     startY: 0,
     origOffsetX: 0,
     origOffsetY: 0,
+    origZoom: 1,
+    lastOffsetX: 0,
+    lastOffsetY: 0,
+    lastZoom: 1,
     origTextX: 0,
     origTextY: 0,
+    lastTextX: 0,
+    lastTextY: 0,
     origLiquidX: 0,
     origLiquidY: 0,
+    origLiquidScale: 0.88,
+    lastLiquidX: 0,
+    lastLiquidY: 0,
+    lastLiquidScale: 0.88,
     pinchDist: 0,
     pinchZoom: 1,
     pinchLiquidScale: 0.88,
@@ -176,12 +191,15 @@ export function CoverCard({
       const [p1, p2] = Array.from(pointersRef.current.values());
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       const isLiquidPinch = dragTarget === 'liquid' && Boolean(item.liquidLayer);
+      const prev = gestureRef.current;
       gestureRef.current = {
-        ...gestureRef.current,
+        ...prev,
         mode: isLiquidPinch ? 'pinch-liquid' : 'pinch',
+        pinchMoved: false,
         pinchDist: Math.max(1, dist),
-        pinchZoom: item.zoom,
-        pinchLiquidScale: item.liquidLayer?.scale ?? 0.88,
+        pinchZoom: prev.mode === 'none' ? item.zoom : prev.lastZoom,
+        pinchLiquidScale:
+          prev.mode === 'none' ? (item.liquidLayer?.scale ?? 0.88) : prev.lastLiquidScale,
       };
       return;
     }
@@ -193,19 +211,35 @@ export function CoverCard({
           ? 'liquid'
           : 'pan';
 
+    const initLiquidX = item.liquidLayer?.offsetX ?? 0;
+    const initLiquidY = item.liquidLayer?.offsetY ?? 0;
+    const initLiquidScale = item.liquidLayer?.scale ?? 0.88;
+
     gestureRef.current = {
       mode: activeMode,
+      moved: false,
+      pinchMoved: false,
       startX: e.clientX,
       startY: e.clientY,
       origOffsetX: item.offsetX,
       origOffsetY: item.offsetY,
+      origZoom: item.zoom,
+      lastOffsetX: item.offsetX,
+      lastOffsetY: item.offsetY,
+      lastZoom: item.zoom,
       origTextX: effectiveSettings.textOffsetX,
       origTextY: effectiveSettings.textOffsetY,
-      origLiquidX: item.liquidLayer?.offsetX ?? 0,
-      origLiquidY: item.liquidLayer?.offsetY ?? 0,
+      lastTextX: effectiveSettings.textOffsetX,
+      lastTextY: effectiveSettings.textOffsetY,
+      origLiquidX: initLiquidX,
+      origLiquidY: initLiquidY,
+      origLiquidScale: initLiquidScale,
+      lastLiquidX: initLiquidX,
+      lastLiquidY: initLiquidY,
+      lastLiquidScale: initLiquidScale,
       pinchDist: 0,
       pinchZoom: item.zoom,
-      pinchLiquidScale: item.liquidLayer?.scale ?? 0.88,
+      pinchLiquidScale: initLiquidScale,
     };
   };
 
@@ -214,24 +248,42 @@ export function CoverCard({
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const g = gestureRef.current;
-    if (g.mode === 'pinch-liquid' && pointersRef.current.size >= 2 && item.liquidLayer) {
+    if (g.mode === 'pinch-liquid') {
+      if (pointersRef.current.size < 2 || !item.liquidLayer) return;
       const [p1, p2] = Array.from(pointersRef.current.values());
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const nextScale = clamp(g.pinchLiquidScale * (dist / g.pinchDist), 0.25, 2.2);
-      onUpdateLiquidLayer({ scale: Number(nextScale.toFixed(2)) }, false);
+      if (!g.pinchMoved && !exceedsPinchDeadzone(dist, g.pinchDist)) return;
+      g.pinchMoved = true;
+      g.moved = true;
+      const nextScale = Number(clamp(g.pinchLiquidScale * (dist / g.pinchDist), 0.25, 2.2).toFixed(2));
+      if (nextScale === g.lastLiquidScale) return;
+      g.lastLiquidScale = nextScale;
+      onUpdateLiquidLayer({ scale: nextScale }, false);
       return;
     }
-    if (g.mode === 'pinch' && pointersRef.current.size >= 2) {
+    if (g.mode === 'pinch') {
+      if (pointersRef.current.size < 2) return;
       const [p1, p2] = Array.from(pointersRef.current.values());
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const nextZoom = clamp(g.pinchZoom * (dist / g.pinchDist), 1, 3);
-      onUpdateTransform({ zoom: Number(nextZoom.toFixed(2)) }, false);
+      if (!g.pinchMoved && !exceedsPinchDeadzone(dist, g.pinchDist)) return;
+      g.pinchMoved = true;
+      g.moved = true;
+      const nextZoom = Number(clamp(g.pinchZoom * (dist / g.pinchDist), 1, 3).toFixed(2));
+      if (nextZoom === g.lastZoom) return;
+      g.lastZoom = nextZoom;
+      onUpdateTransform({ zoom: nextZoom }, false);
       return;
     }
+    if (g.mode === 'none') return;
+
+    const rawDx = e.clientX - g.startX;
+    const rawDy = e.clientY - g.startY;
+    if (!g.moved && !exceedsDragDeadzone(rawDx, rawDy)) return;
+    g.moved = true;
 
     const scale = toCanvasScale(e.currentTarget);
-    const dx = (e.clientX - g.startX) * scale;
-    const dy = (e.clientY - g.startY) * scale;
+    const dx = rawDx * scale;
+    const dy = rawDy * scale;
 
     if (g.mode === 'text') {
       let nx = clamp(Math.round(g.origTextX + dx), -220, 220);
@@ -241,6 +293,9 @@ export function CoverCard({
       if (snapX) nx = 0;
       if (snapY) ny = 0;
       setSnapGuide({ x: snapX, y: snapY });
+      if (nx === g.lastTextX && ny === g.lastTextY) return;
+      g.lastTextX = nx;
+      g.lastTextY = ny;
       onUpdateTextOffset(nx, ny, false);
     } else if (g.mode === 'liquid' && item.liquidLayer) {
       let nx = clamp(Math.round(g.origLiquidX + dx), -500, 500);
@@ -250,10 +305,16 @@ export function CoverCard({
       if (snapX) nx = 0;
       if (snapY) ny = 0;
       setSnapGuide({ x: snapX, y: snapY });
+      if (nx === g.lastLiquidX && ny === g.lastLiquidY) return;
+      g.lastLiquidX = nx;
+      g.lastLiquidY = ny;
       onUpdateLiquidLayer({ offsetX: nx, offsetY: ny }, false);
     } else if (g.mode === 'pan') {
       const nx = clamp(Math.round(g.origOffsetX + dx), -500, 500);
       const ny = clamp(Math.round(g.origOffsetY + dy), -500, 500);
+      if (nx === g.lastOffsetX && ny === g.lastOffsetY) return;
+      g.lastOffsetX = nx;
+      g.lastOffsetY = ny;
       onUpdateTransform({ offsetX: nx, offsetY: ny }, false);
     }
   };
@@ -264,24 +325,28 @@ export function CoverCard({
     const g = gestureRef.current;
     setSnapGuide({ x: false, y: false });
     if (pointersRef.current.size === 0 && g.mode !== 'none') {
-      if (g.mode === 'text') {
-        onUpdateTextOffset(effectiveSettings.textOffsetX, effectiveSettings.textOffsetY, true);
-      } else if ((g.mode === 'liquid' || g.mode === 'pinch-liquid') && item.liquidLayer) {
-        onUpdateLiquidLayer(
-          {
-            offsetX: item.liquidLayer.offsetX,
-            offsetY: item.liquidLayer.offsetY,
-            scale: item.liquidLayer.scale,
-          },
-          true
-        );
-      } else {
-        onUpdateTransform(
-          { offsetX: item.offsetX, offsetY: item.offsetY, zoom: item.zoom },
-          true
-        );
+      if (hasCanvasGestureChanged(g)) {
+        if (g.mode === 'text') {
+          onUpdateTextOffset(g.lastTextX, g.lastTextY, true);
+        } else if ((g.mode === 'liquid' || g.mode === 'pinch-liquid') && item.liquidLayer) {
+          onUpdateLiquidLayer(
+            {
+              offsetX: g.lastLiquidX,
+              offsetY: g.lastLiquidY,
+              scale: g.lastLiquidScale,
+            },
+            true
+          );
+        } else {
+          onUpdateTransform(
+            { offsetX: g.lastOffsetX, offsetY: g.lastOffsetY, zoom: g.lastZoom },
+            true
+          );
+        }
       }
       g.mode = 'none';
+      g.moved = false;
+      g.pinchMoved = false;
     }
   };
 
@@ -817,6 +882,7 @@ export function CoverCard({
           rows={2}
           value={item.title}
           onChange={(e) => onUpdateTitle(e.target.value)}
+          onBlur={() => onCommitText?.()}
           placeholder="Название — Enter для переноса"
           aria-label={`Название обложки ${index + 1}`}
           className="w-full min-h-[46px] max-h-28 resize-none px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/90 text-sm font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 leading-snug"
@@ -825,6 +891,7 @@ export function CoverCard({
           type="text"
           value={item.subtitle}
           onChange={(e) => onUpdateSubtitle(e.target.value)}
+          onBlur={() => onCommitText?.()}
           placeholder="Подзаголовок (жанр, год, автор)"
           aria-label={`Подзаголовок обложки ${index + 1}`}
           maxLength={120}

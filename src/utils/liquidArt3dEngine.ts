@@ -183,7 +183,7 @@ const ENV_DOME_FRAGMENT_SHADER = /* glsl */ `
 function buildStudioEnvMap(
   renderer: THREE.WebGLRenderer,
   preset: LightPresetSpec,
-): THREE.Texture {
+): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -243,7 +243,7 @@ function buildStudioEnvMap(
   domeGeo.dispose();
   domeMat.dispose();
   pmrem.dispose();
-  return rt.texture;
+  return rt;
 }
 
 function createPhysicalMaterial(
@@ -329,7 +329,7 @@ export class LiquidArt3DEngine {
   private readonly matCache = new Map<string, RefEntry<THREE.MeshPhysicalMaterial>>();
   private readonly liveNodes = new Map<string, LiveObjectNode>();
 
-  private envTexture: THREE.Texture | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private bgTexture: THREE.CanvasTexture | null = null;
   private state: LiquidArtSceneState;
   private objects: LiquidSceneObject[];
@@ -818,9 +818,13 @@ export class LiquidArt3DEngine {
     this.lightRig.rotation.y = THREE.MathUtils.degToRad(this.state.lightAngle);
 
     if (rebuildEnv) {
-      if (this.envTexture) this.envTexture.dispose();
-      this.envTexture = buildStudioEnvMap(this.renderer, preset);
-      this.scene.environment = this.envTexture;
+      const prevEnvTarget = this.envRenderTarget;
+      const nextEnvTarget = buildStudioEnvMap(this.renderer, preset);
+      this.envRenderTarget = nextEnvTarget;
+      this.scene.environment = nextEnvTarget.texture;
+      if (prevEnvTarget) {
+        prevEnvTarget.dispose();
+      }
 
       if (this.bgTexture) this.bgTexture.dispose();
       this.bgTexture = buildBackdropTexture(preset);
@@ -1141,6 +1145,7 @@ export class LiquidArt3DEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     this.cancelScheduled();
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
@@ -1162,8 +1167,16 @@ export class LiquidArt3DEngine {
     this.contactShadow.geometry.dispose();
     (this.contactShadow.material as THREE.Material).dispose();
     this.contactShadowTex.dispose();
-    if (this.envTexture) this.envTexture.dispose();
+    this.scene.environment = null;
+    if (this.envRenderTarget) {
+      this.envRenderTarget.dispose();
+      this.envRenderTarget = null;
+    }
     if (this.bgTexture) this.bgTexture.dispose();
+    if (this.keyLight.shadow.map) {
+      this.keyLight.shadow.map.dispose();
+      this.keyLight.shadow.map = null;
+    }
     this.renderer.dispose();
     this.container.innerHTML = '';
   }

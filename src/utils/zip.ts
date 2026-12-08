@@ -3,19 +3,31 @@ export interface ZipEntry {
   data: Uint8Array;
 }
 
-export function crc32(bytes: Uint8Array): number {
-  let crc = -1;
-  for (let i = 0; i < bytes.length; i++) {
-    crc ^= bytes[i];
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
     for (let j = 0; j < 8; j++) {
-      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
     }
+    table[i] = c >>> 0;
   }
-  return (crc ^ -1) >>> 0;
+  return table;
+})();
+
+export function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
 }
 
 export function dataUrlToBytes(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.split(',')[1] || '';
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return new Uint8Array(0);
+  const base64 = dataUrl.slice(comma + 1);
+  if (!base64) return new Uint8Array(0);
   const bin = atob(base64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) {
@@ -24,7 +36,10 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-export function buildZipBytes(entries: ZipEntry[], date: Date = new Date()): Uint8Array {
+function buildZipParts(
+  entries: ZipEntry[],
+  date: Date = new Date()
+): { parts: Uint8Array[]; totalSize: number } {
   const encoder = new TextEncoder();
   const localChunks: Uint8Array[] = [];
   const centralDirs: Uint8Array[] = [];
@@ -97,24 +112,30 @@ export function buildZipBytes(entries: ZipEntry[], date: Date = new Date()): Uin
   ev.setUint32(12, centralSize, true);
   ev.setUint32(16, offset, true);
 
-  const totalSize = offset + centralSize + eocd.length;
+  return {
+    parts: [...localChunks, ...centralDirs, eocd],
+    totalSize: offset + centralSize + eocd.length,
+  };
+}
+
+export function buildZipBytes(entries: ZipEntry[], date: Date = new Date()): Uint8Array {
+  const { parts, totalSize } = buildZipParts(entries, date);
   const output = new Uint8Array(totalSize);
   let pos = 0;
-  for (const chunk of localChunks) {
-    output.set(chunk, pos);
-    pos += chunk.length;
+  for (const part of parts) {
+    output.set(part, pos);
+    pos += part.length;
   }
-  for (const cd of centralDirs) {
-    output.set(cd, pos);
-    pos += cd.length;
-  }
-  output.set(eocd, pos);
   return output;
 }
 
-export function createZipBlob(entries: ZipEntry[]): Blob {
-  const bytes = buildZipBytes(entries);
-  return new Blob([bytes.buffer as ArrayBuffer], { type: 'application/zip' });
+/**
+ * Builds a ZIP Blob directly from chunk views without allocating/copying a
+ * single contiguous Uint8Array for the entire archive (reduces peak memory).
+ */
+export function createZipBlob(entries: ZipEntry[], date: Date = new Date()): Blob {
+  const { parts } = buildZipParts(entries, date);
+  return new Blob(parts as BlobPart[], { type: 'application/zip' });
 }
 
 export function sanitizeFilename(raw: string, fallback = 'cover'): string {
@@ -128,50 +149,87 @@ export function sanitizeFilename(raw: string, fallback = 'cover'): string {
   return cleaned || fallback;
 }
 
-type AndroidDownloadBridge = { saveDataUrl: (fileName: string, dataUrl: string) => void };
+type AndroidDownloadBridge = {
+  saveDataUrl: (fileName: string, dataUrl: string) => boolean | void;
+};
 
 function getAndroidDownloadBridge(): AndroidDownloadBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
   return (window as Window & { AndroidDownload?: AndroidDownloadBridge }).AndroidDownload;
 }
 
-export function triggerBlobDownload(blob: Blob, filename: string): void {
+export function triggerBlobDownload(blob: Blob, filename: string): Promise<boolean> {
   const bridge = getAndroidDownloadBridge();
-  if (bridge) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') bridge.saveDataUrl(filename, reader.result);
-    };
-    reader.readAsDataURL(blob);
-    return;
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
-export function triggerDataUrlDownload(dataUrl: string, filename: string): void {
-  const bridge = getAndroidDownloadBridge();
-  if (bridge) {
-    bridge.saveDataUrl(filename, dataUrl);
-    return;
+  if (bridge && typeof bridge.saveDataUrl === 'function') {
+    return new Promise<boolean>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string' || !reader.result.includes(',')) {
+          resolve(false);
+          return;
+        }
+        try {
+          const result = bridge.saveDataUrl(filename, reader.result);
+          resolve(result !== false);
+        } catch {
+          resolve(false);
+        }
+      };
+      reader.onerror = () => resolve(false);
+      reader.onabort = () => resolve(false);
+      try {
+        reader.readAsDataURL(blob);
+      } catch {
+        resolve(false);
+      }
+    });
   }
   try {
-    const bytes = dataUrlToBytes(dataUrl);
-    const mimeMatch = dataUrl.match(/^data:([^;,]+)/);
-    const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
-    triggerBlobDownload(blob, filename);
-  } catch {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = dataUrl;
+    link.href = url;
     link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return Promise.resolve(true);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+export function triggerDataUrlDownload(dataUrl: string, filename: string): Promise<boolean> {
+  if (!dataUrl || !dataUrl.includes(',')) {
+    return Promise.resolve(false);
+  }
+  const bridge = getAndroidDownloadBridge();
+  if (bridge && typeof bridge.saveDataUrl === 'function') {
+    try {
+      const result = bridge.saveDataUrl(filename, dataUrl);
+      return Promise.resolve(result !== false);
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+  try {
+    const bytes = dataUrlToBytes(dataUrl);
+    if (!bytes.length) return Promise.resolve(false);
+    const mimeMatch = dataUrl.match(/^data:([^;,]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+    return triggerBlobDownload(blob, filename);
+  } catch {
+    try {
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return Promise.resolve(true);
+    } catch {
+      return Promise.resolve(false);
+    }
   }
 }

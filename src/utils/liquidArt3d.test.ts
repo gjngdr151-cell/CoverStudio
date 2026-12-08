@@ -341,3 +341,96 @@ test('doubleHelix connects opposing strand endpoints with cleanly aligned instan
   for (const g of pool.values()) g.dispose();
   mat.dispose();
 });
+
+test('COV-09: LiquidArt3DEngine.dispose detaches environment, disposes envRenderTarget and keyLight.shadow.map before renderer.dispose, and is idempotent', async () => {
+  const { LiquidArt3DEngine } = await import('./liquidArt3dEngine');
+
+  const events: string[] = [];
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  globalThis.document = {
+    removeEventListener: () => events.push('doc:remove'),
+  } as unknown as Document;
+  globalThis.window = {
+    clearTimeout: () => {},
+  } as unknown as Window & typeof globalThis;
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    const fakeEnvTexture = { id: 'env-tex' };
+    const scene = { environment: fakeEnvTexture as unknown };
+    const envRenderTarget = {
+      texture: fakeEnvTexture,
+      dispose: () => {
+        assert.equal(scene.environment, null, 'scene.environment must be cleared before envRenderTarget.dispose()');
+        events.push('envRT:dispose');
+      },
+    };
+    const shadowMap = {
+      dispose: () => events.push('shadowMap:dispose'),
+    };
+    const keyLight = {
+      shadow: {
+        map: shadowMap as typeof shadowMap | null,
+      },
+    };
+    const fakeEngine: Record<string, unknown> = {
+      disposed: false,
+      frameId: 0,
+      renderBusy: false,
+      handleVisibilityChange: () => {},
+      handleContextLost: () => {},
+      cancelScheduled: LiquidArt3DEngine.prototype['cancelScheduled'],
+      resizeObserver: { disconnect: () => events.push('ro:disconnect') },
+      controls: { dispose: () => events.push('controls:dispose') },
+      liveNodes: new Map(),
+      geoCache: new Map(),
+      matCache: new Map(),
+      contactShadow: {
+        geometry: { dispose: () => events.push('csGeo:dispose') },
+        material: { dispose: () => events.push('csMat:dispose') },
+      },
+      contactShadowTex: { dispose: () => events.push('csTex:dispose') },
+      scene,
+      envRenderTarget,
+      bgTexture: { dispose: () => events.push('bgTex:dispose') },
+      keyLight,
+      renderer: {
+        domElement: { removeEventListener: () => events.push('canvas:remove') },
+        dispose: () => events.push('renderer:dispose'),
+        forceContextLoss: () => {
+          throw new Error('forceContextLoss must NOT be called');
+        },
+      },
+      container: { innerHTML: '<canvas></canvas>' },
+    };
+
+    LiquidArt3DEngine.prototype.dispose.call(fakeEngine);
+
+    assert.equal(fakeEngine.disposed, true);
+    assert.equal(fakeEngine.envRenderTarget, null);
+    assert.equal(keyLight.shadow.map, null);
+    assert.equal(scene.environment, null);
+    assert.equal((fakeEngine.container as { innerHTML: string }).innerHTML, '');
+
+    const envIdx = events.indexOf('envRT:dispose');
+    const shadowIdx = events.indexOf('shadowMap:dispose');
+    const rendererIdx = events.indexOf('renderer:dispose');
+    assert.ok(envIdx !== -1, 'envRenderTarget.dispose() called');
+    assert.ok(shadowIdx !== -1, 'keyLight.shadow.map.dispose() called');
+    assert.ok(rendererIdx !== -1, 'renderer.dispose() called');
+    assert.ok(envIdx < rendererIdx, 'envRenderTarget disposed before renderer');
+    assert.ok(shadowIdx < rendererIdx, 'keyLight.shadow.map disposed before renderer');
+
+    const countAfterFirst = events.length;
+    // Second dispose() must be a safe no-op
+    LiquidArt3DEngine.prototype.dispose.call(fakeEngine);
+    assert.equal(events.length, countAfterFirst, 'repeat dispose() must not double-dispose');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
+});

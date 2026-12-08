@@ -7,10 +7,10 @@ See [AI_STUDIO_README.md](AI_STUDIO_README.md) for Google AI Studio instructions
 ## Run the web app
 
 ```bash
-npm install --no-audit --no-fund --legacy-peer-deps
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
 ## Build Android APK
 
-Use the GitHub Actions workflow at `.github/workflows/build-apk.yml`.
+Use the GitHub Actions workflow at `.github/workflows/build-apk.yml` (builds and verifies a signed Release APK using repository keystore secrets).

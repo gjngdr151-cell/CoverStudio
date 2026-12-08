@@ -633,15 +633,21 @@ export class Cutout3DEngine {
       const canvas2d = document.createElement('canvas');
       canvas2d.width = outSize;
       canvas2d.height = outSize;
-      const ctx = canvas2d.getContext('2d');
-      if (!ctx) throw new Error('2D Canvas недоступен для экспорта PNG');
+      let dataUrl = '';
+      try {
+        const ctx = canvas2d.getContext('2d');
+        if (!ctx) throw new Error('2D Canvas недоступен для экспорта PNG');
 
-      ctx.clearRect(0, 0, outSize, outSize);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(this.renderer.domElement, 0, 0, outSize, outSize);
+        ctx.clearRect(0, 0, outSize, outSize);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(this.renderer.domElement, 0, 0, outSize, outSize);
 
-      const dataUrl = canvas2d.toDataURL('image/png');
+        dataUrl = canvas2d.toDataURL('image/png');
+      } finally {
+        canvas2d.width = 0;
+        canvas2d.height = 0;
+      }
       return {
         dataUrl,
         width: outSize,

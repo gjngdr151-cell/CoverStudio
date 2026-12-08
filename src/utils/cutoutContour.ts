@@ -844,22 +844,27 @@ export function extractContoursFromImageElement(
   const canvas = document.createElement('canvas');
   canvas.width = aw;
   canvas.height = ah;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    return {
-      parts: [],
-      sdf: null,
-      bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
-      analysisWidth: aw,
-      analysisHeight: ah,
-      error: 'Не удалось создать 2D-контекст анализа изображения.',
-    };
-  }
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      return {
+        parts: [],
+        sdf: null,
+        bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+        analysisWidth: aw,
+        analysisHeight: ah,
+        error: 'Не удалось создать 2D-контекст анализа изображения.',
+      };
+    }
 
-  ctx.clearRect(0, 0, aw, ah);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, aw, ah);
-  const imgData = ctx.getImageData(0, 0, aw, ah);
-  return extractContoursFromRgba(imgData.data, aw, ah, options);
+    ctx.clearRect(0, 0, aw, ah);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, aw, ah);
+    const imgData = ctx.getImageData(0, 0, aw, ah);
+    return extractContoursFromRgba(imgData.data, aw, ah, options);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

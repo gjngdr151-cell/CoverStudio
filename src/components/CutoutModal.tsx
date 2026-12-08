@@ -151,14 +151,20 @@ export function CutoutModal({
     const off = document.createElement('canvas');
     off.width = w;
     off.height = h;
-    const ctx = off.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(sourceImg, 0, 0, w, h);
+    let rgba: Uint8ClampedArray;
+    try {
+      const ctx = off.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sourceImg, 0, 0, w, h);
 
-    const data = ctx.getImageData(0, 0, w, h);
-    const rgba = new Uint8ClampedArray(data.data);
+      const data = ctx.getImageData(0, 0, w, h);
+      rgba = new Uint8ClampedArray(data.data);
+    } finally {
+      off.width = 0;
+      off.height = 0;
+    }
     const total = w * h;
     const alpha = new Uint8ClampedArray(total);
     for (let i = 0; i < total; i++) alpha[i] = rgba[i * 4 + 3];
@@ -311,37 +317,47 @@ export function CutoutModal({
     const fullCanvas = document.createElement('canvas');
     fullCanvas.width = w;
     fullCanvas.height = h;
-    const fullCtx = fullCanvas.getContext('2d');
-    if (!fullCtx) return '';
+    let cropCanvas: HTMLCanvasElement | null = null;
+    try {
+      const fullCtx = fullCanvas.getContext('2d');
+      if (!fullCtx) return '';
 
-    const imgData = fullCtx.createImageData(w, h);
-    const out = defringeEdges(orig, mask, w, h, defringe / 100, imgData.data);
-    fullCtx.putImageData(imgData, 0, 0);
+      const imgData = fullCtx.createImageData(w, h);
+      const out = defringeEdges(orig, mask, w, h, defringe / 100, imgData.data);
+      fullCtx.putImageData(imgData, 0, 0);
 
-    if (!autoCrop) return fullCanvas.toDataURL('image/png');
+      if (!autoCrop) return fullCanvas.toDataURL('image/png');
 
-    const total = w * h;
-    const finalAlpha = new Uint8ClampedArray(total);
-    for (let i = 0; i < total; i++) finalAlpha[i] = out[i * 4 + 3];
-    const bounds = findAlphaBounds(finalAlpha, w, h, 14, 2);
+      const total = w * h;
+      const finalAlpha = new Uint8ClampedArray(total);
+      for (let i = 0; i < total; i++) finalAlpha[i] = out[i * 4 + 3];
+      const bounds = findAlphaBounds(finalAlpha, w, h, 14, 2);
 
-    const cropCanvas = document.createElement('canvas');
-    cropCanvas.width = bounds.width;
-    cropCanvas.height = bounds.height;
-    const cropCtx = cropCanvas.getContext('2d');
-    if (!cropCtx) return fullCanvas.toDataURL('image/png');
-    cropCtx.drawImage(
-      fullCanvas,
-      bounds.x,
-      bounds.y,
-      bounds.width,
-      bounds.height,
-      0,
-      0,
-      bounds.width,
-      bounds.height
-    );
-    return cropCanvas.toDataURL('image/png');
+      cropCanvas = document.createElement('canvas');
+      cropCanvas.width = bounds.width;
+      cropCanvas.height = bounds.height;
+      const cropCtx = cropCanvas.getContext('2d');
+      if (!cropCtx) return fullCanvas.toDataURL('image/png');
+      cropCtx.drawImage(
+        fullCanvas,
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        0,
+        0,
+        bounds.width,
+        bounds.height
+      );
+      return cropCanvas.toDataURL('image/png');
+    } finally {
+      fullCanvas.width = 0;
+      fullCanvas.height = 0;
+      if (cropCanvas) {
+        cropCanvas.width = 0;
+        cropCanvas.height = 0;
+      }
+    }
   };
 
   const handleApply = () => {

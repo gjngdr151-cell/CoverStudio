@@ -6,6 +6,7 @@ import {
   quintic,
   resolveFontFamily,
   roundedRectPath,
+  smoothstep,
 } from './color';
 import {
   buildLiquidLayerFilterString,
@@ -108,74 +109,303 @@ export function applyLiquidGlassRefraction(
   ctx.putImageData(dstData, 0, 0);
 }
 
-function applyDuotone(ctx: CanvasRenderingContext2D, w: number, h: number, darkHex: string, lightHex: string): void {
+const EFFECT_STRIP_HEIGHT = 256;
+export const GRAIN_REF_WIDTH = 640;
+export const LIQUID_GLASS_PREVIEW_MAX_WIDTH = 520;
+export const LIQUID_GLASS_EXPORT_MAX_PIXELS = 2_250_000;
+
+export function resolveLiquidGlassDims(
+  w: number,
+  h: number,
+  baseWidth: number
+): { width: number; height: number } {
+  const safeW = Math.max(1, Math.round(w));
+  const safeH = Math.max(1, Math.round(h));
+  if (baseWidth <= 640) {
+    const gw = Math.min(safeW, LIQUID_GLASS_PREVIEW_MAX_WIDTH);
+    const gh = gw === safeW ? safeH : Math.max(1, Math.round((gw * safeH) / safeW));
+    return { width: gw, height: gh };
+  }
+  const pixels = safeW * safeH;
+  if (pixels <= LIQUID_GLASS_EXPORT_MAX_PIXELS) {
+    return { width: safeW, height: safeH };
+  }
+  const scale = Math.sqrt(LIQUID_GLASS_EXPORT_MAX_PIXELS / pixels);
+  let gw = Math.max(1, Math.min(safeW, Math.round(safeW * scale)));
+  let gh = Math.max(1, Math.min(safeH, Math.round(safeH * scale)));
+  while (gw * gh > LIQUID_GLASS_EXPORT_MAX_PIXELS && (gw > 1 || gh > 1)) {
+    if (gw >= gh && gw > 1) gw -= 1;
+    else if (gh > 1) gh -= 1;
+  }
+  return { width: gw, height: gh };
+}
+
+export function computeLiquidGlassEdgeMaskAlpha(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cornerRadius: number,
+  isRounded: boolean
+): number {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const minDim = Math.min(w, h);
+  const r = isRounded ? cornerRadius : 0;
+  const bx = cx - r;
+  const by = cy - r;
+  const band = minDim * 0.22;
+  if (band <= 0) return 0;
+
+  const dx = x - cx;
+  const dy = y - cy;
+  const ax = Math.abs(dx) - bx;
+  const ay = Math.abs(dy) - by;
+  const qx = Math.max(ax, 0);
+  const qy = Math.max(ay, 0);
+  const outDist = Math.sqrt(qx * qx + qy * qy);
+  const inDist = Math.min(Math.max(ax, ay), 0);
+  const sdf = outDist + inDist - r;
+  const depth = Math.max(0, -sdf);
+  if (depth >= band) return 0;
+
+  const u = (band - depth) / band;
+  const uMin = Math.min(0.05, 1 / Math.max(1, band));
+  return u <= uMin ? 0 : smoothstep(uMin, 0.22, u);
+}
+
+function applyLiquidGlassEdgeAlphaMask(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cornerRadius: number,
+  isRounded: boolean
+): void {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const minDim = Math.min(w, h);
+  const r = isRounded ? cornerRadius : 0;
+  const bx = cx - r;
+  const by = cy - r;
+  const band = minDim * 0.22;
+  const uMin = Math.min(0.05, 1 / Math.max(1, band));
+
+  for (let y0 = 0; y0 < h; y0 += EFFECT_STRIP_HEIGHT) {
+    const stripH = Math.min(EFFECT_STRIP_HEIGHT, h - y0);
+    const imgData = ctx.getImageData(0, y0, w, stripH);
+    const data = imgData.data;
+    for (let sy = 0; sy < stripH; sy++) {
+      const y = y0 + sy;
+      const dy = y - cy;
+      const ay = Math.abs(dy) - by;
+      const qy = Math.max(ay, 0);
+      const qy2 = qy * qy;
+      const rowOff = sy * w * 4;
+      for (let x = 0; x < w; x++) {
+        const dx = x - cx;
+        const ax = Math.abs(dx) - bx;
+        const qx = Math.max(ax, 0);
+        const outDist = Math.sqrt(qx * qx + qy2);
+        const inDist = Math.min(Math.max(ax, ay), 0);
+        const sdf = outDist + inDist - r;
+        const depth = Math.max(0, -sdf);
+        const idx = rowOff + x * 4 + 3;
+        if (depth >= band) {
+          data[idx] = 0;
+          continue;
+        }
+        const u = (band - depth) / band;
+        if (u <= uMin) {
+          data[idx] = 0;
+        } else if (u < 0.22) {
+          const m = smoothstep(uMin, 0.22, u);
+          data[idx] = Math.round(data[idx] * m);
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, y0);
+  }
+}
+
+export function applyDuotoneToBuffer(
+  data: Uint8ClampedArray,
+  darkHex: string,
+  lightHex: string
+): void {
   const dark = hexToRgb(darkHex);
   const light = hexToRgb(lightHex);
-  const imgData = ctx.getImageData(0, 0, w, h);
-  const data = imgData.data;
+  const dr = dark.r;
+  const dg = dark.g;
+  const db = dark.b;
+  const sr = light.r - dr;
+  const sg = light.g - dg;
+  const sb = light.b - db;
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] === 0) continue;
     const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
-    data[i] = Math.round(dark.r + (light.r - dark.r) * lum);
-    data[i + 1] = Math.round(dark.g + (light.g - dark.g) * lum);
-    data[i + 2] = Math.round(dark.b + (light.b - dark.b) * lum);
+    data[i] = Math.round(dr + sr * lum);
+    data[i + 1] = Math.round(dg + sg * lum);
+    data[i + 2] = Math.round(db + sb * lum);
   }
-  ctx.putImageData(imgData, 0, 0);
+}
+
+function applyDuotone(ctx: CanvasRenderingContext2D, w: number, h: number, darkHex: string, lightHex: string): void {
+  for (let y0 = 0; y0 < h; y0 += EFFECT_STRIP_HEIGHT) {
+    const stripH = Math.min(EFFECT_STRIP_HEIGHT, h - y0);
+    const imgData = ctx.getImageData(0, y0, w, stripH);
+    applyDuotoneToBuffer(imgData.data, darkHex, lightHex);
+    ctx.putImageData(imgData, 0, y0);
+  }
 }
 
 function sampleAmbientRgb(ctx: CanvasRenderingContext2D, w: number, h: number): { r: number; g: number; b: number } {
   const sampleSize = 12;
   const tmp = document.createElement('canvas');
-  tmp.width = sampleSize;
-  tmp.height = sampleSize;
-  const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-  if (!tCtx) {
+  try {
+    tmp.width = sampleSize;
+    tmp.height = sampleSize;
+    const tCtx = tmp.getContext('2d', { willReadFrequently: true });
+    if (!tCtx) {
+      return { r: 210, g: 220, b: 245 };
+    }
+    tCtx.drawImage(ctx.canvas, 0, 0, w, h, 0, 0, sampleSize, sampleSize);
+    const data = tCtx.getImageData(0, 0, sampleSize, sampleSize).data;
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 32) continue;
+      rSum += data[i];
+      gSum += data[i + 1];
+      bSum += data[i + 2];
+      count++;
+    }
+    if (!count) return { r: 210, g: 220, b: 245 };
+    return {
+      r: Math.round(rSum / count),
+      g: Math.round(gSum / count),
+      b: Math.round(bSum / count),
+    };
+  } finally {
     tmp.width = 0;
     tmp.height = 0;
-    return { r: 210, g: 220, b: 245 };
   }
-  tCtx.drawImage(ctx.canvas, 0, 0, w, h, 0, 0, sampleSize, sampleSize);
-  const data = tCtx.getImageData(0, 0, sampleSize, sampleSize).data;
-  let rSum = 0;
-  let gSum = 0;
-  let bSum = 0;
-  let count = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 32) continue;
-    rSum += data[i];
-    gSum += data[i + 1];
-    bSum += data[i + 2];
-    count++;
+}
+
+export function grainLatticeSample(gx: number, gy: number, seed: number): number {
+  let h =
+    (Math.imul(gx | 0, 374761393) +
+      Math.imul(gy | 0, 668265263) +
+      Math.imul(seed | 0, 1442695041)) |
+    0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296 - 0.5;
+}
+
+export function computeGrainRefDims(w: number, h: number): { refW: number; refH: number } {
+  const refW = GRAIN_REF_WIDTH;
+  const refH = Math.max(1, Math.round((refW * h) / Math.max(1, w)));
+  return { refW, refH };
+}
+
+export function applyFilmGrainStrip(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  yStart: number,
+  stripH: number,
+  amount: number
+): void {
+  if (amount <= 0 || w <= 0 || h <= 0 || stripH <= 0) return;
+  const amp = (amount / 100) * 55;
+  const seed = (305419896 + amount * 997) | 0;
+  const { refW, refH } = computeGrainRefDims(w, h);
+  const scaleX = refW / w;
+  const scaleY = refH / h;
+  const gain = 2 / 3;
+
+  const vFirst = (yStart + 0.5) * scaleY - 0.5;
+  const vLast = (yStart + stripH - 0.5) * scaleY - 0.5;
+  const gyMin = clamp(Math.floor(vFirst), 0, refH - 1);
+  const gyMax = clamp(Math.floor(vLast) + 1, 0, refH - 1);
+  const cachedRows = gyMax - gyMin + 1;
+
+  let lattice: Float32Array | null = new Float32Array(cachedRows * refW);
+  let xGx0: Int32Array | null = new Int32Array(w);
+  let xGx1: Int32Array | null = new Int32Array(w);
+  let xFx: Float32Array | null = new Float32Array(w);
+  let xW2: Float32Array | null = new Float32Array(w);
+  try {
+    for (let ry = 0; ry < cachedRows; ry++) {
+      const gy = gyMin + ry;
+      const rowOff = ry * refW;
+      for (let gx = 0; gx < refW; gx++) {
+        lattice[rowOff + gx] = grainLatticeSample(gx, gy, seed);
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) * scaleX - 0.5;
+      const flX = Math.floor(u);
+      const gx0 = clamp(flX, 0, refW - 1);
+      const gx1 = clamp(flX + 1, 0, refW - 1);
+      const fx = gx0 === gx1 ? 0 : clamp(u - flX, 0, 1);
+      const wx0 = 1 - fx;
+      xGx0[x] = gx0;
+      xGx1[x] = gx1;
+      xFx[x] = fx;
+      xW2[x] = wx0 * wx0 + fx * fx;
+    }
+
+    for (let sy = 0; sy < stripH; sy++) {
+      const y = yStart + sy;
+      const v = (y + 0.5) * scaleY - 0.5;
+      const flY = Math.floor(v);
+      const gy0 = clamp(flY, 0, refH - 1);
+      const gy1 = clamp(flY + 1, 0, refH - 1);
+      const fy = gy0 === gy1 ? 0 : clamp(v - flY, 0, 1);
+      const wy0 = 1 - fy;
+      const wy2 = wy0 * wy0 + fy * fy;
+      const row0 = (gy0 - gyMin) * refW;
+      const row1 = (gy1 - gyMin) * refW;
+      const pxRowOff = sy * w * 4;
+
+      for (let x = 0; x < w; x++) {
+        const gx0 = xGx0[x];
+        const gx1 = xGx1[x];
+        const fx = xFx[x];
+        const wx0 = 1 - fx;
+        const n00 = lattice[row0 + gx0];
+        const n10 = lattice[row0 + gx1];
+        const n01 = lattice[row1 + gx0];
+        const n11 = lattice[row1 + gx1];
+        const raw = (n00 * wx0 + n10 * fx) * wy0 + (n01 * wx0 + n11 * fx) * fy;
+        const wNorm = Math.sqrt(xW2[x] * wy2);
+        const delta = clamp((raw / wNorm) * gain, -0.5, 0.5) * amp;
+        const i = pxRowOff + x * 4;
+        data[i] = clamp(data[i] + delta, 0, 255);
+        data[i + 1] = clamp(data[i + 1] + delta, 0, 255);
+        data[i + 2] = clamp(data[i + 2] + delta, 0, 255);
+      }
+    }
+  } finally {
+    lattice = null;
+    xGx0 = null;
+    xGx1 = null;
+    xFx = null;
+    xW2 = null;
   }
-  tmp.width = 0;
-  tmp.height = 0;
-  if (!count) return { r: 210, g: 220, b: 245 };
-  return {
-    r: Math.round(rSum / count),
-    g: Math.round(gSum / count),
-    b: Math.round(bSum / count),
-  };
 }
 
 function applyFilmGrain(ctx: CanvasRenderingContext2D, w: number, h: number, amount: number): void {
   if (amount <= 0) return;
-  const imgData = ctx.getImageData(0, 0, w, h);
-  const data = imgData.data;
-  const amp = (amount / 100) * 55;
-  let state = (305419896 + amount * 997) | 0;
-  const rand = () => {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    return (state >>> 0) / 4294967296;
-  };
-  for (let i = 0; i < data.length; i += 4) {
-    const delta = (rand() - 0.5) * amp;
-    data[i] = clamp(data[i] + delta, 0, 255);
-    data[i + 1] = clamp(data[i + 1] + delta, 0, 255);
-    data[i + 2] = clamp(data[i + 2] + delta, 0, 255);
+  for (let y0 = 0; y0 < h; y0 += EFFECT_STRIP_HEIGHT) {
+    const stripH = Math.min(EFFECT_STRIP_HEIGHT, h - y0);
+    const imgData = ctx.getImageData(0, y0, w, stripH);
+    applyFilmGrainStrip(imgData.data, w, h, y0, stripH, amount);
+    ctx.putImageData(imgData, 0, y0);
   }
-  ctx.putImageData(imgData, 0, 0);
 }
 
 export interface FilmScratchSpec {
@@ -807,19 +1037,7 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
   ctx.restore();
 
   if (!fastMode && photo.duotone) {
-    const dw = Math.min(w, 640);
-    const dh = Math.round((dw * h) / w);
-    const tmp = document.createElement('canvas');
-    tmp.width = dw;
-    tmp.height = dh;
-    const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-    if (tCtx) {
-      tCtx.drawImage(canvas, 0, 0, dw, dh);
-      applyDuotone(tCtx, dw, dh, photo.duotoneDark, photo.duotoneLight);
-      ctx.drawImage(tmp, 0, 0, w, h);
-    }
-    tmp.width = 0;
-    tmp.height = 0;
+    applyDuotone(ctx, w, h, photo.duotoneDark, photo.duotoneLight);
   }
 
   const hasLiquid = Boolean(item.liquidLayer?.img);
@@ -858,46 +1076,52 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
 
   const drawLiquidGlassPass = () => {
     if (!fastMode && settings.showLiquidGlass && (settings.glassEdge > 0 || settings.glassWave > 0)) {
-      const gw = baseWidth >= 2000 ? 780 : 520;
-      const gh = Math.round((gw * h) / w);
-      const tmp = document.createElement('canvas');
-      tmp.width = gw;
-      tmp.height = gh;
-      const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-      if (tCtx) {
-        tCtx.drawImage(canvas, 0, 0, gw, gh);
+      const { width: gw, height: gh } = resolveLiquidGlassDims(w, h, baseWidth);
+      if (gw === w && gh === h) {
         applyLiquidGlassRefraction(
-          tCtx,
-          gw,
-          gh,
-          Math.round(cornerRadius * (gw / w)),
+          ctx,
+          w,
+          h,
+          cornerRadius,
           isRounded,
           settings.glassEdge,
           settings.glassWave
         );
-        ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(tmp, 0, 0, w, h);
+        return;
       }
-      tmp.width = 0;
-      tmp.height = 0;
+      const tmp = document.createElement('canvas');
+      try {
+        tmp.width = gw;
+        tmp.height = gh;
+        const tCtx = tmp.getContext('2d', { willReadFrequently: true });
+        if (tCtx) {
+          const scaledCornerR = Math.round(cornerRadius * (gw / w));
+          tCtx.drawImage(canvas, 0, 0, gw, gh);
+          applyLiquidGlassRefraction(
+            tCtx,
+            gw,
+            gh,
+            scaledCornerR,
+            isRounded,
+            settings.glassEdge,
+            settings.glassWave
+          );
+          applyLiquidGlassEdgeAlphaMask(tCtx, gw, gh, scaledCornerR, isRounded);
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(tmp, 0, 0, w, h);
+          ctx.restore();
+        }
+      } finally {
+        tmp.width = 0;
+        tmp.height = 0;
+      }
     }
   };
 
   const drawFilmGrainPass = () => {
     if (!fastMode && settings.grainAmount > 0) {
-      const gw = baseWidth >= 2000 ? 720 : 480;
-      const gh = Math.round((gw * h) / w);
-      const tmp = document.createElement('canvas');
-      tmp.width = gw;
-      tmp.height = gh;
-      const tCtx = tmp.getContext('2d', { willReadFrequently: true });
-      if (tCtx) {
-        tCtx.drawImage(canvas, 0, 0, gw, gh);
-        applyFilmGrain(tCtx, gw, gh, settings.grainAmount);
-        ctx.drawImage(tmp, 0, 0, w, h);
-      }
-      tmp.width = 0;
-      tmp.height = 0;
+      applyFilmGrain(ctx, w, h, settings.grainAmount);
     }
   };
 

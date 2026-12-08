@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Image as ImageIcon,
   Palette,
@@ -10,13 +10,17 @@ import type {
   DockBarBgMode,
   DockBarStyleSettings,
   DockGlassMode,
+  DockPanelGroupId,
+  DockPanelPresetId,
   DockSettings,
   ReferenceGradientConfig,
 } from '../types/studio';
 import {
   DOCK_CAPSULE_RADIUS_PRESETS,
   DOCK_GLASS_TINTS,
+  DOCK_PANEL_GROUPS,
   DOCK_PANEL_PRESETS,
+  renderProceduralDockPanel,
 } from '../utils/dockRenderer';
 import { ICON_SOLID_SWATCHES } from '../utils/iconRenderer';
 import { LIVE_GRADIENT_PRESETS } from '../utils/presets';
@@ -27,7 +31,7 @@ export type DockBarSubTab = 'style' | 'shape';
 
 export const DOCK_BAR_BG_LABELS: Record<DockBarBgMode, string> = {
   glass: 'Стекло',
-  panel: 'Векторная подложка',
+  panel: 'Программный стиль',
   live: 'Градиент',
   solid: 'Однотонный',
   photo: 'Фото',
@@ -42,6 +46,7 @@ interface DockBarPanelProps {
   barBgPhotoName: string;
   onCommitSettings: (patch: Partial<DockSettings>) => void;
   onCommitBarStyle: (patch: Partial<DockBarStyleSettings>) => void;
+  onApplyPanelPreset: (presetId: DockPanelPresetId) => void;
   onApplyGlassPreset: (mode: DockGlassMode) => void;
   onResetBarStyle: () => void;
   onPickBarBgPhoto: () => void;
@@ -62,16 +67,54 @@ export function DockBarPanel({
   barBgPhotoName,
   onCommitSettings,
   onCommitBarStyle,
+  onApplyPanelPreset,
   onApplyGlassPreset,
   onResetBarStyle,
   onPickBarBgPhoto,
   onClearBarBgPhoto,
 }: DockBarPanelProps) {
   const thumbCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
+  const panelThumbRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
+  const [activeGroup, setActiveGroup] = useState<'all' | DockPanelGroupId>('all');
   const barStyle = settings.barStyle;
   const borderWidth = Number.isFinite(settings.borderWidth)
     ? Math.max(0, Math.min(8, settings.borderWidth))
     : 2;
+
+  useEffect(() => {
+    if (!isPanelOpen || activeSubTab !== 'style' || barStyle.bgMode !== 'panel') return;
+    for (const preset of DOCK_PANEL_PRESETS) {
+      const c = panelThumbRefs.current[preset.id];
+      if (!c) continue;
+      const w = 160;
+      const h = 50;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      const ctx = c.getContext('2d');
+      if (!ctx) continue;
+      // Draw rich subtle preview backdrop so glass/translucency differences are immediately clear
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#0f2744');
+      bg.addColorStop(0.5, '#d94c7a');
+      bg.addColorStop(1, '#3b577c');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      renderProceduralDockPanel({
+        ctx,
+        boxX: 8,
+        boxY: 8,
+        boxW: w - 16,
+        boxH: h - 16,
+        radius: Math.round((preset.harmony.capsuleRadius / 224) * (h - 16)),
+        panelId: preset.id,
+        opacityPct: 100,
+        rimWidth: preset.harmony.borderWidth,
+        highQuality: false,
+      });
+    }
+  }, [isPanelOpen, activeSubTab, barStyle.bgMode, activeGroup]);
 
   useEffect(() => {
     const visible = isPanelOpen && activeSubTab === 'style' && barStyle.bgMode === 'live';
@@ -131,7 +174,7 @@ export function DockBarPanel({
             <div className="grid grid-cols-6 gap-1.5">
               {[
                 { id: 'glass', label: 'Стекло', span: 'col-span-3' },
-                { id: 'panel', label: 'Панели PNG', span: 'col-span-3' },
+                { id: 'panel', label: 'Стили (13)', span: 'col-span-3' },
                 { id: 'live', label: 'Градиент', span: 'col-span-2' },
                 { id: 'solid', label: 'Однотонный', span: 'col-span-2' },
                 { id: 'photo', label: 'Фото', span: 'col-span-2' },
@@ -275,31 +318,82 @@ export function DockBarPanel({
 
           {barStyle.bgMode === 'panel' && (
             <div className="space-y-3.5">
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Векторные подложки
-                </span>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Программные стили
+                  </span>
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-label="Направления стилей док-бара"
+                  className="flex flex-wrap gap-1"
+                >
+                  {([{ id: 'all', label: 'Все' }, ...DOCK_PANEL_GROUPS] as const).map((g) => {
+                    const selected = activeGroup === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setActiveGroup(g.id)}
+                        className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          selected
+                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700'
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
-                  {DOCK_PANEL_PRESETS.map((preset) => {
+                  {DOCK_PANEL_PRESETS.filter(
+                    (preset) => activeGroup === 'all' || preset.group === activeGroup
+                  ).map((preset) => {
                     const active = barStyle.panelId === preset.id;
+                    const groupLabel =
+                      DOCK_PANEL_GROUPS.find((g) => g.id === preset.group)?.label ?? '';
                     return (
                       <button
                         key={preset.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => onCommitBarStyle({ panelId: preset.id, bgMode: 'panel' })}
-                        className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 ${
+                        onClick={() => onApplyPanelPreset(preset.id)}
+                        className={`p-2 rounded-xl border text-left transition-all flex flex-col gap-1.5 ${
                           active
                             ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/35'
                             : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-zinc-300 dark:hover:border-zinc-700'
                         }`}
                       >
-                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                          {preset.label}
-                        </span>
-                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">
-                          {preset.sub}
-                        </span>
+                        <canvas
+                          ref={(el) => {
+                            panelThumbRefs.current[preset.id] = el;
+                          }}
+                          width={160}
+                          height={50}
+                          aria-hidden="true"
+                          className="w-full h-[36px] rounded-lg object-cover border border-black/10 dark:border-white/10"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {preset.label}
+                            </span>
+                            {activeGroup === 'all' && (
+                              <span className="text-[9px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0">
+                                {groupLabel}
+                              </span>
+                            )}
+                          </div>
+                          <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight truncate">
+                            {preset.sub}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}

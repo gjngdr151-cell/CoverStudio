@@ -7,6 +7,42 @@ import type {
 import { cloneCoverOverrides, cloneReferenceGradient, sanitizeSettings } from './presets';
 import { sanitizeLiquidLayerEffects } from './liquidLayerEffects';
 
+export const MAX_COVERS = 9;
+export const MAX_LEGACY_RESTORE_COVERS = 100;
+
+export function getRemainingCoverSlots(currentCount: number, limit = MAX_COVERS): number {
+  if (!Number.isFinite(currentCount)) return 0;
+  return Math.max(0, limit - Math.max(0, Math.floor(currentCount)));
+}
+
+export function canAddCover(currentCount: number, countToAdd = 1, limit = MAX_COVERS): boolean {
+  if (!Number.isFinite(currentCount) || !Number.isFinite(countToAdd)) return false;
+  const current = Math.max(0, Math.floor(currentCount));
+  const add = Math.floor(countToAdd);
+  return add > 0 && current + add <= limit;
+}
+
+export function planCoverPhotoAddition(
+  currentCount: number,
+  incomingCount: number,
+  limit = MAX_COVERS
+): { allowedCount: number; skippedCount: number; blocked: boolean } {
+  const incoming = Number.isFinite(incomingCount) ? Math.max(0, Math.floor(incomingCount)) : 0;
+  if (incoming === 0) {
+    return { allowedCount: 0, skippedCount: 0, blocked: false };
+  }
+  const slotsLeft = getRemainingCoverSlots(currentCount, limit);
+  if (slotsLeft <= 0) {
+    return { allowedCount: 0, skippedCount: incoming, blocked: true };
+  }
+  const allowedCount = Math.min(incoming, slotsLeft);
+  return {
+    allowedCount,
+    skippedCount: incoming - allowedCount,
+    blocked: false,
+  };
+}
+
 export function isQuotaExceededError(err: unknown): boolean {
   if (!err) return false;
   if (typeof err === 'object') {
@@ -117,11 +153,21 @@ export const THEME_MODE_STORAGE_KEY = 'coverStudioThemeMode';
 export const ACTIVE_ICON_PROJECT_KEY = 'cover_studio_active_icon_project_v1';
 
 export const STUDIO_DB_NAME = 'cover-generator-projects';
-export const STUDIO_DB_VERSION = 2;
+export const STUDIO_DB_VERSION = 3;
 export const WORKSPACE_STORE_NAME = 'workspace';
 export const ICON_PROJECTS_STORE_NAME = 'icon_projects';
 export const ICON_STYLES_STORE_NAME = 'icon_styles';
 export const ICON_ASSETS_STORE_NAME = 'icon_assets';
+export const DOCK_ASSETS_STORE_NAME = 'dock_assets';
+
+export type DockAssetSlot = 'barBg' | 'iconBg' | 'iconOverlay' | 'wallpaper';
+
+export interface DockAssetRecord {
+  key: DockAssetSlot;
+  blob: Blob;
+  name: string;
+  updatedAt: number;
+}
 
 const DB_NAME = STUDIO_DB_NAME;
 const STORE_NAME = WORKSPACE_STORE_NAME;
@@ -188,7 +234,21 @@ export function saveFavorites(items: FavoriteGradient[]): boolean {
   return writeStorage(FAVORITES_STORAGE_KEY, JSON.stringify(items.slice(0, 24)));
 }
 
-export function loadImageFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
+export function selectDownscaleMime(fileType: string): { mime: string; quality?: number } {
+  const normalized = (fileType || '').toLowerCase().trim();
+  if (normalized === 'image/jpeg' || normalized === 'image/jpg') {
+    return { mime: 'image/jpeg', quality: 0.92 };
+  }
+  if (normalized === 'image/webp') {
+    return { mime: 'image/webp', quality: 0.92 };
+  }
+  // Preserve alpha channel for PNG, GIF, AVIF, SVG, and unknown image MIME types.
+  return { mime: 'image/png' };
+}
+
+export function loadImageFile(
+  file: File
+): Promise<{ img: HTMLImageElement; objectUrl: string; blob?: Blob }> {
   return new Promise((resolve, reject) => {
     if (!file || (!ALLOWED_IMAGE_MIME.has(file.type) && !file.type.startsWith('image/'))) {
       reject(new Error('Неподдерживаемый формат файла'));
@@ -212,27 +272,81 @@ export function loadImageFile(file: File): Promise<{ img: HTMLImageElement; obje
       if (Math.max(w, h) > maxDim) {
         const ratio = maxDim / Math.max(w, h);
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(w * ratio);
-        canvas.height = Math.round(h * ratio);
+        canvas.width = Math.max(1, Math.round(w * ratio));
+        canvas.height = Math.max(1, Math.round(h * ratio));
+        const dispose = () => {
+          canvas.width = 0;
+          canvas.height = 0;
+        };
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+          dispose();
           URL.revokeObjectURL(url);
           reject(new Error('Canvas недоступен'));
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const scaled = new Image();
-        scaled.onload = () => {
-          URL.revokeObjectURL(url);
-          resolve({ img: scaled, objectUrl: '' });
+
+        const { mime, quality } = selectDownscaleMime(file.type);
+        const finishWithDataUrl = () => {
+          let dataUrl = '';
+          try {
+            dataUrl = canvas.toDataURL(mime, quality);
+          } catch {
+            dispose();
+            URL.revokeObjectURL(url);
+            reject(new Error('Не удалось обработать изображение'));
+            return;
+          }
+          dispose();
+          const scaled = new Image();
+          scaled.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve({ img: scaled, objectUrl: '' });
+          };
+          scaled.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Не удалось обработать изображение'));
+          };
+          scaled.src = dataUrl;
         };
-        scaled.onerror = () => {
-          URL.revokeObjectURL(url);
-          reject(new Error('Не удалось обработать изображение'));
-        };
-        scaled.src = canvas.toDataURL('image/jpeg', 0.94);
+
+        if (typeof canvas.toBlob === 'function') {
+          try {
+            canvas.toBlob(
+              (scaledBlob) => {
+                if (!scaledBlob) {
+                  finishWithDataUrl();
+                  return;
+                }
+                dispose();
+                const scaledUrl = URL.createObjectURL(scaledBlob);
+                const scaled = new Image();
+                scaled.onload = () => {
+                  URL.revokeObjectURL(url);
+                  resolve({ img: scaled, objectUrl: scaledUrl, blob: scaledBlob });
+                };
+                scaled.onerror = () => {
+                  URL.revokeObjectURL(url);
+                  URL.revokeObjectURL(scaledUrl);
+                  reject(new Error('Не удалось обработать изображение'));
+                };
+                scaled.src = scaledUrl;
+              },
+              mime,
+              quality
+            );
+          } catch {
+            finishWithDataUrl();
+          }
+        } else {
+          finishWithDataUrl();
+        }
       } else {
-        resolve({ img, objectUrl: url });
+        resolve({ img, objectUrl: url, blob: file });
       }
     };
     img.onerror = () => {
@@ -300,7 +414,7 @@ async function imageToWebpBlob(img: HTMLImageElement): Promise<Blob> {
   }
 }
 
-async function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
+export async function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
   const cached = pngBlobCache.get(img);
   if (cached) return cached;
 
@@ -362,8 +476,8 @@ export interface StudioDbLike {
 }
 
 /**
- * Pure additive schema migration v1 -> v2.
- * Never deletes, clears, or alters the existing `workspace` store or its `current` entry.
+ * Pure additive schema migration v1 -> v2 -> v3.
+ * Never deletes, clears, or alters existing stores (`workspace`, `icon_*`) or their records.
  */
 export function applyStudioDbUpgrade(db: StudioDbLike): void {
   if (!db.objectStoreNames.contains(WORKSPACE_STORE_NAME)) {
@@ -379,6 +493,9 @@ export function applyStudioDbUpgrade(db: StudioDbLike): void {
   }
   if (!db.objectStoreNames.contains(ICON_ASSETS_STORE_NAME)) {
     db.createObjectStore(ICON_ASSETS_STORE_NAME, { keyPath: 'id' });
+  }
+  if (!db.objectStoreNames.contains(DOCK_ASSETS_STORE_NAME)) {
+    db.createObjectStore(DOCK_ASSETS_STORE_NAME, { keyPath: 'key' });
   }
 }
 
@@ -580,13 +697,147 @@ export async function loadWorkspaceFromIndexedDb(): Promise<unknown> {
   let db: IDBDatabase | null = null;
   try {
     db = await openWorkspaceDb();
-    const tx = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(CURRENT_KEY);
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(CURRENT_KEY);
     return await new Promise((resolve, reject) => {
-      tx.onsuccess = () => resolve(tx.result ?? null);
-      tx.onerror = () => reject(tx.error);
+      let settled = false;
+      const fail = (err: unknown) => {
+        if (!settled) {
+          settled = true;
+          reject(err instanceof Error ? err : new Error('Ошибка чтения IndexedDB'));
+        }
+      };
+      req.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          resolve(req.result ?? null);
+        }
+      };
+      req.onerror = () => fail(req.error);
+      tx.onerror = () => fail(tx.error);
+      tx.onabort = () => fail(tx.error || new Error('Чтение IndexedDB отменено'));
     });
   } catch {
     return null;
+  } finally {
+    db?.close();
+  }
+}
+
+export async function saveDockAssetToDb(
+  slot: DockAssetSlot,
+  blob: Blob,
+  name: string
+): Promise<void> {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openStudioDb();
+    const tx = db.transaction(DOCK_ASSETS_STORE_NAME, 'readwrite');
+    const record: DockAssetRecord = {
+      key: slot,
+      blob,
+      name,
+      updatedAt: Date.now(),
+    };
+    tx.objectStore(DOCK_ASSETS_STORE_NAME).put(record);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Ошибка сохранения изображения док-бара'));
+      tx.onabort = () => reject(tx.error || new Error('Сохранение изображения док-бара отменено'));
+    });
+  } finally {
+    db?.close();
+  }
+}
+
+export async function deleteDockAssetFromDb(slot: DockAssetSlot): Promise<void> {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openStudioDb();
+    const tx = db.transaction(DOCK_ASSETS_STORE_NAME, 'readwrite');
+    tx.objectStore(DOCK_ASSETS_STORE_NAME).delete(slot);
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Ошибка удаления изображения док-бара'));
+      tx.onabort = () => reject(tx.error || new Error('Удаление изображения док-бара отменено'));
+    });
+  } finally {
+    db?.close();
+  }
+}
+
+export async function clearDockAssetsFromDb(slots?: DockAssetSlot[]): Promise<void> {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openStudioDb();
+    const tx = db.transaction(DOCK_ASSETS_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(DOCK_ASSETS_STORE_NAME);
+    if (slots && slots.length > 0) {
+      for (const slot of slots) {
+        store.delete(slot);
+      }
+    } else {
+      store.clear();
+    }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Ошибка очистки изображений док-бара'));
+      tx.onabort = () => reject(tx.error || new Error('Очистка изображений док-бара отменена'));
+    });
+  } finally {
+    db?.close();
+  }
+}
+
+export async function loadDockAssetsFromDb(): Promise<
+  Partial<Record<DockAssetSlot, { blob: Blob; name: string }>>
+> {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openStudioDb();
+    if (!db.objectStoreNames.contains(DOCK_ASSETS_STORE_NAME)) {
+      return {};
+    }
+    const tx = db.transaction(DOCK_ASSETS_STORE_NAME, 'readonly');
+    const req = tx.objectStore(DOCK_ASSETS_STORE_NAME).getAll();
+    const rows = await new Promise<unknown[]>((resolve, reject) => {
+      let settled = false;
+      const fail = (err: unknown) => {
+        if (!settled) {
+          settled = true;
+          reject(err instanceof Error ? err : new Error('Ошибка чтения изображений док-бара'));
+        }
+      };
+      req.onsuccess = () => {
+        if (!settled) {
+          settled = true;
+          resolve(Array.isArray(req.result) ? req.result : []);
+        }
+      };
+      req.onerror = () => fail(req.error);
+      tx.onerror = () => fail(tx.error);
+      tx.onabort = () => fail(tx.error || new Error('Чтение изображений док-бара отменено'));
+    });
+    const out: Partial<Record<DockAssetSlot, { blob: Blob; name: string }>> = {};
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      const r = row as Record<string, unknown>;
+      if (
+        (r.key === 'barBg' ||
+          r.key === 'iconBg' ||
+          r.key === 'iconOverlay' ||
+          r.key === 'wallpaper') &&
+        r.blob instanceof Blob
+      ) {
+        out[r.key] = {
+          blob: r.blob,
+          name: typeof r.name === 'string' ? r.name : '',
+        };
+      }
+    }
+    return out;
+  } catch {
+    return {};
   } finally {
     db?.close();
   }
@@ -635,13 +886,17 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
   if (![2, 3, 4].includes(Number(obj.version))) {
     throw new Error('Неподдерживаемая версия проекта');
   }
-  if (!Array.isArray(obj.items) || obj.items.length > 9) {
-    throw new Error('Допускается от 0 до 9 обложек');
+  if (!Array.isArray(obj.items) || obj.items.length > MAX_LEGACY_RESTORE_COVERS) {
+    throw new Error('Некорректный список обложек в проекте');
   }
 
   const settings = sanitizeSettings(obj.settings);
-  const items: CoverItem[] = await Promise.all(
-    obj.items.map(async (rawItem, idx) => {
+  const items: CoverItem[] = [];
+  const createdObjectUrls: string[] = [];
+
+  try {
+    for (let idx = 0; idx < obj.items.length; idx++) {
+      const rawItem = obj.items[idx];
       if (!rawItem || typeof rawItem !== 'object') {
         throw new Error('Повреждённая карточка в проекте');
       }
@@ -655,6 +910,8 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
         throw new Error('Слишком большой размер изображения в проекте');
       }
       const { img, objectUrl } = await loadImageFromSource(item.image as string | Blob, 'webp');
+      if (objectUrl) createdObjectUrls.push(objectUrl);
+
       const palRaw = item.extractedPalette;
       const extractedPalette: [string, string, string] | null =
         Array.isArray(palRaw) && palRaw.length === 3 && palRaw.every((c) => typeof c === 'string')
@@ -668,6 +925,7 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
         const lIsBlob = rawLayer.image instanceof Blob;
         if (lIsBlob || (lIsStr && (rawLayer.image as string).length <= MAX_IMAGE_DATA_LENGTH)) {
           const loaded = await loadImageFromSource(rawLayer.image as string | Blob, 'png');
+          if (loaded.objectUrl) createdObjectUrls.push(loaded.objectUrl);
           const tr = sanitizeLiquidLayerTransform(rawLayer);
           liquidLayer = {
             img: loaded.img,
@@ -678,7 +936,7 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
         }
       }
 
-      return {
+      items.push({
         id: typeof item.id === 'string' ? item.id : `cover_${Date.now()}_${idx}`,
         title: typeof item.title === 'string' ? item.title : '',
         subtitle: typeof item.subtitle === 'string' ? item.subtitle : '',
@@ -700,9 +958,18 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
             ? cloneCoverOverrides(item.overrides as CoverItem['overrides'])
             : {},
         liquidLayer,
-      };
-    })
-  );
+      });
+    }
+  } catch (err) {
+    for (const url of createdObjectUrls) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore revoke errors
+      }
+    }
+    throw err;
+  }
 
   const customLogoDataUrl =
     typeof obj.customLogoDataUrl === 'string' && obj.customLogoDataUrl.startsWith('data:image/')

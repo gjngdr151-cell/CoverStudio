@@ -667,7 +667,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
           </button>
           <div className="min-w-0">
             <div className="text-xs sm:text-sm font-bold tracking-tight text-zinc-900 dark:text-white truncate">
-              3D Liquid Art
+              3D-элементы
             </div>
             <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
               {isStandaloneLab
@@ -757,7 +757,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-100 dark:bg-[#0d0f15] text-zinc-800 dark:text-zinc-200">
               <p className="text-sm font-semibold">WebGL недоступен на этом устройстве</p>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Для 3D Liquid Art требуется поддержка WebGL / WebGL2 в браузере или Android WebView.
+                Для раздела «3D-элементы» требуется поддержка WebGL / WebGL2 в браузере или Android WebView.
               </p>
             </div>
           )}
@@ -766,7 +766,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-100 dark:bg-[#0d0f15] text-zinc-800 dark:text-zinc-200">
               <p className="text-sm font-semibold">Контекст WebGL был потерян</p>
               <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Вернитесь в редактор и откройте 3D Liquid Art снова или перезагрузите страницу.
+                Вернитесь в редактор и откройте «3D-элементы» снова или перезагрузите страницу.
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <button

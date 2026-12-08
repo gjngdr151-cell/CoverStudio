@@ -20,14 +20,77 @@ import {
   COVER_SIDEBAR_TABS,
   CoverSidebar,
 } from './components/CoverSidebar';
-import { DockEditor } from './components/DockEditor';
 import { GridPreviewModal } from './components/GridPreviewModal';
-import { IconEditor } from './components/IconEditor';
 import { PinnedCoverPreview } from './components/PinnedCoverPreview';
 import { PromptDialog } from './components/PromptDialog';
 import { ToastContainer } from './components/ToastContainer';
 
+let iconEditorPromise: Promise<{
+  default: typeof import('./components/IconEditor').IconEditor;
+}> | null = null;
+const loadIconEditor = () =>
+  (iconEditorPromise ??= import('./components/IconEditor').then((m) => ({
+    default: m.IconEditor,
+  })));
+
+let dockEditorPromise: Promise<{
+  default: typeof import('./components/DockEditor').DockEditor;
+}> | null = null;
+const loadDockEditor = () =>
+  (dockEditorPromise ??= import('./components/DockEditor').then((m) => ({
+    default: m.DockEditor,
+  })));
+
+function preloadStudioMode(mode: 'covers' | 'icons' | 'dock'): void {
+  if (mode === 'icons') {
+    void loadIconEditor();
+  } else if (mode === 'dock') {
+    void loadDockEditor();
+  }
+}
+
+const IconEditor = lazy(loadIconEditor);
+const DockEditor = lazy(loadDockEditor);
 const LiquidArt3DPrototype = lazy(() => import('./components/LiquidArt3DPrototype'));
+
+function EditorModeSkeleton({ mode }: { mode: 'icons' | 'dock' }) {
+  return (
+    <div
+      role="status"
+      aria-label={mode === 'icons' ? 'Подготовка редактора иконок' : 'Подготовка редактора док-бара'}
+      className="flex flex-col lg:flex-row lg:items-start gap-6"
+    >
+      <div className="flex-1 min-w-0 space-y-4">
+        <div className="h-7 w-44 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] p-5 sm:p-10 flex flex-col items-center justify-center gap-5 min-h-[320px] sm:min-h-[380px]">
+          {mode === 'icons' ? (
+            <div className="w-[220px] sm:w-[280px] aspect-square rounded-[26%] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
+          ) : (
+            <>
+              <div className="w-[116px] h-[116px] rounded-[26%] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
+              <div className="w-full max-w-[520px] h-[72px] sm:h-[96px] rounded-[28px] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="h-[38px] w-28 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-[38px] w-32 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-[38px] w-24 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+        </div>
+      </div>
+      <div className="hidden lg:block w-[368px] xl:w-[392px] shrink-0 rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 space-y-4 min-h-[420px]">
+        <div className="grid grid-cols-4 gap-1.5">
+          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+        </div>
+        <div className="h-24 rounded-xl bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
+        <div className="h-32 rounded-xl bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
+      </div>
+    </div>
+  );
+}
 import type {
   CoverItem,
   CoverSettings,
@@ -43,6 +106,7 @@ import type {
 } from './types/studio';
 import { extractPaletteFromImage, generateGradientImage } from './utils/color';
 import { exportCoverDataUrl } from './utils/coverRenderer';
+import { collectRevocableBlobUrls, hasUncommittedCoverText } from './utils/coverHistoryHelpers';
 import { cloneLiquidLayerEffects } from './utils/liquidLayerEffects';
 import {
   type ThemePreference,
@@ -60,7 +124,6 @@ import {
   DEFAULT_EXPORT_OPTIONS,
   DEFAULT_PHOTO_ADJUSTMENTS,
   FAVORITE_BACKGROUND_SETTING_KEYS,
-  LIVE_GRADIENT_DEFAULTS,
   STARTER_SUBTITLES,
   STARTER_TITLES,
   applyBackgroundPatchToSettings,
@@ -77,15 +140,18 @@ import {
 } from './utils/presets';
 import {
   LEGACY_PRESET_KEY,
+  MAX_COVERS,
   PRESET_STORAGE_KEY,
   THEME_MODE_STORAGE_KEY,
   THEME_STORAGE_KEY,
+  canAddCover,
   createCoalescedSaveRunner,
   hydrateProjectPayload,
   isQuotaExceededError,
   loadFavorites,
   loadImageFile,
   loadWorkspaceFromIndexedDb,
+  planCoverPhotoAddition,
   readStorage,
   registerCustomFontFace,
   removeStorage,
@@ -104,7 +170,6 @@ import {
   triggerDataUrlDownload,
 } from './utils/zip';
 
-const MAX_COVERS = 9;
 const MAX_HISTORY = 60;
 const MAX_JSON_SIZE = 100 * 1024 * 1024;
 
@@ -255,7 +320,53 @@ export default function App() {
   }, [systemIsDark]);
 
   const [studioMode, setStudioMode] = useState<StudioMode>('covers');
+  const [visitedModes, setVisitedModes] = useState<{ icons: boolean; dock: boolean }>({
+    icons: false,
+    dock: false,
+  });
   const [iconExportSize, setIconExportSize] = useState(500);
+
+  // Gentle sequential idle preload of editor chunks AFTER initial paint (never parallel, never 3D).
+  useEffect(() => {
+    let cancelled = false;
+    let t1: number | undefined;
+    let t2: number | undefined;
+    let idleId: number | undefined;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const scheduleIdle = (fn: () => void, delayMs: number) => {
+      return window.setTimeout(() => {
+        if (cancelled) return;
+        if (typeof win.requestIdleCallback === 'function') {
+          idleId = win.requestIdleCallback(() => {
+            if (!cancelled) fn();
+          }, { timeout: 2000 });
+        } else {
+          fn();
+        }
+      }, delayMs);
+    };
+    t1 = scheduleIdle(() => {
+      void loadIconEditor()
+        .catch(() => {})
+        .finally(() => {
+          if (cancelled) return;
+          t2 = scheduleIdle(() => {
+            void loadDockEditor().catch(() => {});
+          }, 900);
+        });
+    }, 1400);
+    return () => {
+      cancelled = true;
+      if (t1 !== undefined) window.clearTimeout(t1);
+      if (t2 !== undefined) window.clearTimeout(t2);
+      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+    };
+  }, []);
 
   const [iconHistoryStatus, setIconHistoryStatus] = useState<HistoryStatus>({
     canUndo: false,
@@ -299,7 +410,6 @@ export default function App() {
 
   const [gridOpen, setGridOpen] = useState(false);
   const [liquid3DOpen, setLiquid3DOpen] = useState(false);
-  const [isGenerating4, setIsGenerating4] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const [autosaveLabel, setAutosaveLabel] = useState('Автосохранение включено');
   const [isHydrating, setIsHydrating] = useState(true);
@@ -448,25 +558,6 @@ export default function App() {
     img.src = customLogoDataUrl;
   }, [customLogoDataUrl]);
 
-  const revokeUnusedUrls = useCallback((candidates: (string | null | undefined)[], activeItems: CoverItem[]) => {
-    const urls = candidates.filter((u): u is string => Boolean(u && u.startsWith('blob:')));
-    if (!urls.length) return;
-    const inUse = new Set<string>();
-    for (const it of activeItems) {
-      if (it.objectUrl) inUse.add(it.objectUrl);
-      if (it.liquidLayer?.objectUrl) inUse.add(it.liquidLayer.objectUrl);
-    }
-    for (const snap of coversHistoryRef.current) {
-      for (const it of snap.items) {
-        if (it.objectUrl) inUse.add(it.objectUrl);
-        if (it.liquidLayer?.objectUrl) inUse.add(it.liquidLayer.objectUrl);
-      }
-    }
-    for (const u of urls) {
-      if (!inUse.has(u)) URL.revokeObjectURL(u);
-    }
-  }, []);
-
   const pushCoversHistory = useCallback(
     (nextSettings: CoverSettings, nextItems: CoverItem[]) => {
       if (isUndoingCoversRef.current) return;
@@ -489,10 +580,41 @@ export default function App() {
         canUndo: coversHistIdxRef.current > 0,
         canRedo: false,
       });
-      const droppedUrls = [...trimmed, ...shifted].flatMap((s) => s.items.map((i) => i.objectUrl));
-      if (droppedUrls.length) revokeUnusedUrls(droppedUrls, nextItems);
+      const droppedLists = [...trimmed, ...shifted].map((s) => s.items);
+      if (droppedLists.length) {
+        const toRevoke = collectRevocableBlobUrls(
+          droppedLists,
+          nextStack.map((s) => s.items),
+          nextItems
+        );
+        for (const u of toRevoke) URL.revokeObjectURL(u);
+      }
     },
-    [revokeUnusedUrls]
+    []
+  );
+
+  const syncCoversHistoryStatusForText = useCallback(() => {
+    const head = coversHistoryRef.current[coversHistIdxRef.current];
+    const pendingText = Boolean(head && hasUncommittedCoverText(head.items, itemsRef.current));
+    const canUndo = coversHistIdxRef.current > 0 || pendingText;
+    const canRedo = pendingText ? false : coversHistIdxRef.current < coversHistoryRef.current.length - 1;
+    setCoversHistStatus((prev) =>
+      prev.canUndo === canUndo && prev.canRedo === canRedo ? prev : { canUndo, canRedo }
+    );
+  }, []);
+
+  const commitCoverTextIfChanged = useCallback(
+    (onlyId?: string) => {
+      if (isUndoingCoversRef.current) return;
+      const head = coversHistoryRef.current[coversHistIdxRef.current];
+      if (!head) return;
+      if (hasUncommittedCoverText(head.items, itemsRef.current, onlyId)) {
+        pushCoversHistory(settingsRef.current, itemsRef.current);
+      } else {
+        syncCoversHistoryStatusForText();
+      }
+    },
+    [pushCoversHistory, syncCoversHistoryStatusForText]
   );
 
   const markMutated = useCallback(() => {
@@ -544,7 +666,17 @@ export default function App() {
           }
           pushCoversHistory(payload.settings, restoredItems);
           saveRunnerRef.current?.markSynced();
-          setAutosaveLabel('Восстановлен последний проект');
+          setAutosaveLabel(
+            restoredItems.length > MAX_COVERS
+              ? `Восстановлен проект (${restoredItems.length} из ${MAX_COVERS})`
+              : 'Восстановлен последний проект'
+          );
+          if (restoredItems.length > MAX_COVERS) {
+            pushToast(
+              `В проекте ${restoredItems.length} обложек (лимит — ${MAX_COVERS}). Все обложки сохранены, добавление заблокировано до удаления лишних.`,
+              'info'
+            );
+          }
           return;
         }
 
@@ -570,7 +702,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [pushCoversHistory]);
+  }, [pushCoversHistory, pushToast]);
 
   // Debounced autosave to IndexedDB
   useEffect(() => {
@@ -642,6 +774,7 @@ export default function App() {
   );
 
   const undoCovers = useCallback(() => {
+    commitCoverTextIfChanged();
     if (coversHistIdxRef.current <= 0) return;
     isUndoingCoversRef.current = true;
     coversHistIdxRef.current -= 1;
@@ -660,7 +793,7 @@ export default function App() {
     requestAnimationFrame(() => {
       isUndoingCoversRef.current = false;
     });
-  }, [markMutated]);
+  }, [commitCoverTextIfChanged, markMutated]);
 
   const redoCovers = useCallback(() => {
     if (coversHistIdxRef.current >= coversHistoryRef.current.length - 1) return;
@@ -889,7 +1022,6 @@ export default function App() {
             glowIntensity: DEFAULT_COVER_SETTINGS.glowIntensity,
             blobSize: DEFAULT_COVER_SETTINGS.blobSize,
             lockComposition: false,
-            lockVisualStyle: false,
           },
           true
         );
@@ -934,7 +1066,7 @@ export default function App() {
   const handleAddGradient = useCallback(async () => {
     const curItems = itemsRef.current;
     const curSettings = settingsRef.current;
-    if (curItems.length >= MAX_COVERS) {
+    if (!canAddCover(curItems.length, 1)) {
       pushToast(`Максимум ${MAX_COVERS} обложек`, 'error');
       return;
     }
@@ -947,6 +1079,10 @@ export default function App() {
       });
       lastClassicSeedRef.current = seed;
       const latestItems = itemsRef.current;
+      if (!canAddCover(latestItems.length, 1)) {
+        pushToast(`Максимум ${MAX_COVERS} обложек`, 'error');
+        return;
+      }
       const latestSettings = settingsRef.current;
       const idx = latestItems.length;
       const newCover: CoverItem = {
@@ -981,7 +1117,12 @@ export default function App() {
 
   const handleUploadPhotos = useCallback(
     async (files: FileList) => {
-      const list = Array.from(files).slice(0, MAX_COVERS);
+      const initialPlan = planCoverPhotoAddition(itemsRef.current.length, files.length);
+      if (initialPlan.blocked) {
+        pushToast(`Максимум ${MAX_COVERS} обложек. Удалите лишние, чтобы добавить новые.`, 'error');
+        return;
+      }
+      const list = Array.from(files).slice(0, initialPlan.allowedCount);
       if (!list.length) return;
       const loaded = (
         await Promise.all(
@@ -1002,11 +1143,23 @@ export default function App() {
 
       const curItems = itemsRef.current;
       const curSettings = settingsRef.current;
-      const slotsLeft = MAX_COVERS - curItems.length;
-      const append = curItems.length > 0 && loaded.length <= slotsLeft;
-      const baseIdx = append ? curItems.length : 0;
+      const finalPlan = planCoverPhotoAddition(curItems.length, loaded.length);
+      if (finalPlan.blocked) {
+        loaded.forEach((res) => {
+          if (res.objectUrl) URL.revokeObjectURL(res.objectUrl);
+        });
+        pushToast(`Максимум ${MAX_COVERS} обложек. Удалите лишние, чтобы добавить новые.`, 'error');
+        return;
+      }
 
-      const created: CoverItem[] = loaded.map((res, idx) => ({
+      const accepted = loaded.slice(0, finalPlan.allowedCount);
+      const discarded = loaded.slice(finalPlan.allowedCount);
+      discarded.forEach((res) => {
+        if (res.objectUrl) URL.revokeObjectURL(res.objectUrl);
+      });
+
+      const baseIdx = curItems.length;
+      const created: CoverItem[] = accepted.map((res, idx) => ({
         id: makeId('photo'),
         title: STARTER_TITLES[baseIdx + idx] || `Playlist ${baseIdx + idx + 1}`,
         subtitle: STARTER_SUBTITLES[baseIdx + idx] || '',
@@ -1024,87 +1177,23 @@ export default function App() {
         overrides: {},
       }));
 
-      const next = append ? [...curItems, ...created] : created;
+      const next = [...curItems, ...created];
       itemsRef.current = next;
       markMutated();
       setItems(next);
       setSelectedId(created[0].id);
       pushCoversHistory(curSettings, next);
 
-      if (files.length > MAX_COVERS) {
-        pushToast(`Загружены первые ${MAX_COVERS} изображений`, 'info');
+      if (initialPlan.skippedCount > 0 || finalPlan.skippedCount > 0) {
+        pushToast(`Добавлено фото: ${created.length} (достигнут лимит ${MAX_COVERS} обложек)`, 'info');
       } else if (loaded.length < list.length) {
         pushToast(`Загружено ${loaded.length} из ${list.length} файлов`, 'info');
       } else {
-        pushToast(`Загружено фото: ${loaded.length}`, 'success');
+        pushToast(`Загружено фото: ${created.length}`, 'success');
       }
     },
     [markMutated, pushCoversHistory, pushToast]
   );
-
-  const handleGenerate4Variants = useCallback(async () => {
-    const curItems = itemsRef.current;
-    const curSettings = settingsRef.current;
-    if (curItems.length > 5) {
-      pushToast('Освободите минимум 4 слота (максимум 9)', 'error');
-      return;
-    }
-    setIsGenerating4(true);
-    markMutated();
-    try {
-      const moods: CoverSettings['paletteMood'][] = ['dreamy', 'cool', 'warm', 'earth'];
-      const tags = ['Мечта', 'Туман', 'Тепло', 'Земля'];
-      const positions: CoverSettings['gradientPosition'][] = ['diagonal', 'edges', 'corners', 'center'];
-      const baseSeed = Math.floor(Math.random() * 1_800_000_000) + 1000;
-      const baseTitle = selectedCover?.title.replace(/\s·\s(Мечта|Туман|Тепло|Земля)$/, '') || '';
-
-      const created: CoverItem[] = [];
-      for (let i = 0; i < 4; i++) {
-        const variantSettings: CoverSettings = {
-          ...curSettings,
-          paletteMood: curSettings.lockVisualStyle ? curSettings.paletteMood : moods[i],
-          colorBlobAmount: i % 2 === 0 ? 'few' : 'many',
-          gradientAmount: i % 2 === 0 ? 'less' : 'more',
-          gradientPosition: positions[i],
-        };
-        const { img, seed } = await generateGradientImage({
-          settings: variantSettings,
-          referenceConfig: null,
-          seed: baseSeed + i * 15401,
-        });
-        const idx = curItems.length + i;
-        created.push({
-          id: makeId('var'),
-          title: `${baseTitle || STARTER_TITLES[idx] || 'Playlist'} · ${tags[i]}`,
-          subtitle: selectedCover?.subtitle || STARTER_SUBTITLES[idx] || '',
-          img,
-          objectUrl: null,
-          isPhoto: false,
-          offsetX: 0,
-          offsetY: 0,
-          zoom: 1,
-          rotation: 0,
-          extractedPalette: extractPaletteFromImage(img),
-          referenceGradient: false,
-          referenceGradientConfig: null,
-          classicSeed: seed,
-          overrides: {},
-        });
-      }
-      const latestItems = itemsRef.current;
-      const next = [...latestItems, ...created];
-      itemsRef.current = next;
-      markMutated();
-      setItems(next);
-      setSelectedId(created[0].id);
-      pushCoversHistory(settingsRef.current, next);
-      pushToast('Создано 4 обложки для сравнения', 'success');
-    } catch {
-      pushToast('Не удалось создать все варианты', 'error');
-    } finally {
-      setIsGenerating4(false);
-    }
-  }, [selectedCover, markMutated, pushCoversHistory, pushToast]);
 
   const handleApplyLiveGradient = useCallback(
     async (cfg: ReferenceGradientConfig) => {
@@ -1295,121 +1384,6 @@ export default function App() {
     }
   }, [scope, selectedCover, markMutated, pushCoversHistory, pushToast]);
 
-  const handleApplyGradientSeed = useCallback(
-    async (seed: number) => {
-      markMutated();
-      const curSettings = settingsRef.current;
-      const curItems = itemsRef.current;
-      const taskId = ++gradTaskRef.current;
-
-      if (scope === 'selected' && selectedCover) {
-        const targetId = selectedCover.id;
-        const nextOverrides = reconcileClassicReferenceOverride(selectedCover.overrides, curSettings);
-        const effSettings = mergeSettings(curSettings, nextOverrides);
-        const { img } = await generateGradientImage({
-          settings: effSettings,
-          referenceConfig: null,
-          seed,
-        });
-        if (taskId !== gradTaskRef.current) return;
-        lastClassicSeedRef.current = seed;
-        lockedCompSeedRef.current = seed;
-        const palette = extractPaletteFromImage(img);
-        const nextItems = itemsRef.current.map((item) =>
-          item.id === targetId
-            ? {
-                ...item,
-                img,
-                isPhoto: false,
-                offsetX: 0,
-                offsetY: 0,
-                zoom: 1,
-                rotation: 0,
-                referenceGradient: false,
-                referenceGradientConfig: null,
-                classicSeed: seed,
-                extractedPalette: palette,
-                overrides: nextOverrides,
-              }
-            : item
-        );
-        itemsRef.current = nextItems;
-        markMutated();
-        setItems(nextItems);
-        pushCoversHistory(curSettings, nextItems);
-        return;
-      }
-
-      const nextSettings = applyBackgroundPatchToSettings(curSettings, {
-        referenceGradient: { ...curSettings.referenceGradient, style: 'classic' },
-      });
-      settingsRef.current = nextSettings;
-      setSettings(nextSettings);
-
-      const { img } = await generateGradientImage({
-        settings: nextSettings,
-        referenceConfig: null,
-        seed,
-      });
-      if (taskId !== gradTaskRef.current) return;
-      lastClassicSeedRef.current = seed;
-      lockedCompSeedRef.current = seed;
-      const palette = extractPaletteFromImage(img);
-
-      if (curItems.length > 0) {
-        const nextItems = itemsRef.current.map((item) => {
-          const nextOverrides = stripOverrideKeys(item.overrides, ['referenceGradient']);
-          if (item.isPhoto) {
-            return nextOverrides === item.overrides ? item : { ...item, overrides: nextOverrides };
-          }
-          return {
-            ...item,
-            img,
-            isPhoto: false,
-            offsetX: 0,
-            offsetY: 0,
-            zoom: 1,
-            rotation: 0,
-            referenceGradient: false,
-            referenceGradientConfig: null,
-            classicSeed: seed,
-            extractedPalette: [...palette] as [string, string, string],
-            overrides: nextOverrides,
-          };
-        });
-        itemsRef.current = nextItems;
-        markMutated();
-        setItems(nextItems);
-        pushCoversHistory(nextSettings, nextItems);
-      } else if (curItems.length < MAX_COVERS) {
-        const created: CoverItem = {
-          id: makeId(),
-          title: STARTER_TITLES[curItems.length] || `Vibe ${curItems.length + 1}`,
-          subtitle: STARTER_SUBTITLES[curItems.length] || '',
-          img,
-          objectUrl: null,
-          isPhoto: false,
-          offsetX: 0,
-          offsetY: 0,
-          zoom: 1,
-          rotation: 0,
-          extractedPalette: palette,
-          referenceGradient: false,
-          referenceGradientConfig: null,
-          classicSeed: seed,
-          overrides: {},
-        };
-        const nextItems = [...curItems, created];
-        itemsRef.current = nextItems;
-        markMutated();
-        setItems(nextItems);
-        setSelectedId(created.id);
-        pushCoversHistory(nextSettings, nextItems);
-      }
-    },
-    [scope, selectedCover, markMutated, pushCoversHistory]
-  );
-
   const handleSaveFavorite = useCallback(
     (rawName: string) => {
       const name = rawName || `Мой градиент ${favorites.length + 1}`;
@@ -1554,24 +1528,6 @@ export default function App() {
     [favorites, pushToast]
   );
 
-  const handleAutoMatchFont = useCallback(() => {
-    const presets: Partial<CoverSettings>[] = [
-      { fontChoice: 'jakarta', fontScale: 96, firstLineScale: 112, textAlignChoice: 'left', letterSpacing: 0, lineSpacing: 100 },
-      { fontChoice: 'playfair', fontScale: 104, firstLineScale: 118, textAlignChoice: 'center', letterSpacing: 1, lineSpacing: 106 },
-      { fontChoice: 'oswald', fontScale: 114, firstLineScale: 122, textAlignChoice: 'left', letterSpacing: 3, lineSpacing: 94 },
-      { fontChoice: 'mono', fontScale: 84, firstLineScale: 100, textAlignChoice: 'left', letterSpacing: 2, lineSpacing: 114 },
-      { fontChoice: 'helvetica', fontScale: 98, firstLineScale: 124, textAlignChoice: 'left', letterSpacing: 4, lineSpacing: 96 },
-    ];
-    handleUpdateSettings(presets[Math.floor(Math.random() * presets.length)]);
-  }, [handleUpdateSettings]);
-
-  const handleRandomLayout = useCallback(() => {
-    const others = (['bottom', 'center', 'editorial'] as const).filter(
-      (s) => s !== activeInspectorSettings.layoutStyle
-    );
-    handleUpdateSettings({ layoutStyle: others[Math.floor(Math.random() * others.length)] || 'bottom' });
-  }, [activeInspectorSettings.layoutStyle, handleUpdateSettings]);
-
   const handleUploadCustomFont = useCallback(
     async (file: File) => {
       if (file.size > 10 * 1024 * 1024) {
@@ -1628,7 +1584,7 @@ export default function App() {
   );
 
   const handleDownloadCover = useCallback(
-    (item: CoverItem, idx: number) => {
+    async (item: CoverItem, idx: number) => {
       try {
         const eff = getEffectiveSettings(item);
         const { dataUrl, ext } = exportCoverDataUrl({
@@ -1642,8 +1598,15 @@ export default function App() {
           customFontFamily: customFont?.family ?? null,
           isLightTheme: !isDark,
         });
-        triggerDataUrlDownload(dataUrl, `${sanitizeFilename(item.title || `cover_${idx + 1}`)}.${ext}`);
-        pushToast(`Сохранено в ${exportOptions.resolution} px (${ext.toUpperCase()})`, 'success');
+        const saved = await triggerDataUrlDownload(
+          dataUrl,
+          `${sanitizeFilename(item.title || `cover_${idx + 1}`)}.${ext}`
+        );
+        if (saved) {
+          pushToast(`Сохранено в ${exportOptions.resolution} px (${ext.toUpperCase()})`, 'success');
+        } else {
+          pushToast('Не удалось сохранить обложку', 'error');
+        }
       } catch {
         pushToast('Ошибка при экспорте обложки', 'error');
       }
@@ -1653,9 +1616,10 @@ export default function App() {
 
   const handleShareCover = useCallback(
     async (item: CoverItem, idx: number) => {
+      let rendered: { dataUrl: string; mime: string; ext: string };
       try {
         const eff = getEffectiveSettings(item);
-        const { dataUrl, mime, ext } = exportCoverDataUrl({
+        rendered = exportCoverDataUrl({
           item,
           index: idx,
           settings: eff,
@@ -1666,21 +1630,43 @@ export default function App() {
           customFontFamily: customFont?.family ?? null,
           isLightTheme: !isDark,
         });
-        const bytes = dataUrlToBytes(dataUrl);
-        const fileName = `${sanitizeFilename(item.title || `cover_${idx + 1}`)}.${ext}`;
-        const file = new File([bytes.buffer as ArrayBuffer], fileName, { type: mime });
+      } catch {
+        pushToast('Ошибка при экспорте обложки', 'error');
+        return;
+      }
+
+      const fileName = `${sanitizeFilename(item.title || `cover_${idx + 1}`)}.${rendered.ext}`;
+      const fallbackDownload = async () => {
+        const saved = await triggerDataUrlDownload(rendered.dataUrl, fileName);
+        if (saved) {
+          pushToast(
+            `Сохранено в ${exportOptions.resolution} px (${rendered.ext.toUpperCase()})`,
+            'success'
+          );
+        } else {
+          pushToast('Не удалось сохранить обложку', 'error');
+        }
+      };
+
+      try {
+        const bytes = dataUrlToBytes(rendered.dataUrl);
+        if (!bytes.length) {
+          pushToast('Не удалось сформировать файл обложки', 'error');
+          return;
+        }
+        const file = new File([bytes.buffer as ArrayBuffer], fileName, { type: rendered.mime });
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], title: item.title || 'Cover Studio' });
           return;
         }
-        handleDownloadCover(item, idx);
+        await fallbackDownload();
       } catch (err) {
         if ((err as { name?: string })?.name !== 'AbortError') {
-          handleDownloadCover(item, idx);
+          await fallbackDownload();
         }
       }
     },
-    [getEffectiveSettings, exportOptions, customLogoImg, customFont, isDark, handleDownloadCover]
+    [getEffectiveSettings, exportOptions, customLogoImg, customFont, isDark, pushToast]
   );
 
   const handleDownloadZip = useCallback(async () => {
@@ -1728,8 +1714,10 @@ export default function App() {
       }
 
       const blob = createZipBlob(files);
-      triggerBlobDownload(blob, `cover_studio_${exportOptions.resolution}px.zip`);
-      if (failCount > 0) {
+      const saved = await triggerBlobDownload(blob, `cover_studio_${exportOptions.resolution}px.zip`);
+      if (!saved) {
+        pushToast('Не удалось сохранить ZIP-архив', 'error');
+      } else if (failCount > 0) {
         pushToast(`ZIP готов: ${files.length} из ${items.length} файлов (${exportOptions.resolution} px)`, 'info');
       } else {
         pushToast(`ZIP готов: ${files.length} файлов (${exportOptions.resolution} px)`, 'success');
@@ -1779,13 +1767,17 @@ export default function App() {
     pushToast('Все глобальные настройки сброшены', 'info');
   }, [markMutated, pushCoversHistory, pushToast]);
 
-  const handleExportJson = useCallback(() => {
+  const handleExportJson = useCallback(async () => {
     try {
       const payload = serializeProjectJson(settings, items, customLogoDataUrl, customFont);
       const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      triggerBlobDownload(blob, 'cover-studio-project.json');
-      setAutosaveLabel('Файл проекта экспортирован');
-      pushToast('Проект экспортирован в JSON', 'success');
+      const saved = await triggerBlobDownload(blob, 'cover-studio-project.json');
+      if (saved) {
+        setAutosaveLabel('Файл проекта экспортирован');
+        pushToast('Проект экспортирован в JSON', 'success');
+      } else {
+        pushToast('Не удалось сохранить файл проекта', 'error');
+      }
     } catch {
       pushToast('Не удалось экспортировать проект', 'error');
     }
@@ -1815,7 +1807,14 @@ export default function App() {
         markMutated();
         pushCoversHistory(hydrated.settings, hydrated.items);
         void flushCoverAutosave();
-        pushToast(`Импортировано обложек: ${hydrated.items.length}`, 'success');
+        if (hydrated.items.length > MAX_COVERS) {
+          pushToast(
+            `Импортировано обложек: ${hydrated.items.length} (лимит — ${MAX_COVERS}). Все обложки сохранены, добавление заблокировано до удаления лишних.`,
+            'info'
+          );
+        } else {
+          pushToast(`Импортировано обложек: ${hydrated.items.length}`, 'success');
+        }
       } catch (err) {
         pushToast(err instanceof Error ? err.message : 'Не удалось открыть JSON-проект', 'error');
       }
@@ -1853,7 +1852,7 @@ export default function App() {
   const duplicateCover = useCallback(
     (item: CoverItem) => {
       const curItems = itemsRef.current;
-      if (curItems.length >= MAX_COVERS) {
+      if (!canAddCover(curItems.length, 1)) {
         pushToast(`Максимум ${MAX_COVERS} обложек`, 'error');
         return;
       }
@@ -2039,7 +2038,12 @@ export default function App() {
 
   const switchStudioMode = (mode: StudioMode) => {
     if (studioMode === 'covers' && mode !== 'covers') {
+      commitCoverTextIfChanged();
       void flushCoverAutosave();
+    }
+    preloadStudioMode(mode);
+    if (mode === 'icons' || mode === 'dock') {
+      setVisitedModes((prev) => (prev[mode] ? prev : { ...prev, [mode]: true }));
     }
     clearToasts();
     setMobileSheetTab(null);
@@ -2058,22 +2062,17 @@ export default function App() {
     customLogoDataUrl,
     customFont,
     autosaveLabel,
-    isGenerating4,
     isZipping,
     onUpdateSettings: handleUpdateSettings,
     onUpdatePhoto: handleUpdatePhoto,
     onResetSelectedOverrides: handleResetSelectedOverrides,
     onResetSection: handleResetSection,
-    onUploadPhotos: handleUploadPhotos,
-    onAddGradient: handleAddGradient,
-    onGenerate4Variants: handleGenerate4Variants,
     onOpenLiquid3D: () => {
       setMobileSheetTab(null);
       setLiquid3DOpen(true);
     },
     onApplyLiveGradient: handleApplyLiveGradient,
     onReturnToClassic: handleReturnToClassic,
-    onApplyGradientSeed: handleApplyGradientSeed,
     onOpenSaveFavorite: () =>
       setDialogState({
         kind: 'saveFavorite',
@@ -2081,8 +2080,6 @@ export default function App() {
       }),
     onLoadFavorite: handleLoadFavorite,
     onDeleteFavorite: handleDeleteFavorite,
-    onRandomLayout: handleRandomLayout,
-    onAutoMatchFont: handleAutoMatchFont,
     onUploadCustomFont: handleUploadCustomFont,
     onRemoveCustomFont: () => {
       customFontRef.current = null;
@@ -2149,6 +2146,10 @@ export default function App() {
                     key={m.id}
                     type="button"
                     aria-pressed={active}
+                    onPointerEnter={() => preloadStudioMode(m.id)}
+                    onPointerDown={() => preloadStudioMode(m.id)}
+                    onFocus={() => preloadStudioMode(m.id)}
+                    onTouchStart={() => preloadStudioMode(m.id)}
                     onClick={() => switchStudioMode(m.id)}
                     className={`min-h-[30px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active
@@ -2303,6 +2304,10 @@ export default function App() {
                   key={m.id}
                   type="button"
                   aria-pressed={active}
+                  onPointerEnter={() => preloadStudioMode(m.id)}
+                  onPointerDown={() => preloadStudioMode(m.id)}
+                  onFocus={() => preloadStudioMode(m.id)}
+                  onTouchStart={() => preloadStudioMode(m.id)}
                   onClick={() => switchStudioMode(m.id)}
                   className={`min-h-[28px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
@@ -2398,7 +2403,7 @@ export default function App() {
             {studioMode === 'covers' ? (
               <ol className="pt-3 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200 list-decimal list-inside">
                 <li><strong>Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
-                <li><strong>Настройте дизайн:</strong> выберите быстрый стиль, включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
+                <li><strong>Настройте дизайн:</strong> включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
                 <li><strong>Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
                 <li><strong>Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
               </ol>
@@ -2459,23 +2464,45 @@ export default function App() {
           )}
         </details>
 
-        {studioMode === 'icons' ? (
-          <IconEditor
-            onToast={pushToast}
-            onRegisterDownload={registerIconDownload}
-            onRegisterHistory={registerIconHistory}
-            onHistoryChange={setIconHistoryStatus}
-            onSizeChange={setIconExportSize}
-          />
-        ) : studioMode === 'dock' ? (
-          <DockEditor
-            onToast={pushToast}
-            onRegisterDownload={registerDockDownload}
-            onRegisterHistory={registerDockHistory}
-            onHistoryChange={setDockHistoryStatus}
-          />
-        ) : (
-          <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+        {(visitedModes.icons || studioMode === 'icons') && (
+          <div
+            className={studioMode === 'icons' ? '' : 'hidden'}
+            aria-hidden={studioMode !== 'icons' || undefined}
+          >
+            <Suspense fallback={<EditorModeSkeleton mode="icons" />}>
+              <IconEditor
+                onToast={pushToast}
+                onRegisterDownload={registerIconDownload}
+                onRegisterHistory={registerIconHistory}
+                onHistoryChange={setIconHistoryStatus}
+                onSizeChange={setIconExportSize}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        {(visitedModes.dock || studioMode === 'dock') && (
+          <div
+            className={studioMode === 'dock' ? '' : 'hidden'}
+            aria-hidden={studioMode !== 'dock' || undefined}
+          >
+            <Suspense fallback={<EditorModeSkeleton mode="dock" />}>
+              <DockEditor
+                onToast={pushToast}
+                onRegisterDownload={registerDockDownload}
+                onRegisterHistory={registerDockHistory}
+                onHistoryChange={setDockHistoryStatus}
+              />
+            </Suspense>
+          </div>
+        )}
+
+        <div
+          className={
+            studioMode === 'covers' ? 'flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
+          }
+          aria-hidden={studioMode !== 'covers' || undefined}
+        >
             {/* Left Covers Workspace */}
             <div className="flex-1 min-w-0 space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -2539,12 +2566,15 @@ export default function App() {
                         customLogoImg={customLogoImg}
                         customFontFamily={customFont?.family ?? null}
                         onSelect={() => setSelectedId(item.id)}
-                        onUpdateTitle={(title) =>
-                          mutateCover(item.id, (prev) => ({ ...prev, title }), false)
-                        }
-                        onUpdateSubtitle={(subtitle) =>
-                          mutateCover(item.id, (prev) => ({ ...prev, subtitle }), false)
-                        }
+                        onUpdateTitle={(title) => {
+                          mutateCover(item.id, (prev) => ({ ...prev, title }), false);
+                          syncCoversHistoryStatusForText();
+                        }}
+                        onUpdateSubtitle={(subtitle) => {
+                          mutateCover(item.id, (prev) => ({ ...prev, subtitle }), false);
+                          syncCoversHistoryStatusForText();
+                        }}
+                        onCommitText={() => commitCoverTextIfChanged(item.id)}
                         onUpdateTransform={(patch, commit) =>
                           mutateCover(item.id, (prev) => ({ ...prev, ...patch }), Boolean(commit))
                         }
@@ -2634,7 +2664,6 @@ export default function App() {
               />
             </aside>
           </div>
-        )}
       </main>
 
       {/* Scroll-to-top button */}
@@ -2812,7 +2841,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="h-dvh w-full bg-[#f4f5f8] dark:bg-[#090a0d] text-zinc-600 dark:text-zinc-300 flex items-center justify-center text-xs">
-                Загрузка 3D Liquid Art…
+                Загрузка раздела «3D-элементы»…
               </div>
             }
           >

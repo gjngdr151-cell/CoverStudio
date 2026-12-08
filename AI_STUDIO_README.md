@@ -19,12 +19,12 @@ This package contains the complete current project, not only the web editor:
 ## Web development
 
 ```bash
-npm install --no-audit --no-fund --legacy-peer-deps
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
 ## Android APK
 
-The GitHub Actions workflow builds the web app, copies `dist/` into `android/app/src/main/assets/`, and builds the debug APK. Push to `main` or run **Actions → Build Cover Studio APK → Run workflow**.
+The GitHub Actions workflow builds the web app, copies `dist/` into `android/app/src/main/assets/`, and builds a **signed Release APK** (`:app:assembleRelease`, verified with `apksigner` against the configured repository keystore secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, uploaded as `app-release.apk`). Push to `main` or run **Actions → Build Cover Studio APK → Run workflow**.
 
 The project intentionally does not include `node_modules`, Gradle caches or generated APK outputs. They are recreated during build.

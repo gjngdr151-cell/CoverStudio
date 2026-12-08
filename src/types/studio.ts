@@ -183,10 +183,14 @@ export interface HistoryHandler {
   redo: () => void;
 }
 
-export type IconShape = 'squircle' | 'ios' | 'circle' | 'square';
+export type IconShape = 'magicos' | 'squircle' | 'ios' | 'circle' | 'square';
 export type IconBgMode = 'live' | 'solid' | 'photo' | 'plate';
 export type IconPlatePresetId = 'borderAlt' | 'border' | 'both' | 'dark' | 'glass' | 'pearl' | 'neon' | 'ceramic' | 'aurora' | 'titanium' | 'custom';
 export type IconPlateMode = 'background' | 'frame';
+export type IconPlateShape = 'match' | 'magicos' | 'squircle' | 'rounded' | 'circle' | 'square';
+export type IconPlateFillMode = 'solid' | 'gradient';
+export type IconPlateGradientType = 'linear' | 'radial';
+export type IconPlateMaterial = 'matte' | 'glossy' | 'volume' | 'glass' | 'metallic' | 'neon';
 export type IconOverlayFit = 'auto' | 'contain' | 'compact' | 'cover' | 'stretch' | 'manual';
 export type IconOverlayStyle = 'none' | 'bevel' | 'enamel' | 'clay' | 'glass' | 'neon';
 export type IconOverlayBlend = 'source-over' | 'screen' | 'multiply' | 'overlay';
@@ -210,6 +214,15 @@ export interface IconSettings {
   plateEnabled: boolean;
   platePreset: IconPlatePresetId;
   plateMode: IconPlateMode;
+  plateShape?: IconPlateShape;
+  plateRadius?: number;
+  plateFillMode?: IconPlateFillMode;
+  plateColor?: string;
+  plateGradientFrom?: string;
+  plateGradientTo?: string;
+  plateGradientAngle?: number;
+  plateGradientType?: IconPlateGradientType;
+  plateMaterial?: IconPlateMaterial;
   plateOpacity: number;
   plateScale: number;
   plateBlur: number;
@@ -243,7 +256,21 @@ export type DockGlassMode = 'liquid' | 'blur';
 export type DockBgPresetId = 'ios26' | 'neon' | 'ocean' | 'black' | 'checker' | 'custom';
 export type DockIconBgMode = 'glass' | IconBgMode;
 export type DockBarBgMode = 'glass' | 'panel' | 'live' | 'solid' | 'photo';
-export type DockPanelPresetId = 'crystal' | 'silverRim' | 'smokyAcrylic' | 'midnight' | 'pearl' | 'neon' | 'aurora' | 'titanium';
+export type DockPanelGroupId = 'ios' | 'oneui' | 'xiaomi' | 'author';
+export type DockPanelPresetId =
+  | 'crystal'
+  | 'iosFrost'
+  | 'iosDarkGlass'
+  | 'oneUiClean'
+  | 'pearl'
+  | 'oneUiDark'
+  | 'xiaomiCrystal'
+  | 'smokyAcrylic'
+  | 'aurora'
+  | 'silverRim'
+  | 'titanium'
+  | 'midnight'
+  | 'neon';
 
 export interface DockBarStyleSettings {
   bgMode: DockBarBgMode;

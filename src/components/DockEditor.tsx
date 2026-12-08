@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import type {
   DockBarStyleSettings,
-  DockBgPresetId,
   DockGlassMode,
   DockIconStyleSettings,
   DockPanelPresetId,
@@ -37,8 +36,8 @@ import {
   DOCK_LIQUID_PRESET,
   DOCK_PANEL_PRESETS,
   DOCK_WALLPAPER_PRESETS,
+  buildHarmonizedDockSettings,
   computeDockGlassVars,
-  ensureDockPanelImage,
   exportDockOrIconDataUrl,
   exportDockOrIconPng,
   getDockExportFilename,
@@ -46,6 +45,8 @@ import {
   renderDockBarCanvas,
   renderDockIconCanvas,
   sanitizeDockSettings,
+  syncBarPatchToDockSettings,
+  syncIconPatchToDockSettings,
 } from '../utils/dockRenderer';
 import {
   ICON_SHAPE_OPTIONS,
@@ -55,7 +56,17 @@ import {
   computeIconFitFromImage,
   getIconShapeClipPath,
 } from '../utils/iconRenderer';
-import { loadImageFile, readStorage, writeStorage } from '../utils/storage';
+import {
+  type DockAssetSlot,
+  clearDockAssetsFromDb,
+  deleteDockAssetFromDb,
+  imageToPngBlob,
+  loadDockAssetsFromDb,
+  loadImageFile,
+  readStorage,
+  saveDockAssetToDb,
+  writeStorage,
+} from '../utils/storage';
 import { BTN_SECONDARY, useEscapeKey, useIsDesktop } from '../utils/uiConstants';
 import { createZipBlob, dataUrlToBytes, triggerBlobDownload } from '../utils/zip';
 import { CutoutModal } from './CutoutModal';
@@ -122,12 +133,6 @@ export function DockEditor({
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
   const [customBgName, setCustomBgName] = useState('');
 
-  const [panelImages, setPanelImages] = useState<Record<DockPanelPresetId, HTMLImageElement | null>>({
-    crystal: null,
-    silverRim: null,
-    smokyAcrylic: null,
-    midnight: null, pearl: null, neon: null, aurora: null, titanium: null,
-  });
   const [barBgPhotoImg, setBarBgPhotoImg] = useState<HTMLImageElement | null>(null);
   const [barBgPhotoName, setBarBgPhotoName] = useState('');
 
@@ -285,6 +290,7 @@ export function DockEditor({
     const el = stageContainerRef.current;
     if (!el) return;
     const measure = () => {
+      if (el.clientWidth === 0) return;
       const avail = Math.max(240, el.clientWidth - 24);
       setDockScale(Math.min(1, avail / DOCK_CANVAS_W));
     };
@@ -301,30 +307,105 @@ export function DockEditor({
     };
   }, [customBgUrl]);
 
+  const handleApplyPanelPreset = useCallback(
+    (presetId: DockPanelPresetId) => {
+      const preset = DOCK_PANEL_PRESETS.find((p) => p.id === presetId) ?? DOCK_PANEL_PRESETS[0];
+      commitSettings((prev) => buildHarmonizedDockSettings(prev, preset.id, true));
+      onToast(`Применён единый стиль «${preset.label}» для док-бара и иконки`, 'info');
+    },
+    [commitSettings, onToast]
+  );
+
+  const dockSlotGenRef = useRef<Record<DockAssetSlot, number>>({
+    barBg: 0,
+    iconBg: 0,
+    iconOverlay: 0,
+    wallpaper: 0,
+  });
+
   useEffect(() => {
-    let active = true;
-    void Promise.all(
-      DOCK_PANEL_PRESETS.map(async (preset) => {
-        const img = await ensureDockPanelImage(preset.id);
-        return [preset.id, img] as const;
-      })
-    ).then((entries) => {
-      if (!active) return;
-      const next: Record<DockPanelPresetId, HTMLImageElement | null> = {
-        crystal: null,
-        silverRim: null,
-        smokyAcrylic: null,
-        midnight: null, pearl: null, neon: null, aurora: null, titanium: null,
-      };
-      for (const [id, img] of entries) {
-        next[id] = img;
+    let alive = true;
+    const startGen = { ...dockSlotGenRef.current };
+    const decodeBlob = (blob: Blob): Promise<HTMLImageElement | null> =>
+      new Promise((resolve) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          if (!alive) {
+            URL.revokeObjectURL(url);
+            resolve(null);
+            return;
+          }
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+
+    void loadDockAssetsFromDb().then(async (saved) => {
+      if (!alive) return;
+
+      if (saved.barBg && dockSlotGenRef.current.barBg === startGen.barBg) {
+        const img = await decodeBlob(saved.barBg.blob);
+        if (img) {
+          if (alive && dockSlotGenRef.current.barBg === startGen.barBg) {
+            setBarBgPhotoImg(img);
+            setBarBgPhotoName(saved.barBg.name);
+          } else if (img.src.startsWith('blob:')) {
+            URL.revokeObjectURL(img.src);
+          }
+        }
       }
-      setPanelImages(next);
+
+      if (saved.iconBg && dockSlotGenRef.current.iconBg === startGen.iconBg) {
+        const img = await decodeBlob(saved.iconBg.blob);
+        if (img) {
+          if (alive && dockSlotGenRef.current.iconBg === startGen.iconBg) {
+            setIconBgPhotoImg(img);
+            setIconBgPhotoName(saved.iconBg.name);
+          } else if (img.src.startsWith('blob:')) {
+            URL.revokeObjectURL(img.src);
+          }
+        }
+      }
+
+      if (saved.iconOverlay && dockSlotGenRef.current.iconOverlay === startGen.iconOverlay) {
+        const img = await decodeBlob(saved.iconOverlay.blob);
+        if (img) {
+          if (alive && dockSlotGenRef.current.iconOverlay === startGen.iconOverlay) {
+            setIconOverlayImg(img);
+            setIconOverlayName(saved.iconOverlay.name);
+          } else if (img.src.startsWith('blob:')) {
+            URL.revokeObjectURL(img.src);
+          }
+        }
+      }
+
+      if (saved.wallpaper && dockSlotGenRef.current.wallpaper === startGen.wallpaper) {
+        const url = URL.createObjectURL(saved.wallpaper.blob);
+        if (alive && dockSlotGenRef.current.wallpaper === startGen.wallpaper) {
+          setCustomBgUrl(url);
+          setCustomBgName(saved.wallpaper.name);
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      }
     });
+
     return () => {
-      active = false;
+      alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const src = customBgUrl;
+    return () => {
+      if (src && src.startsWith('blob:')) URL.revokeObjectURL(src);
+    };
+  }, [customBgUrl]);
 
   useEffect(() => {
     const src = barBgPhotoImg?.src;
@@ -352,11 +433,7 @@ export function DockEditor({
 
   const draftBarStyle = useCallback((patch: Partial<DockBarStyleSettings>) => {
     const prev = settingsRef.current;
-    const prevBar = prev.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
-    const next: DockSettings = {
-      ...prev,
-      barStyle: { ...prevBar, ...patch },
-    };
+    const next = syncBarPatchToDockSettings(prev, patch);
     settingsRef.current = next;
     setSettings(next);
   }, []);
@@ -369,20 +446,17 @@ export function DockEditor({
     ) => {
       commitSettings((prev) => {
         const prevBar = prev.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
-        const nextBar =
-          typeof updater === 'function'
-            ? updater(prevBar)
-            : {
-                ...prevBar,
-                ...updater,
-                referenceGradient: updater.referenceGradient
-                  ? {
-                      ...updater.referenceGradient,
-                      colors: [...updater.referenceGradient.colors] as [string, string, string],
-                    }
-                  : prevBar.referenceGradient,
-              };
-        return { ...prev, barStyle: nextBar };
+        if (typeof updater !== 'function') {
+          return syncBarPatchToDockSettings(prev, updater);
+        }
+        const computed = updater(prevBar);
+        const diff: Partial<DockBarStyleSettings> = {};
+        (Object.keys(computed) as (keyof DockBarStyleSettings)[]).forEach((k) => {
+          if (computed[k] !== prevBar[k]) {
+            (diff as Record<string, unknown>)[k] = computed[k];
+          }
+        });
+        return syncBarPatchToDockSettings(prev, diff);
       });
     },
     [commitSettings]
@@ -390,11 +464,7 @@ export function DockEditor({
 
   const draftIconStyle = useCallback((patch: Partial<DockIconStyleSettings>) => {
     const prev = settingsRef.current;
-    const prevIcon = prev.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
-    const next: DockSettings = {
-      ...prev,
-      iconStyle: { ...prevIcon, ...patch },
-    };
+    const next = syncIconPatchToDockSettings(prev, patch);
     settingsRef.current = next;
     setSettings(next);
   }, []);
@@ -407,20 +477,17 @@ export function DockEditor({
     ) => {
       commitSettings((prev) => {
         const prevIcon = prev.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
-        const nextIcon =
-          typeof updater === 'function'
-            ? updater(prevIcon)
-            : {
-                ...prevIcon,
-                ...updater,
-                referenceGradient: updater.referenceGradient
-                  ? {
-                      ...updater.referenceGradient,
-                      colors: [...updater.referenceGradient.colors] as [string, string, string],
-                    }
-                  : prevIcon.referenceGradient,
-              };
-        return { ...prev, iconStyle: nextIcon };
+        if (typeof updater !== 'function') {
+          return syncIconPatchToDockSettings(prev, updater);
+        }
+        const computed = updater(prevIcon);
+        const diff: Partial<DockIconStyleSettings> = {};
+        (Object.keys(computed) as (keyof DockIconStyleSettings)[]).forEach((k) => {
+          if (computed[k] !== prevIcon[k]) {
+            (diff as Record<string, unknown>)[k] = computed[k];
+          }
+        });
+        return syncIconPatchToDockSettings(prev, diff);
       });
     },
     [commitSettings]
@@ -428,14 +495,15 @@ export function DockEditor({
 
   const applyGlassPreset = (mode: DockGlassMode) => {
     const preset = mode === 'liquid' ? DOCK_LIQUID_PRESET : DOCK_BLUR_PRESET;
-    commitSettings((prev) => ({
-      ...prev,
-      ...preset,
-      barStyle: {
-        ...(prev.barStyle ?? DEFAULT_DOCK_BAR_STYLE),
-        bgMode: 'glass',
-      },
-    }));
+    commitSettings((prev) =>
+      syncBarPatchToDockSettings(
+        {
+          ...prev,
+          ...preset,
+        },
+        { bgMode: 'glass' }
+      )
+    );
     onToast(
       mode === 'liquid' ? 'Включён режим «Жидкое стекло» (линза)' : 'Включён матовый режим',
       'info'
@@ -444,12 +512,13 @@ export function DockEditor({
 
   const handleLoadWallpaper = async (file: File) => {
     try {
-      const { img, objectUrl } = await loadImageFile(file);
+      const { img, objectUrl, blob } = await loadImageFile(file);
       const resolvedUrl = objectUrl || img.src;
-      if (customBgUrl && customBgUrl.startsWith('blob:')) URL.revokeObjectURL(customBgUrl);
+      dockSlotGenRef.current.wallpaper += 1;
       setCustomBgUrl(resolvedUrl);
       setCustomBgName(file.name);
       commitSettings({ bgPreset: 'custom' });
+      void saveDockAssetToDb('wallpaper', blob ?? file, file.name).catch(() => {});
       onToast('Фоновые обои загружены', 'success');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Не удалось загрузить обои', 'error');
@@ -459,8 +528,9 @@ export function DockEditor({
   const handleLoadIconImage = useCallback(
     async (file: File, target: 'overlay' | 'cutout' | 'bg') => {
       try {
-        const { img } = await loadImageFile(file);
+        const { img, blob } = await loadImageFile(file);
         if (target === 'overlay') {
+          dockSlotGenRef.current.iconOverlay += 1;
           setIconOverlayImg(img);
           setIconOverlayName(file.name);
           setActiveTab('icon');
@@ -478,18 +548,21 @@ export function DockEditor({
               overlayRotation: 0,
             };
           });
+          void saveDockAssetToDb('iconOverlay', blob ?? file, file.name).catch(() => {});
           onToast('PNG-слой добавлен на иконку и подогнан под форму', 'success');
         } else if (target === 'cutout') {
           setCutoutImg(img);
           setCutoutName(file.name);
           setCutoutOpen(true);
         } else {
+          dockSlotGenRef.current.iconBg += 1;
           setIconBgPhotoImg(img);
           setIconBgPhotoName(file.name);
           setActiveTab('icon');
           setIconSubTab('style');
           if (!isDesktop) setMobileSheetTab('icon');
           commitIconStyle({ bgMode: 'photo' });
+          void saveDockAssetToDb('iconBg', blob ?? file, file.name).catch(() => {});
           onToast('Фоновое изображение иконки загружено', 'success');
         }
       } catch (err) {
@@ -542,9 +615,10 @@ export function DockEditor({
   };
 
   const handleResetWallpaper = () => {
-    if (customBgUrl && customBgUrl.startsWith('blob:')) URL.revokeObjectURL(customBgUrl);
+    dockSlotGenRef.current.wallpaper += 1;
     setCustomBgUrl(null);
     setCustomBgName('');
+    void deleteDockAssetFromDb('wallpaper').catch(() => {});
     commitSettings({ bgPreset: 'neon' });
     onToast('Возвращены обои «Неон»', 'info');
   };
@@ -554,13 +628,15 @@ export function DockEditor({
 
   const handleLoadBarBgPhoto = async (file: File) => {
     try {
-      const { img } = await loadImageFile(file);
+      const { img, blob } = await loadImageFile(file);
+      dockSlotGenRef.current.barBg += 1;
       setBarBgPhotoImg(img);
       setBarBgPhotoName(file.name);
       setActiveTab('optics');
       setBarSubTab('style');
       if (!isDesktop) setMobileSheetTab('optics');
       commitBarStyle({ bgMode: 'photo' });
+      void saveDockAssetToDb('barBg', blob ?? file, file.name).catch(() => {});
       onToast('Фоновая текстура док-бара загружена', 'success');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Не удалось загрузить файл', 'error');
@@ -571,17 +647,12 @@ export function DockEditor({
     async (type: 'dock' | 'icon') => {
       setIsExporting(true);
       try {
-        const activePanelId = barStyle.panelId;
-        const panelImg =
-          type === 'dock' && barStyle.bgMode === 'panel'
-            ? (panelImages[activePanelId] ?? (await ensureDockPanelImage(activePanelId)))
-            : null;
         const blob = await exportDockOrIconPng(
           type,
           settings,
           iconBgPhotoImg,
           iconOverlayImg,
-          panelImg,
+          null,
           barBgPhotoImg
         );
         if (!blob) {
@@ -589,7 +660,11 @@ export function DockEditor({
           return;
         }
         const fileName = getDockExportFilename(type, settings);
-        triggerBlobDownload(blob, fileName);
+        const saved = await triggerBlobDownload(blob, fileName);
+        if (!saved) {
+          onToast('Не удалось сохранить PNG', 'error');
+          return;
+        }
         onToast(
           type === 'dock'
             ? `Скачан док-бар ${DOCK_CANVAS_W}×${DOCK_CANVAS_H} px PNG`
@@ -604,9 +679,6 @@ export function DockEditor({
     },
     [
       settings,
-      barStyle.bgMode,
-      barStyle.panelId,
-      panelImages,
       iconBgPhotoImg,
       iconOverlayImg,
       barBgPhotoImg,
@@ -618,17 +690,12 @@ export function DockEditor({
   const handleDownloadZip = async () => {
     setIsExporting(true);
     try {
-      const activePanelId = barStyle.panelId;
-      const panelImg =
-        barStyle.bgMode === 'panel'
-          ? (panelImages[activePanelId] ?? (await ensureDockPanelImage(activePanelId)))
-          : null;
       const dockUrl = exportDockOrIconDataUrl(
         'dock',
         settings,
         iconBgPhotoImg,
         iconOverlayImg,
-        panelImg,
+        null,
         barBgPhotoImg
       );
       const iconUrl = exportDockOrIconDataUrl(
@@ -636,15 +703,19 @@ export function DockEditor({
         settings,
         iconBgPhotoImg,
         iconOverlayImg,
-        panelImg,
+        null,
         barBgPhotoImg
       );
       const zip = createZipBlob([
         { name: getDockExportFilename('dock', settings), data: dataUrlToBytes(dockUrl) },
         { name: getDockExportFilename('icon', settings), data: dataUrlToBytes(iconUrl) },
       ]);
-      triggerBlobDownload(zip, `dock_studio_${settings.mode}.zip`);
-      onToast(`ZIP-набор (Док ${DOCK_CANVAS_W}×${DOCK_CANVAS_H} + Иконка ${iconSize}×${iconSize}) скачан`, 'success');
+      const saved = await triggerBlobDownload(zip, `dock_studio_${settings.mode}.zip`);
+      if (saved) {
+        onToast(`ZIP-набор (Док ${DOCK_CANVAS_W}×${DOCK_CANVAS_H} + Иконка ${iconSize}×${iconSize}) скачан`, 'success');
+      } else {
+        onToast('Не удалось сохранить ZIP-архив', 'error');
+      }
     } catch {
       onToast('Не удалось собрать ZIP-архив', 'error');
     } finally {
@@ -703,7 +774,7 @@ export function DockEditor({
 
   const activePanelPreset =
     DOCK_PANEL_PRESETS.find((p) => p.id === barStyle.panelId) ?? DOCK_PANEL_PRESETS[0];
-  const activePanelImg = panelImages[barStyle.panelId];
+  const activePanelImg: HTMLImageElement | null = null;
 
   // Render live styled dock bar canvas when using PNG panels, live gradients, solid colors, or custom photos
   useEffect(() => {
@@ -842,10 +913,13 @@ export function DockEditor({
           barBgPhotoName={barBgPhotoName}
           onCommitSettings={(patch) => commitSettings(patch)}
           onCommitBarStyle={(patch) => commitBarStyle(patch)}
+          onApplyPanelPreset={handleApplyPanelPreset}
           onApplyGlassPreset={applyGlassPreset}
           onResetBarStyle={() => {
+            dockSlotGenRef.current.barBg += 1;
             setBarBgPhotoImg(null);
             setBarBgPhotoName('');
+            void deleteDockAssetFromDb('barBg').catch(() => {});
             commitBarStyle({
               ...DEFAULT_DOCK_BAR_STYLE,
               referenceGradient: {
@@ -861,8 +935,10 @@ export function DockEditor({
           }}
           onPickBarBgPhoto={() => barBgPhotoInputRef.current?.click()}
           onClearBarBgPhoto={() => {
+            dockSlotGenRef.current.barBg += 1;
             setBarBgPhotoImg(null);
             setBarBgPhotoName('');
+            void deleteDockAssetFromDb('barBg').catch(() => {});
             commitBarStyle({ bgMode: 'glass' });
           }}
         />
@@ -959,14 +1035,18 @@ export function DockEditor({
           }}
           onPickBgPhoto={() => iconBgPhotoInputRef.current?.click()}
           onClearBgPhoto={() => {
+            dockSlotGenRef.current.iconBg += 1;
             setIconBgPhotoImg(null);
             setIconBgPhotoName('');
+            void deleteDockAssetFromDb('iconBg').catch(() => {});
             commitIconStyle({ bgMode: 'glass' });
           }}
           onPickOverlay={() => iconOverlayInputRef.current?.click()}
           onClearOverlay={() => {
+            dockSlotGenRef.current.iconOverlay += 1;
             setIconOverlayImg(null);
             setIconOverlayName('');
+            void deleteDockAssetFromDb('iconOverlay').catch(() => {});
           }}
           onOpenCutout={openCutoutModal}
           onPickCutoutOther={() => iconCutoutInputRef.current?.click()}
@@ -1031,12 +1111,16 @@ export function DockEditor({
           <button
             type="button"
             onClick={() => {
+              dockSlotGenRef.current.barBg += 1;
+              dockSlotGenRef.current.iconBg += 1;
+              dockSlotGenRef.current.iconOverlay += 1;
               setBarBgPhotoImg(null);
               setBarBgPhotoName('');
               setIconBgPhotoImg(null);
               setIconBgPhotoName('');
               setIconOverlayImg(null);
               setIconOverlayName('');
+              void clearDockAssetsFromDb(['barBg', 'iconBg', 'iconOverlay']).catch(() => {});
               commitSettings({
                 ...DEFAULT_DOCK_SETTINGS,
                 barStyle: {
@@ -1201,10 +1285,10 @@ export function DockEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="dock-stage-section"
-          className={`dock-preview-static relative border overflow-hidden transition-colors flex flex-col items-center justify-center ${
+          className={`dock-preview-static relative border touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:gap-1.5 lg:rounded-2xl lg:p-6 lg:gap-5'
-              : 'rounded-2xl p-4 sm:p-6 gap-4 sm:gap-5'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
+              : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
               ? 'border-blue-500 ring-2 ring-blue-500/35'
@@ -1214,6 +1298,12 @@ export function DockEditor({
         >
           {/* Subtle readability scrim at corners */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/25" />
+
+          <div
+            className={`relative z-10 w-full my-auto flex flex-col items-center ${
+              mobileSheetTab ? 'max-lg:gap-1.5 lg:gap-5' : 'gap-4 sm:gap-5'
+            }`}
+          >
 
           {/* Icon Preview */}
           <div
@@ -1270,8 +1360,8 @@ export function DockEditor({
                     commitIconStyle({ bgPhotoX: 0, bgPhotoY: 0 });
                   }
                 }}
-                className={`relative z-10 w-full h-full block touch-none select-none ${
-                  canDragIcon ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                className={`relative z-10 w-full h-full block select-none ${
+                  canDragIcon ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
                 }`}
               />
             </div>
@@ -1353,14 +1443,15 @@ export function DockEditor({
                       onDoubleClick={() => {
                         if (canDragBarBg) commitBarStyle({ bgPhotoX: 0, bgPhotoY: 0 });
                       }}
-                      className={`relative z-10 w-full h-full block touch-none select-none ${
-                        canDragBarBg ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                      className={`relative z-10 w-full h-full block select-none ${
+                        canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
                       }`}
                     />
                   </div>
                 )}
               </div>
             </div>
+          </div>
           </div>
 
         </section>
@@ -1591,6 +1682,7 @@ export function DockEditor({
         sourceName={cutoutName}
         onClose={() => setCutoutOpen(false)}
         onApply={(img, fileName) => {
+          dockSlotGenRef.current.iconOverlay += 1;
           setIconOverlayImg(img);
           setIconOverlayName(fileName);
           setActiveTab('icon');
@@ -1608,6 +1700,9 @@ export function DockEditor({
               overlayRotation: 0,
             };
           });
+          void imageToPngBlob(img)
+            .then((pngBlob) => saveDockAssetToDb('iconOverlay', pngBlob, fileName))
+            .catch(() => {});
           onToast('Объект вырезан и подогнан под форму иконки', 'success');
         }}
       />

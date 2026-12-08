@@ -397,25 +397,39 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun sanitizeExportFileName(raw: String, fallback: String = "CoverStudio_export"): String {
+        val cleaned = raw
+            .trim()
+            .replace(Regex("[\\u0000-\\u001F\\u007F/\\\\?%*:|\"<>]"), "_")
+            .replace(Regex("\\s+"), "_")
+            .replace(Regex("_+"), "_")
+            .trim('.', '_', '-', ' ')
+            .replace("..", "_")
+            .take(120)
+        return if (cleaned.isBlank() || cleaned.all { it == '_' }) fallback else cleaned
+    }
+
     inner class DownloadBridge {
         @JavascriptInterface
-        fun saveDataUrl(fileName: String, dataUrl: String) {
-            try {
+        fun saveDataUrl(fileName: String, dataUrl: String): Boolean {
+            return try {
                 val comma = dataUrl.indexOf(',')
-                if (comma < 0) return
+                if (comma < 0) return false
                 val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-                val mime = Regex("data:([^;]+)").find(dataUrl)?.groupValues?.get(1)
+                if (bytes.isEmpty()) return false
+                val mime = Regex("data:([^;,]+)").find(dataUrl)?.groupValues?.get(1)
                     ?: "application/octet-stream"
-                val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    .ifBlank { "CoverStudio_export" }
+                val safeName = sanitizeExportFileName(fileName)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     saveViaMediaStoreDownloads(safeName, mime, bytes)
                 } else {
                     saveLegacyApi23To28(safeName, mime, bytes)
                 }
+                true
             } catch (e: Exception) {
                 showToast("Ошибка сохранения: ${e.message}")
+                false
             }
         }
     }

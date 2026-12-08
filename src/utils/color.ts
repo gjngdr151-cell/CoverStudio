@@ -170,11 +170,16 @@ export function extractPaletteFromImage(img: HTMLImageElement): [string, string,
   const c = document.createElement('canvas');
   c.width = 48;
   c.height = 48;
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return ['#6d4aff', '#eef2ff', '#111827'];
-  ctx.drawImage(img, 0, 0, 48, 48);
-  const data = ctx.getImageData(0, 0, 48, 48).data;
-  return extractPaletteFromPixels(data);
+  try {
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return ['#6d4aff', '#eef2ff', '#111827'];
+    ctx.drawImage(img, 0, 0, 48, 48);
+    const data = ctx.getImageData(0, 0, 48, 48).data;
+    return extractPaletteFromPixels(data);
+  } finally {
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
 export function roundedRectPath(
@@ -696,33 +701,46 @@ export function generateGradientImage(options: {
     const canvas = document.createElement('canvas');
     canvas.width = 1000;
     canvas.height = 1000;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      reject(new Error('Canvas недоступен'));
+    let seed = 0;
+    let paletteIndex: number | null = null;
+    let dataUrl = '';
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas недоступен'));
+        return;
+      }
+
+      seed = Number.isFinite(options.seed)
+        ? (options.seed as number)
+        : Math.floor(Math.random() * 2147483646) + 1;
+
+      paletteIndex = options.paletteIndex ?? null;
+      if (options.referenceConfig && options.referenceConfig.style !== 'classic') {
+        renderLiveGradient(ctx, options.referenceConfig, seed);
+      } else {
+        paletteIndex = drawClassicGradient(
+          ctx,
+          options.settings,
+          seed,
+          options.paletteIndex,
+          options.customPalette
+        );
+      }
+
+      dataUrl = canvas.toDataURL('image/png');
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('Не удалось создать изображение градиента'));
       return;
-    }
-
-    const seed = Number.isFinite(options.seed)
-      ? (options.seed as number)
-      : Math.floor(Math.random() * 2147483646) + 1;
-
-    let paletteIndex = options.paletteIndex ?? null;
-    if (options.referenceConfig && options.referenceConfig.style !== 'classic') {
-      renderLiveGradient(ctx, options.referenceConfig, seed);
-    } else {
-      paletteIndex = drawClassicGradient(
-        ctx,
-        options.settings,
-        seed,
-        options.paletteIndex,
-        options.customPalette
-      );
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
 
     const img = new Image();
     img.onload = () => resolve({ img, seed, paletteIndex });
     img.onerror = () => reject(new Error('Не удалось создать изображение градиента'));
-    img.src = canvas.toDataURL('image/png');
+    img.src = dataUrl;
   });
 }
 

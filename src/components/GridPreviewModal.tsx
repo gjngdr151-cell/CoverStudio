@@ -44,13 +44,17 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
 
   if (!open) return null;
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!canvasRef.current) return;
-    triggerDataUrlDownload(
+    const saved = await triggerDataUrlDownload(
       canvasRef.current.toDataURL('image/png'),
       'cover_studio_grid_3x3_2160px.png'
     );
-    onNotify('Коллаж 3×3 сохранён (2160×2160)', 'success');
+    if (saved) {
+      onNotify('Коллаж 3×3 сохранён (2160×2160)', 'success');
+    } else {
+      onNotify('Не удалось сохранить коллаж', 'error');
+    }
   };
 
   const handleShare = async () => {

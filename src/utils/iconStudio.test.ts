@@ -19,6 +19,7 @@ import {
   removeIconLayer,
   reorderIconLayer,
   sanitizeIconDocument,
+  sanitizeIconSettings,
   selectIconLayer,
   serializeIconProjectToJson,
   stepIconHistoryRedo,
@@ -31,11 +32,20 @@ import {
 } from './iconProjects';
 import {
   DEFAULT_ICON_SETTINGS,
+  ICON_PLATE_BORDER_ALT_SRC,
+  ICON_PLATE_BORDER_SRC,
+  MAGICOS_REF_CANVAS_PX,
+  MAGICOS_REF_MARGIN_PX,
+  MAGICOS_REF_SURFACE_PX,
+  MAGICOS_SUPERELLIPSE_EXP,
+  computeIconSurfaceRect,
   exportIconDataUrl,
   renderIconCanvas,
   renderIconDocumentCanvas,
+  resolveProceduralPlate,
 } from './iconRenderer';
 import {
+  DOCK_ASSETS_STORE_NAME,
   ICON_ASSETS_STORE_NAME,
   ICON_PROJECTS_STORE_NAME,
   ICON_STYLES_STORE_NAME,
@@ -47,13 +57,14 @@ import {
   applyStudioDbUpgrade,
 } from './storage';
 
-test('IndexedDB schema constants and additive v1->v2 migration preserve workspace store', () => {
+test('IndexedDB schema constants and additive v1->v2->v3 migration preserve existing stores', () => {
   assert.equal(STUDIO_DB_NAME, 'cover-generator-projects');
-  assert.equal(STUDIO_DB_VERSION, 2);
+  assert.equal(STUDIO_DB_VERSION, 3);
   assert.equal(WORKSPACE_STORE_NAME, 'workspace');
   assert.equal(ICON_PROJECTS_STORE_NAME, 'icon_projects');
   assert.equal(ICON_STYLES_STORE_NAME, 'icon_styles');
   assert.equal(ICON_ASSETS_STORE_NAME, 'icon_assets');
+  assert.equal(DOCK_ASSETS_STORE_NAME, 'dock_assets');
 
   // Simulate an existing v1 database that already has 'workspace' with saved cover data
   const stores = new Map<string, { keyPath?: unknown; indexes: { name: string; keyPath: string }[] }>();
@@ -84,9 +95,11 @@ test('IndexedDB schema constants and additive v1->v2 migration preserve workspac
   assert.ok(stores.has(ICON_PROJECTS_STORE_NAME));
   assert.ok(stores.has(ICON_STYLES_STORE_NAME));
   assert.ok(stores.has(ICON_ASSETS_STORE_NAME));
+  assert.ok(stores.has(DOCK_ASSETS_STORE_NAME));
   assert.equal(stores.get(ICON_PROJECTS_STORE_NAME)?.keyPath, 'id');
   assert.equal(stores.get(ICON_STYLES_STORE_NAME)?.keyPath, 'id');
   assert.equal(stores.get(ICON_ASSETS_STORE_NAME)?.keyPath, 'id');
+  assert.equal(stores.get(DOCK_ASSETS_STORE_NAME)?.keyPath, 'key');
   assert.deepEqual(stores.get(ICON_PROJECTS_STORE_NAME)?.indexes, [
     { name: 'by_updatedAt', keyPath: 'updatedAt' },
   ]);
@@ -94,7 +107,7 @@ test('IndexedDB schema constants and additive v1->v2 migration preserve workspac
     { name: 'by_updatedAt', keyPath: 'updatedAt' },
   ]);
 
-  // Idempotent on subsequent upgrade checks
+  // Idempotent on subsequent upgrade checks (including v2 -> v3 where icon_* already exist)
   assert.doesNotThrow(() => applyStudioDbUpgrade(mockDb));
 });
 
@@ -582,4 +595,104 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
   } finally {
     globalThis.document = origDoc;
   }
+});
+
+test('Stage 1: MagicOS 8 icon surface geometry preserves 184/192 safe margin and exact export dimensions', () => {
+  assert.equal(DEFAULT_ICON_SETTINGS.shape, 'magicos');
+  assert.equal(MAGICOS_REF_CANVAS_PX, 192);
+  assert.equal(MAGICOS_REF_SURFACE_PX, 184);
+  assert.equal(MAGICOS_REF_MARGIN_PX, 4);
+  assert.equal(MAGICOS_SUPERELLIPSE_EXP, 2.58);
+
+  const r192 = computeIconSurfaceRect(192, 'magicos', 0);
+  assert.equal(r192.fullSize, 192);
+  assert.equal(r192.padPx, 4);
+  assert.equal(r192.innerSize, 184);
+
+  const r384 = computeIconSurfaceRect(384, 'magicos', 0);
+  assert.equal(r384.fullSize, 384);
+  assert.equal(r384.padPx, 8);
+  assert.equal(r384.innerSize, 368);
+
+  const r500 = computeIconSurfaceRect(500, 'magicos', 0);
+  assert.equal(r500.fullSize, 500);
+  assert.equal(r500.padPx, 10);
+  assert.equal(r500.innerSize, 480);
+
+  // Additional user padding adds on top of calibrated MagicOS margin
+  const r192Padded = computeIconSurfaceRect(192, 'magicos', 10);
+  assert.ok(r192Padded.padPx > r192.padPx);
+  assert.equal(r192Padded.innerSize, 192 - r192Padded.padPx * 2);
+
+  // Legacy shapes keep 0 base inset when user padding is 0
+  const legacySquircle = computeIconSurfaceRect(500, 'squircle', 0);
+  assert.equal(legacySquircle.padPx, 0);
+  assert.equal(legacySquircle.innerSize, 500);
+});
+
+test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy presets, and sanitizes inputs', () => {
+  assert.equal(ICON_PLATE_BORDER_SRC, '');
+  assert.equal(ICON_PLATE_BORDER_ALT_SRC, '');
+
+  // Legacy preset fallbacks work cleanly for older projects and Dock Bar
+  const neonLegacy = resolveProceduralPlate({ ...DEFAULT_ICON_SETTINGS, platePreset: 'neon', plateMaterial: undefined, plateFillMode: undefined, plateColor: undefined, plateGradientFrom: undefined, plateGradientTo: undefined, plateGradientAngle: undefined });
+  assert.equal(neonLegacy.material, 'neon');
+  assert.equal(neonLegacy.fillMode, 'gradient');
+
+  const titaniumLegacy = resolveProceduralPlate({ ...DEFAULT_ICON_SETTINGS, platePreset: 'titanium', plateMaterial: undefined });
+  assert.equal(titaniumLegacy.material, 'metallic');
+
+  const ceramicLegacy = resolveProceduralPlate({ ...DEFAULT_ICON_SETTINGS, platePreset: 'ceramic', plateMaterial: undefined, plateFillMode: undefined });
+  assert.equal(ceramicLegacy.material, 'matte');
+  assert.equal(ceramicLegacy.fillMode, 'solid');
+
+  // Explicit procedural settings override legacy presets
+  const custom = resolveProceduralPlate({
+    ...DEFAULT_ICON_SETTINGS,
+    plateShape: 'rounded',
+    plateRadius: 72, // clamps to 50
+    plateFillMode: 'gradient',
+    plateGradientType: 'radial',
+    plateGradientFrom: '#ff0088',
+    plateGradientTo: '#00ccff',
+    plateGradientAngle: 405, // wraps to 45
+    plateMaterial: 'glass',
+    plateMode: 'frame',
+    plateTintEnabled: false,
+  });
+  assert.equal(custom.plateShape, 'rounded');
+  assert.equal(custom.radiusPct, 50);
+  assert.equal(custom.gradType, 'radial');
+  assert.equal(custom.gradAngle, 45);
+  assert.equal(custom.material, 'glass');
+  assert.equal(custom.mode, 'frame');
+
+  // sanitizeIconSettings accepts magicos + valid procedural params and safely clamps bad input
+  const sanitized = sanitizeIconSettings({
+    shape: 'magicos',
+    plateShape: 'rounded',
+    plateRadius: -20,
+    plateFillMode: 'solid',
+    plateColor: '#123456',
+    plateGradientType: 'invalid_type',
+    plateGradientAngle: 999,
+    plateMaterial: 'volume',
+  });
+  assert.equal(sanitized.shape, 'magicos');
+  assert.equal(sanitized.plateShape, 'rounded');
+  assert.equal(sanitized.plateRadius, 0);
+  assert.equal(sanitized.plateFillMode, 'solid');
+  assert.equal(sanitized.plateColor, '#123456');
+  assert.equal(sanitized.plateGradientType, DEFAULT_ICON_SETTINGS.plateGradientType);
+  assert.equal(sanitized.plateGradientAngle, 360);
+  assert.equal(sanitized.plateMaterial, 'volume');
+
+  const badMaterial = sanitizeIconSettings({
+    plateShape: 'unknown_shape',
+    plateMaterial: 'plastic',
+    plateFillMode: 'pattern',
+  });
+  assert.equal(badMaterial.plateShape, DEFAULT_ICON_SETTINGS.plateShape);
+  assert.equal(badMaterial.plateMaterial, DEFAULT_ICON_SETTINGS.plateMaterial);
+  assert.equal(badMaterial.plateFillMode, DEFAULT_ICON_SETTINGS.plateFillMode);
 });

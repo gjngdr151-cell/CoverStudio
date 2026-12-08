@@ -8,7 +8,18 @@ import {
   hexToRgb,
   rgbToHex,
 } from './color';
-import { buildAnalogFilmPlan, resolveFilmTextureSeed } from './coverRenderer';
+import {
+  applyDuotoneToBuffer,
+  applyFilmGrainStrip,
+  buildAnalogFilmPlan,
+  computeGrainRefDims,
+  computeLiquidGlassEdgeMaskAlpha,
+  GRAIN_REF_WIDTH,
+  LIQUID_GLASS_EXPORT_MAX_PIXELS,
+  LIQUID_GLASS_PREVIEW_MAX_WIDTH,
+  resolveFilmTextureSeed,
+  resolveLiquidGlassDims,
+} from './coverRenderer';
 import {
   COVER_STUDIO_WAVE_SVG_PATH,
   COVER_STUDIO_WAVE_VIEWBOX,
@@ -24,11 +35,17 @@ import {
   DOCK_CANVAS_W,
   DOCK_ICON_SIZE,
   DOCK_LIQUID_PRESET,
+  DOCK_PANEL_GROUPS,
   DOCK_PANEL_PRESETS,
+  buildHarmonizedDockSettings,
+  capsuleRadiusToIconShape,
   computeDockGlassVars,
   getDockExportFilename,
   getDockIconRadius,
+  iconShapeToCapsuleRadius,
   sanitizeDockSettings,
+  syncBarPatchToDockSettings,
+  syncIconPatchToDockSettings,
 } from './dockRenderer';
 import {
   DEFAULT_ICON_SETTINGS,
@@ -68,10 +85,24 @@ import {
   sanitizeLiquidArtState,
 } from './liquidArt3d';
 import {
+  DOCK_ASSETS_STORE_NAME,
+  ICON_ASSETS_STORE_NAME,
+  ICON_PROJECTS_STORE_NAME,
+  ICON_STYLES_STORE_NAME,
+  MAX_COVERS,
+  STUDIO_DB_VERSION,
+  WORKSPACE_STORE_NAME,
+  applyStudioDbUpgrade,
+  canAddCover,
   createCoalescedSaveRunner,
+  getRemainingCoverSlots,
+  hydrateProjectPayload,
   isQuotaExceededError,
+  planCoverPhotoAddition,
   sanitizeLiquidLayerTransform,
+  selectDownscaleMime,
 } from './storage';
+import { getCachedLiveThumb } from './uiConstants';
 import {
   buildLiquidLayerFilterString,
   cloneLiquidLayerEffects,
@@ -80,7 +111,24 @@ import {
   resolveLiquidEffectFlags,
   sanitizeLiquidLayerEffects,
 } from './liquidLayerEffects';
-import { buildZipBytes, sanitizeFilename } from './zip';
+import {
+  buildZipBytes,
+  crc32,
+  createZipBlob,
+  dataUrlToBytes,
+  sanitizeFilename,
+  triggerBlobDownload,
+  triggerDataUrlDownload,
+} from './zip';
+import {
+  CANVAS_GESTURE_DEADZONE_PX,
+  type CanvasGestureSnapshot,
+  collectRevocableBlobUrls,
+  exceedsDragDeadzone,
+  exceedsPinchDeadzone,
+  hasCanvasGestureChanged,
+  hasUncommittedCoverText,
+} from './coverHistoryHelpers';
 
 test('color helpers clamp, parse, adjust, and pick contrast tone', () => {
   assert.equal(clamp(150, 0, 100), 100);
@@ -440,7 +488,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(styledSanitized.iconStyle.referenceGradient.softness, 20);
   assert.equal(styledSanitized.iconStyle.referenceGradient.intensity, 150);
 
-  assert.equal(DOCK_PANEL_PRESETS.length, 8);
+  assert.equal(DOCK_PANEL_PRESETS.length, 13);
   assert.ok(DOCK_PANEL_PRESETS.every((p) => p.box.w > 0));
 
   const panelDockName = getDockExportFilename('dock', {
@@ -913,4 +961,1012 @@ test('createCoalescedSaveRunner skips unchanged state, coalesces concurrent edit
   assert.equal(recovered, true);
   assert.equal(runner.hasPending(), false);
   assert.equal(successCalls, 2);
+});
+
+test('Stage 2: cover limit helpers enforce max 9 strictly without overwriting legacy >9 projects', () => {
+  assert.equal(MAX_COVERS, 9);
+
+  assert.equal(getRemainingCoverSlots(0), 9);
+  assert.equal(getRemainingCoverSlots(5), 4);
+  assert.equal(getRemainingCoverSlots(9), 0);
+  assert.equal(getRemainingCoverSlots(12), 0);
+  assert.equal(getRemainingCoverSlots(-3), 9);
+
+  assert.equal(canAddCover(0, 1), true);
+  assert.equal(canAddCover(8, 1), true);
+  assert.equal(canAddCover(9, 1), false);
+  assert.equal(canAddCover(12, 1), false);
+  assert.equal(canAddCover(7, 2), true);
+  assert.equal(canAddCover(7, 3), false);
+  assert.equal(canAddCover(5, 0), false);
+
+  // Fresh project selecting 12 photos takes first 9
+  assert.deepEqual(planCoverPhotoAddition(0, 12), {
+    allowedCount: 9,
+    skippedCount: 3,
+    blocked: false,
+  });
+
+  // Project with 7 covers selecting 5 photos appends only 2 remaining slots
+  assert.deepEqual(planCoverPhotoAddition(7, 5), {
+    allowedCount: 2,
+    skippedCount: 3,
+    blocked: false,
+  });
+
+  // Full project (9 covers) blocks adding more
+  assert.deepEqual(planCoverPhotoAddition(9, 1), {
+    allowedCount: 0,
+    skippedCount: 1,
+    blocked: true,
+  });
+
+  // Legacy project with 12 covers blocks adding more without deleting existing items
+  assert.deepEqual(planCoverPhotoAddition(12, 4), {
+    allowedCount: 0,
+    skippedCount: 4,
+    blocked: true,
+  });
+});
+
+test('Stage 2: hydrateProjectPayload preserves existing projects with more than 9 covers without truncation', async () => {
+  const origImage = globalThis.Image;
+  (globalThis as unknown as { Image: unknown }).Image = class MockImage {
+    public naturalWidth = 100;
+    public naturalHeight = 100;
+    public onload: (() => void) | null = null;
+    public onerror: (() => void) | null = null;
+    set src(_val: string) {
+      queueMicrotask(() => this.onload?.());
+    }
+  };
+
+  try {
+    const legacyItems = Array.from({ length: 12 }, (_, idx) => ({
+      id: `legacy_${idx + 1}`,
+      title: `Обложка ${idx + 1}`,
+      subtitle: '',
+      image: 'data:image/png;base64,iVBORw0KGgo=',
+      isPhoto: false,
+    }));
+
+    const hydrated = await hydrateProjectPayload({
+      version: 4,
+      settings: {},
+      items: legacyItems,
+    });
+
+    assert.equal(hydrated.items.length, 12);
+    assert.equal(hydrated.items[0].id, 'legacy_1');
+    assert.equal(hydrated.items[11].id, 'legacy_12');
+    assert.equal(canAddCover(hydrated.items.length, 1), false);
+    assert.equal(canAddCover(hydrated.items.length - 4, 1), true);
+  } finally {
+    globalThis.Image = origImage;
+  }
+});
+
+test('Stage 3 (M6): LUT crc32 matches IEEE 802.3 vector and chunked createZipBlob matches buildZipBytes byte-for-byte', async () => {
+  assert.equal(crc32(new Uint8Array(0)), 0x00000000);
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+
+  const fixedDate = new Date(2026, 11, 7, 15, 20, 10);
+  const entries = [
+    { name: '01_Ночной_Город.png', data: new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]) },
+    { name: '02_Синтвейв_2026.webp', data: new TextEncoder().encode('RIFF_MOCK_WEBP_PAYLOAD') },
+  ];
+  const expectedBytes = buildZipBytes(entries, fixedDate);
+  const blob = createZipBlob(entries, fixedDate);
+  assert.equal(blob.type, 'application/zip');
+  const blobBytes = new Uint8Array(await blob.arrayBuffer());
+  assert.deepEqual(blobBytes, expectedBytes);
+
+  // Empty / malformed data URLs yield 0 bytes so empty PNGs are rejected
+  assert.equal(dataUrlToBytes('').length, 0);
+  assert.equal(dataUrlToBytes('invalid').length, 0);
+  assert.equal(dataUrlToBytes('data:image/png;base64,').length, 0);
+});
+
+test('Stage 3 (H3): triggerBlobDownload and triggerDataUrlDownload propagate Android bridge status and FileReader errors', async () => {
+  const origWindow = globalThis.window;
+  const origFileReader = globalThis.FileReader;
+  let lastSavedName = '';
+  let bridgeReturn: boolean | void = true;
+  let bridgeThrows = false;
+  let readerMode: 'ok' | 'error' | 'abort' = 'ok';
+
+  (globalThis as unknown as { window: unknown }).window = {
+    AndroidDownload: {
+      saveDataUrl(name: string, _url: string) {
+        lastSavedName = name;
+        if (bridgeThrows) throw new Error('disk full');
+        return bridgeReturn;
+      },
+    },
+  };
+
+  (globalThis as unknown as { FileReader: unknown }).FileReader = class MockFileReader {
+    public result: string | null = null;
+    public onload: (() => void) | null = null;
+    public onerror: (() => void) | null = null;
+    public onabort: (() => void) | null = null;
+    readAsDataURL(_blob: Blob) {
+      queueMicrotask(() => {
+        if (readerMode === 'error') {
+          this.onerror?.();
+        } else if (readerMode === 'abort') {
+          this.onabort?.();
+        } else {
+          this.result = 'data:application/zip;base64,UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==';
+          this.onload?.();
+        }
+      });
+    }
+  };
+
+  try {
+    // Rejects empty dataUrl immediately
+    assert.equal(await triggerDataUrlDownload('', 'empty.png'), false);
+
+    // Preserves Cyrillic filename passed to AndroidDownload bridge
+    bridgeReturn = true;
+    assert.equal(
+      await triggerDataUrlDownload('data:image/png;base64,iVBORw==', 'Мой_Альбом.png'),
+      true
+    );
+    assert.equal(lastSavedName, 'Мой_Альбом.png');
+
+    // Legacy void bridge (returns undefined) remains compatible
+    bridgeReturn = undefined;
+    assert.equal(
+      await triggerDataUrlDownload('data:image/png;base64,iVBORw==', 'legacy.png'),
+      true
+    );
+
+    // Bridge returning false reports failure
+    bridgeReturn = false;
+    assert.equal(
+      await triggerDataUrlDownload('data:image/png;base64,iVBORw==', 'fail.png'),
+      false
+    );
+
+    // Bridge throwing reports failure
+    bridgeThrows = true;
+    assert.equal(
+      await triggerDataUrlDownload('data:image/png;base64,iVBORw==', 'throw.png'),
+      false
+    );
+    bridgeThrows = false;
+
+    // Blob download waits for FileReader and handles success / bridge false / onerror / onabort
+    const zipBlob = new Blob([new Uint8Array([80, 75, 5, 6])], { type: 'application/zip' });
+    bridgeReturn = true;
+    readerMode = 'ok';
+    assert.equal(await triggerBlobDownload(zipBlob, 'Набор_иконок.zip'), true);
+    assert.equal(lastSavedName, 'Набор_иконок.zip');
+
+    bridgeReturn = false;
+    assert.equal(await triggerBlobDownload(zipBlob, 'Набор_иконок.zip'), false);
+
+    bridgeReturn = true;
+    readerMode = 'error';
+    assert.equal(await triggerBlobDownload(zipBlob, 'Набор_иконок.zip'), false);
+
+    readerMode = 'abort';
+    assert.equal(await triggerBlobDownload(zipBlob, 'Набор_иконок.zip'), false);
+  } finally {
+    (globalThis as unknown as { window: unknown }).window = origWindow;
+    (globalThis as unknown as { FileReader: unknown }).FileReader = origFileReader;
+  }
+});
+
+test('selectDownscaleMime preserves alpha for transparent formats and keeps JPEG for photos (M4)', () => {
+  assert.deepEqual(selectDownscaleMime('image/png'), { mime: 'image/png' });
+  assert.deepEqual(selectDownscaleMime('image/webp'), { mime: 'image/webp', quality: 0.92 });
+  assert.deepEqual(selectDownscaleMime('image/gif'), { mime: 'image/png' });
+  assert.deepEqual(selectDownscaleMime('image/avif'), { mime: 'image/png' });
+  assert.deepEqual(selectDownscaleMime('image/svg+xml'), { mime: 'image/png' });
+  assert.deepEqual(selectDownscaleMime(''), { mime: 'image/png' });
+  assert.deepEqual(selectDownscaleMime('image/jpeg'), { mime: 'image/jpeg', quality: 0.92 });
+  assert.deepEqual(selectDownscaleMime('IMAGE/JPG'), { mime: 'image/jpeg', quality: 0.92 });
+});
+
+test('applyStudioDbUpgrade v2->v3 adds dock_assets without touching existing workspace/icon stores (H2)', () => {
+  assert.equal(STUDIO_DB_VERSION, 3);
+  const existing = new Set<string>([
+    WORKSPACE_STORE_NAME,
+    ICON_PROJECTS_STORE_NAME,
+    ICON_STYLES_STORE_NAME,
+    ICON_ASSETS_STORE_NAME,
+  ]);
+  const created: { name: string; keyPath: unknown }[] = [];
+
+  applyStudioDbUpgrade({
+    objectStoreNames: { contains: (name) => existing.has(name) },
+    createObjectStore: (name, options) => {
+      if (existing.has(name)) {
+        throw new Error(`Unexpected overwrite of store ${name}`);
+      }
+      existing.add(name);
+      created.push({ name, keyPath: options?.keyPath });
+      return { createIndex: () => {} };
+    },
+  });
+
+  assert.deepEqual(created, [{ name: DOCK_ASSETS_STORE_NAME, keyPath: 'key' }]);
+});
+
+test('hydrateProjectPayload decodes sequentially and revokes created objectUrls on error (L2)', async () => {
+  const origImage = globalThis.Image;
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+
+  const createdUrls: string[] = [];
+  const revokedUrls: string[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let seq = 0;
+
+  URL.createObjectURL = () => {
+    const u = `blob:mock_${++seq}`;
+    createdUrls.push(u);
+    return u;
+  };
+  URL.revokeObjectURL = (u: string) => {
+    revokedUrls.push(u);
+  };
+
+  class MockImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    naturalWidth = 100;
+    naturalHeight = 100;
+    private _src = '';
+    get src() {
+      return this._src;
+    }
+    set src(val: string) {
+      this._src = val;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      queueMicrotask(() => {
+        inFlight -= 1;
+        this.onload?.();
+      });
+    }
+  }
+
+  (globalThis as unknown as { Image: unknown }).Image = MockImage;
+  try {
+    const validBlob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+    const layerBlob = new Blob([new Uint8Array([4, 5, 6])], { type: 'image/png' });
+
+    await assert.rejects(
+      hydrateProjectPayload({
+        version: 4,
+        settings: {},
+        items: [
+          { id: 'c1', image: validBlob, liquidLayer: { image: layerBlob } },
+          { id: 'c2', image: validBlob },
+          { id: 'c3', image: 'not-an-image' },
+        ],
+      }),
+      /Некорректное изображение в проекте/
+    );
+
+    assert.equal(maxInFlight, 1, 'hydrateProjectPayload should decode images sequentially');
+    assert.equal(createdUrls.length, 3);
+    assert.deepEqual(revokedUrls.sort(), [...createdUrls].sort());
+  } finally {
+    (globalThis as unknown as { Image: unknown }).Image = origImage;
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+  }
+});
+
+test('getCachedLiveThumb zeroes width and height of evicted canvas beyond 48 entries (L3)', () => {
+  const origDocument = globalThis.document;
+
+  const mockCtx = {
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData: () => {},
+    drawImage: () => {},
+    clearRect: () => {},
+    fillRect: () => {},
+    save: () => {},
+    restore: () => {},
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'high',
+    fillStyle: '',
+    globalCompositeOperation: 'source-over',
+    globalAlpha: 1,
+  };
+
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: (tag: string) => {
+      assert.equal(tag, 'canvas');
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => mockCtx,
+      };
+    },
+  };
+
+  try {
+    const thumbs: HTMLCanvasElement[] = [];
+    for (let i = 0; i < 50; i++) {
+      const hex = `#${i.toString(16).padStart(6, '0')}`;
+      const canvas = getCachedLiveThumb(
+        {
+          style: LIVE_GRADIENT_PRESETS[0].id,
+          colors: [hex, '#224466', '#112233'],
+          softness: 70,
+          intensity: 100,
+        },
+        12345
+      );
+      assert.ok(canvas);
+      thumbs.push(canvas);
+    }
+
+    assert.equal(thumbs[0].width, 0);
+    assert.equal(thumbs[0].height, 0);
+    assert.equal(thumbs[49].width, 96);
+    assert.equal(thumbs[49].height, 96);
+  } finally {
+    (globalThis as unknown as { document: unknown }).document = origDocument;
+  }
+});
+
+test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy IDs, exact geometry, and harmonize icon', () => {
+  const groupIds = DOCK_PANEL_GROUPS.map((g) => g.id);
+  assert.deepEqual(groupIds, ['ios', 'oneui', 'xiaomi', 'author']);
+
+  for (const g of groupIds) {
+    const members = DOCK_PANEL_PRESETS.filter((p) => p.group === g);
+    assert.ok(members.length >= 3, `expected >=3 presets in group ${g}, got ${members.length}`);
+  }
+
+  // Exact geometry (1024x318 canvas, capsule 33, 51, 958x224, r=78) and zero PNG src dependency
+  assert.equal(DOCK_CANVAS_W, 1024);
+  assert.equal(DOCK_CANVAS_H, 318);
+  assert.equal(DOCK_ICON_SIZE, 500);
+  for (const preset of DOCK_PANEL_PRESETS) {
+    assert.equal(preset.src, '', `preset ${preset.id} must be procedural (src === '')`);
+    assert.deepEqual(preset.box, { x: 33, y: 51, w: 958, h: 224, r: 78 });
+  }
+
+  // All 8 legacy preset IDs remain valid after sanitization
+  const legacyIds = [
+    'crystal',
+    'silverRim',
+    'smokyAcrylic',
+    'midnight',
+    'pearl',
+    'neon',
+    'aurora',
+    'titanium',
+  ] as const;
+  for (const id of legacyIds) {
+    const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
+    assert.equal(sanitized.barStyle.panelId, id);
+  }
+
+  // All 5 new preset IDs are also accepted
+  const newIds = ['iosFrost', 'iosDarkGlass', 'oneUiClean', 'oneUiDark', 'xiaomiCrystal'] as const;
+  for (const id of newIds) {
+    const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
+    assert.equal(sanitized.barStyle.panelId, id);
+  }
+
+  // buildHarmonizedDockSettings with syncIcon=true updates both bar and icon without touching size/bg/overlay
+  const base = sanitizeDockSettings({
+    iconSize: 384,
+    bgPreset: 'sunset',
+    iconStyle: {
+      ...DEFAULT_DOCK_ICON_STYLE,
+      overlayScale: 135,
+      overlayX: 12,
+      overlayY: -8,
+      solidColor: '#111111',
+    },
+  });
+
+  const synced = buildHarmonizedDockSettings(base, 'oneUiClean', true);
+  assert.equal(synced.barStyle.bgMode, 'panel');
+  assert.equal(synced.barStyle.panelId, 'oneUiClean');
+  assert.equal(synced.iconSize, 384);
+  assert.equal(synced.bgPreset, base.bgPreset);
+  assert.equal(synced.iconStyle.overlayScale, 135);
+  assert.equal(synced.iconStyle.overlayX, 12);
+  assert.equal(synced.iconStyle.overlayY, -8);
+  const oneUiPreset = DOCK_PANEL_PRESETS.find((p) => p.id === 'oneUiClean')!;
+  assert.equal(synced.iconStyle.solidColor, oneUiPreset.harmony.icon.solidColor);
+  assert.equal(synced.iconStyle.shape, oneUiPreset.harmony.icon.shape);
+
+  // buildHarmonizedDockSettings with syncIcon=false leaves iconStyle untouched
+  const unsynced = buildHarmonizedDockSettings(base, 'neon', false);
+  assert.equal(unsynced.barStyle.panelId, 'neon');
+  assert.deepEqual(unsynced.iconStyle, base.iconStyle);
+});
+
+test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters and is idempotent', () => {
+  // 1-to-1 shape <-> capsuleRadius preset round-trip
+  const pairs: [number, 'square' | 'magicos' | 'ios' | 'squircle' | 'circle'][] = [
+    [0, 'square'],
+    [20, 'magicos'],
+    [44, 'ios'],
+    [78, 'squircle'],
+    [112, 'circle'],
+  ];
+  for (const [radius, shape] of pairs) {
+    assert.equal(capsuleRadiusToIconShape(radius), shape);
+    assert.equal(iconShapeToCapsuleRadius(shape), radius);
+  }
+
+  const start = sanitizeDockSettings({
+    iconSize: 384,
+    bgPreset: 'sunset',
+    barStyle: {
+      ...DEFAULT_DOCK_BAR_STYLE,
+      panelId: 'crystal',
+      panelExtraBorder: true,
+      bgPhotoZoom: 128,
+      bgPhotoX: -14,
+      bgPhotoY: 9,
+      bgPhotoBlur: 6,
+      bgPhotoBrightness: 112,
+    },
+    iconStyle: {
+      ...DEFAULT_DOCK_ICON_STYLE,
+      padding: 12,
+      plateEnabled: true,
+      platePreset: 'border',
+      plateScale: 108,
+      plateBlur: 4,
+      overlayScale: 142,
+      overlayX: 17,
+      overlayY: -11,
+      overlayRotation: 15,
+      overlayOpacity: 88,
+      overlayShadow: 40,
+      bgPhotoZoom: 115,
+      bgPhotoX: 5,
+      bgPhotoY: -7,
+    },
+  });
+
+  // Bar -> Icon: every paired parameter
+  const grad: [string, string, string] = ['#112233', '#445566', '#778899'];
+  const fromBar = syncBarPatchToDockSettings(start, {
+    bgMode: 'solid',
+    capsuleRadius: 44,
+    solidColor: '#2244aa',
+    solidDepth: true,
+    rimGloss: 82,
+    panelOpacity: 76,
+    showLiquidGlass: false,
+    glassEdge: 64,
+    glassWave: 28,
+    panelTintEnabled: true,
+    panelTintColor: '#ff3366',
+    referenceGradient: {
+      style: LIVE_GRADIENT_PRESETS[0].id,
+      colors: grad,
+      softness: 65,
+      intensity: 115,
+    },
+  });
+
+  assert.equal(fromBar.iconStyle.bgMode, 'solid');
+  assert.equal(fromBar.iconStyle.shape, 'ios');
+  assert.equal(fromBar.iconStyle.solidColor, '#2244aa');
+  assert.equal(fromBar.iconStyle.solidDepth, true);
+  assert.equal(fromBar.iconStyle.rimGloss, 82);
+  assert.equal(fromBar.iconStyle.backgroundOpacity, 76);
+  assert.equal(fromBar.iconStyle.showLiquidGlass, false);
+  assert.equal(fromBar.iconStyle.glassEdge, 64);
+  assert.equal(fromBar.iconStyle.glassWave, 28);
+  assert.equal(fromBar.iconStyle.plateTintEnabled, true);
+  assert.equal(fromBar.iconStyle.plateTintColor, '#ff3366');
+  assert.deepEqual(fromBar.iconStyle.referenceGradient.colors, ['#112233', '#445566', '#778899']);
+  // Must deep-clone colors array (no shared reference between bar and icon)
+  assert.notEqual(fromBar.barStyle.referenceGradient.colors, fromBar.iconStyle.referenceGradient.colors);
+
+  // User data & unique icon fields untouched after Bar -> Icon sync
+  assert.equal(fromBar.iconSize, 384);
+  assert.equal(fromBar.bgPreset, start.bgPreset);
+  assert.equal(fromBar.iconStyle.padding, 12);
+  assert.equal(fromBar.iconStyle.plateEnabled, true);
+  assert.equal(fromBar.iconStyle.platePreset, 'border');
+  assert.equal(fromBar.iconStyle.plateScale, 108);
+  assert.equal(fromBar.iconStyle.plateBlur, 4);
+  assert.equal(fromBar.iconStyle.overlayScale, 142);
+  assert.equal(fromBar.iconStyle.overlayX, 17);
+  assert.equal(fromBar.iconStyle.overlayY, -11);
+  assert.equal(fromBar.iconStyle.overlayRotation, 15);
+  assert.equal(fromBar.iconStyle.overlayOpacity, 88);
+  assert.equal(fromBar.iconStyle.overlayShadow, 40);
+  assert.equal(fromBar.iconStyle.bgPhotoZoom, 115);
+  assert.equal(fromBar.iconStyle.bgPhotoX, 5);
+  assert.equal(fromBar.iconStyle.bgPhotoY, -7);
+
+  // Icon -> Bar: every paired parameter
+  const fromIcon = syncIconPatchToDockSettings(fromBar, {
+    bgMode: 'live',
+    shape: 'circle',
+    solidColor: '#192837',
+    solidDepth: false,
+    rimGloss: 45,
+    backgroundOpacity: 92,
+    showLiquidGlass: true,
+    glassEdge: 35,
+    glassWave: 72,
+    plateTintEnabled: false,
+    plateTintColor: '#00cc88',
+    referenceGradient: {
+      style: LIVE_GRADIENT_PRESETS[0].id,
+      colors: ['#aa0000', '#00aa00', '#0000aa'],
+      softness: 50,
+      intensity: 100,
+    },
+  });
+
+  assert.equal(fromIcon.barStyle.bgMode, 'live');
+  assert.equal(fromIcon.barStyle.capsuleRadius, 112);
+  assert.equal(fromIcon.barStyle.solidColor, '#192837');
+  assert.equal(fromIcon.barStyle.solidDepth, false);
+  assert.equal(fromIcon.barStyle.rimGloss, 45);
+  assert.equal(fromIcon.barStyle.panelOpacity, 92);
+  assert.equal(fromIcon.barStyle.showLiquidGlass, true);
+  assert.equal(fromIcon.barStyle.glassEdge, 35);
+  assert.equal(fromIcon.barStyle.glassWave, 72);
+  assert.equal(fromIcon.barStyle.panelTintEnabled, false);
+  assert.equal(fromIcon.barStyle.panelTintColor, '#00cc88');
+  assert.deepEqual(fromIcon.barStyle.referenceGradient.colors, ['#aa0000', '#00aa00', '#0000aa']);
+  assert.notEqual(fromIcon.barStyle.referenceGradient.colors, fromIcon.iconStyle.referenceGradient.colors);
+
+  // Unique bar fields & user photo adjustments untouched after Icon -> Bar sync
+  assert.equal(fromIcon.barStyle.panelId, 'crystal');
+  assert.equal(fromIcon.barStyle.panelExtraBorder, true);
+  assert.equal(fromIcon.barStyle.bgPhotoZoom, 128);
+  assert.equal(fromIcon.barStyle.bgPhotoX, -14);
+  assert.equal(fromIcon.barStyle.bgPhotoY, 9);
+  assert.equal(fromIcon.barStyle.bgPhotoBlur, 6);
+  assert.equal(fromIcon.barStyle.bgPhotoBrightness, 112);
+  assert.equal(fromIcon.iconSize, 384);
+  assert.equal(fromIcon.bgPreset, start.bgPreset);
+
+  // Dark Squircle preset harmonizes dock bar without resetting overlays or bar photo framing
+  const darkSquircle = syncIconPatchToDockSettings(fromIcon, {
+    shape: 'squircle',
+    bgMode: 'solid',
+    solidColor: '#1b1c1f',
+    solidDepth: true,
+    rimGloss: 75,
+    showLiquidGlass: false,
+    padding: 0,
+  });
+  assert.equal(darkSquircle.barStyle.bgMode, 'solid');
+  assert.equal(darkSquircle.barStyle.solidColor, '#1b1c1f');
+  assert.equal(darkSquircle.barStyle.solidDepth, true);
+  assert.equal(darkSquircle.barStyle.rimGloss, 75);
+  assert.equal(darkSquircle.barStyle.showLiquidGlass, false);
+  assert.equal(darkSquircle.barStyle.capsuleRadius, 78);
+  assert.equal(darkSquircle.iconStyle.padding, 0);
+  assert.equal(darkSquircle.iconStyle.overlayScale, 142);
+
+  // Idempotency (no cyclic drift when mirroring back)
+  const roundTrip = syncBarPatchToDockSettings(darkSquircle, {
+    bgMode: darkSquircle.barStyle.bgMode,
+    capsuleRadius: darkSquircle.barStyle.capsuleRadius,
+    solidColor: darkSquircle.barStyle.solidColor,
+    solidDepth: darkSquircle.barStyle.solidDepth,
+    rimGloss: darkSquircle.barStyle.rimGloss,
+    showLiquidGlass: darkSquircle.barStyle.showLiquidGlass,
+  });
+  assert.deepEqual(roundTrip.barStyle, darkSquircle.barStyle);
+  assert.deepEqual(roundTrip.iconStyle, darkSquircle.iconStyle);
+});
+
+test('Dock Bar <-> Icon sync protects user photos, overlays, unique settings, and all 13 presets', () => {
+  const base = sanitizeDockSettings({
+    iconSize: 500,
+    barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'glass' },
+    iconStyle: {
+      ...DEFAULT_DOCK_ICON_STYLE,
+      bgMode: 'solid',
+      overlayScale: 125,
+      overlayX: -22,
+      overlayY: 18,
+    },
+  });
+
+  // Switching bar to photo mode does NOT overwrite icon bgMode
+  const barPhoto = syncBarPatchToDockSettings(base, { bgMode: 'photo' });
+  assert.equal(barPhoto.barStyle.bgMode, 'photo');
+  assert.equal(barPhoto.iconStyle.bgMode, 'solid');
+
+  // Switching icon to photo mode does NOT overwrite bar bgMode
+  const iconPhoto = syncIconPatchToDockSettings(base, { bgMode: 'photo' });
+  assert.equal(iconPhoto.iconStyle.bgMode, 'photo');
+  assert.equal(iconPhoto.barStyle.bgMode, 'glass');
+
+  // Dragging bar photo leaves iconStyle reference untouched
+  const draggedBar = syncBarPatchToDockSettings(base, { bgPhotoX: 30, bgPhotoY: -15, bgPhotoZoom: 150 });
+  assert.equal(draggedBar.iconStyle, base.iconStyle);
+
+  // Dragging icon overlay / changing unique fields leaves barStyle reference untouched
+  const draggedIcon = syncIconPatchToDockSettings(base, {
+    overlayX: 40,
+    overlayY: -30,
+    overlayScale: 160,
+    overlayShadow: 80,
+    padding: 8,
+  });
+  assert.equal(draggedIcon.barStyle, base.barStyle);
+
+  // All 13 presets auto-harmonize via buildHarmonizedDockSettings (default syncIcon=true) and preserve overlays
+  for (const preset of DOCK_PANEL_PRESETS) {
+    const applied = buildHarmonizedDockSettings(base, preset.id);
+    assert.equal(applied.barStyle.bgMode, 'panel');
+    assert.equal(applied.barStyle.panelId, preset.id);
+    assert.equal(applied.iconStyle.shape, preset.harmony.icon.shape);
+    assert.equal(applied.iconStyle.bgMode, preset.harmony.icon.bgMode);
+    assert.equal(applied.iconStyle.solidColor, preset.harmony.icon.solidColor);
+    assert.equal(applied.iconStyle.overlayScale, 125);
+    assert.equal(applied.iconStyle.overlayX, -22);
+    assert.equal(applied.iconStyle.overlayY, 18);
+    assert.equal(applied.iconSize, 500);
+    assert.deepEqual(preset.box, { x: 33, y: 51, w: 958, h: 224, r: 78 });
+  }
+});
+
+test('Stage 5.11 (COV-01): hasUncommittedCoverText detects real title/subtitle edits and skips repeated blur or revert', () => {
+  const head = [
+    { id: 'c1', title: 'Midnight', subtitle: '2026' },
+    { id: 'c2', title: 'Dawn', subtitle: 'Lo-Fi' },
+  ];
+
+  // Unchanged -> false (no duplicate snapshot on blur)
+  assert.equal(hasUncommittedCoverText(head, head), false);
+  assert.equal(hasUncommittedCoverText(head, head, 'c1'), false);
+
+  // Title changed on c1 -> true for c1 and global, false for c2
+  const editedTitle = [
+    { id: 'c1', title: 'Midnight Tape', subtitle: '2026' },
+    { id: 'c2', title: 'Dawn', subtitle: 'Lo-Fi' },
+  ];
+  assert.equal(hasUncommittedCoverText(head, editedTitle, 'c1'), true);
+  assert.equal(hasUncommittedCoverText(head, editedTitle, 'c2'), false);
+  assert.equal(hasUncommittedCoverText(head, editedTitle), true);
+
+  // Subtitle changed on c2 -> true
+  const editedSub = [
+    { id: 'c1', title: 'Midnight', subtitle: '2026' },
+    { id: 'c2', title: 'Dawn', subtitle: 'Ambient' },
+  ];
+  assert.equal(hasUncommittedCoverText(head, editedSub, 'c2'), true);
+
+  // Edited then reverted back to original before blur -> false
+  const reverted = [
+    { id: 'c1', title: 'Midnight', subtitle: '2026' },
+    { id: 'c2', title: 'Dawn', subtitle: 'Lo-Fi' },
+  ];
+  assert.equal(hasUncommittedCoverText(head, reverted, 'c1'), false);
+
+  // Once committed as new head, repeated blur -> false
+  assert.equal(hasUncommittedCoverText(editedTitle, editedTitle, 'c1'), false);
+
+  // Empty/null head -> false
+  assert.equal(hasUncommittedCoverText(null, editedTitle), false);
+  assert.equal(hasUncommittedCoverText([], editedTitle), false);
+});
+
+test('Stage 5.11 (COV-02): canvas gesture dead-zone (3 px) and net-change checks filter taps, jitter, and return-to-origin', () => {
+  assert.equal(CANVAS_GESTURE_DEADZONE_PX, 3);
+
+  // Drag dead-zone
+  assert.equal(exceedsDragDeadzone(0, 0), false);
+  assert.equal(exceedsDragDeadzone(2, 2), false); // hypot ~2.83 < 3
+  assert.equal(exceedsDragDeadzone(3, 0), true);
+  assert.equal(exceedsDragDeadzone(0, -3), true);
+  assert.equal(exceedsDragDeadzone(2.5, 2.5), true);
+
+  // Pinch dead-zone
+  assert.equal(exceedsPinchDeadzone(100, 100), false);
+  assert.equal(exceedsPinchDeadzone(102.9, 100), false);
+  assert.equal(exceedsPinchDeadzone(103, 100), true);
+  assert.equal(exceedsPinchDeadzone(97, 100), true);
+
+  const base: CanvasGestureSnapshot = {
+    mode: 'pan',
+    origOffsetX: 10,
+    origOffsetY: -20,
+    origZoom: 1.2,
+    lastOffsetX: 10,
+    lastOffsetY: -20,
+    lastZoom: 1.2,
+    origTextX: 0,
+    origTextY: 0,
+    lastTextX: 0,
+    lastTextY: 0,
+    origLiquidX: 5,
+    origLiquidY: -5,
+    origLiquidScale: 0.88,
+    lastLiquidX: 5,
+    lastLiquidY: -5,
+    lastLiquidScale: 0.88,
+  };
+
+  // Plain tap / jitter / drag-and-return-to-origin / pointercancel without net change -> false
+  assert.equal(hasCanvasGestureChanged(base), false);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'none', lastOffsetX: 99 }), false);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'text' }), false);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'liquid' }), false);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch' }), false);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid' }), false);
+
+  // Real pan, text, liquid, pinch, pinch-liquid -> true
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pan', lastOffsetX: 24 }), true);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'text', lastTextY: -12 }), true);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'liquid', lastLiquidX: -30 }), true);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch', lastZoom: 1.55 }), true);
+  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid', lastLiquidScale: 1.15 }), true);
+
+  // Combined gesture: 1-finger pan moved offsetX, then 2-finger pinch returned zoom to origZoom -> still true!
+  assert.equal(
+    hasCanvasGestureChanged({ ...base, mode: 'pinch', lastOffsetX: 42, lastZoom: 1.2 }),
+    true
+  );
+  assert.equal(
+    hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid', lastLiquidY: 18, lastLiquidScale: 0.88 }),
+    true
+  );
+});
+
+test('Stage 5.11 (COV-03): collectRevocableBlobUrls reclaims dropped liquidLayer & cover blob URLs safely without duplicates', () => {
+  const coverA = 'blob:http://localhost/cover-a';
+  const coverB = 'blob:http://localhost/cover-b';
+  const liquidOld = 'blob:http://localhost/liquid-old';
+  const liquidShared = 'blob:http://localhost/liquid-shared';
+  const liquidUndo = 'blob:http://localhost/liquid-undo';
+  const dataUrl = 'data:image/png;base64,AAA';
+
+  // Dropped snapshots repeat liquidOld multiple times and include data: / null values
+  const dropped = [
+    [
+      { objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } },
+      { objectUrl: coverB, liquidLayer: { objectUrl: liquidShared } },
+    ],
+    [
+      { objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } },
+      { objectUrl: dataUrl, liquidLayer: { objectUrl: liquidUndo } },
+      { objectUrl: null, liquidLayer: null },
+    ],
+  ];
+
+  // Remaining Undo/Redo snapshots still reference liquidUndo and coverA
+  const remaining = [
+    [{ objectUrl: coverA, liquidLayer: { objectUrl: liquidUndo } }],
+  ];
+
+  // Active items (e.g., duplicated cover) still reference liquidShared
+  const active = [
+    { objectUrl: dataUrl, liquidLayer: { objectUrl: liquidShared } },
+  ];
+
+  const revocable = collectRevocableBlobUrls(dropped, remaining, active);
+  assert.deepEqual(revocable.sort(), [coverB, liquidOld].sort());
+
+  // Undo/Redo flow: deleting/replacing 3D layer keeps URL alive while in remaining snapshot
+  const beforeEvict = collectRevocableBlobUrls(
+    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
+    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
+    [{ objectUrl: coverA, liquidLayer: null }]
+  );
+  assert.deepEqual(beforeEvict, []);
+
+  // Once evicted from remaining snapshots and absent from active items -> revoked exactly once
+  const afterEvict = collectRevocableBlobUrls(
+    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
+    [[{ objectUrl: coverA, liquidLayer: null }]],
+    [{ objectUrl: coverA, liquidLayer: null }]
+  );
+  assert.deepEqual(afterEvict, [liquidOld]);
+});
+
+test('Stage 5.13 (COV-04): applyDuotoneToBuffer matches exact luminance formula with maxErr === 0 and preserves alpha', () => {
+  const samplePixels: [number, number, number, number][] = [
+    [0, 0, 0, 255],
+    [255, 255, 255, 255],
+    [254, 7, 0, 255], // worst-case bitshift divergence triple
+    [255, 0, 0, 255],
+    [0, 255, 255, 255],
+    [123, 45, 211, 128], // partial alpha (3D layer anti-aliased edge)
+    [17, 199, 88, 1], // near-transparent edge pixel
+    [240, 12, 99, 0], // fully transparent pixel must stay untouched
+  ];
+  const pairs: [string, string][] = [
+    ['#0f172a', '#93c5fd'],
+    ['#000000', '#ffffff'],
+    ['#f8fafc', '#1e1b4b'], // inverted duotone (dark > light)
+    ['#2a0f18', '#fde68a'],
+  ];
+
+  for (const [darkHex, lightHex] of pairs) {
+    const dark = hexToRgb(darkHex);
+    const light = hexToRgb(lightHex);
+    const buf = new Uint8ClampedArray(samplePixels.length * 4);
+    samplePixels.forEach(([r, g, b, a], idx) => {
+      const o = idx * 4;
+      buf[o] = r;
+      buf[o + 1] = g;
+      buf[o + 2] = b;
+      buf[o + 3] = a;
+    });
+
+    applyDuotoneToBuffer(buf, darkHex, lightHex);
+
+    let maxErr = 0;
+    samplePixels.forEach(([r, g, b, a], idx) => {
+      const o = idx * 4;
+      assert.equal(buf[o + 3], a);
+      if (a === 0) {
+        assert.equal(buf[o], r);
+        assert.equal(buf[o + 1], g);
+        assert.equal(buf[o + 2], b);
+        return;
+      }
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const expR = Math.round(dark.r + (light.r - dark.r) * lum);
+      const expG = Math.round(dark.g + (light.g - dark.g) * lum);
+      const expB = Math.round(dark.b + (light.b - dark.b) * lum);
+      maxErr = Math.max(
+        maxErr,
+        Math.abs(buf[o] - expR),
+        Math.abs(buf[o + 1] - expG),
+        Math.abs(buf[o + 2] - expB)
+      );
+    });
+    assert.equal(maxErr, 0);
+  }
+});
+
+test('Stage 5.13 (COV-04): Film Grain Variant 4 preserves scale, calibrated std (~3.17), alpha, determinism, and strip continuity across 512-3000px', () => {
+  assert.equal(GRAIN_REF_WIDTH, 640);
+  assert.deepEqual(computeGrainRefDims(1000, 1000), { refW: 640, refH: 640 });
+  assert.deepEqual(computeGrainRefDims(3000, 5333), { refW: 640, refH: 1138 });
+
+  // Strip boundary continuity (single 320-row pass vs 256 + 64 split at y = 256)
+  const cw = 1000;
+  const ch = 1000;
+  const fullStrip = new Uint8ClampedArray(cw * 320 * 4);
+  const partA = new Uint8ClampedArray(cw * 256 * 4);
+  const partB = new Uint8ClampedArray(cw * 64 * 4);
+  for (let i = 0; i < fullStrip.length; i += 4) {
+    fullStrip[i] = 128;
+    fullStrip[i + 1] = 120;
+    fullStrip[i + 2] = 140;
+    fullStrip[i + 3] = (i >> 2) % 256;
+  }
+  partA.set(fullStrip.subarray(0, partA.length));
+  partB.set(fullStrip.subarray(partA.length));
+
+  applyFilmGrainStrip(fullStrip, cw, ch, 0, 320, 30);
+  applyFilmGrainStrip(partA, cw, ch, 0, 256, 30);
+  applyFilmGrainStrip(partB, cw, ch, 256, 64, 30);
+  assert.deepEqual(partA, fullStrip.subarray(0, partA.length));
+  assert.deepEqual(partB, fullStrip.subarray(partA.length));
+
+  // Determinism on repeated render
+  const repeatA = new Uint8ClampedArray(cw * 256 * 4);
+  for (let i = 0; i < repeatA.length; i += 4) {
+    repeatA[i] = 128;
+    repeatA[i + 1] = 120;
+    repeatA[i + 2] = 140;
+    repeatA[i + 3] = (i >> 2) % 256;
+  }
+  applyFilmGrainStrip(repeatA, cw, ch, 0, 256, 30);
+  assert.deepEqual(repeatA, partA);
+
+  // Calibrated statistics across all 5 resolutions and both aspect ratios (amount = 30 -> amp = 16.5)
+  const amount = 30;
+  const maxAbsDelta = Math.ceil(((amount / 100) * 55) * 0.5); // 9 after Uint8ClampedArray rounding
+  const resolutions: [number, number][] = [
+    [512, 512],
+    [512, 910],
+    [640, 640],
+    [640, 1138],
+    [1000, 1000],
+    [1000, 1778],
+    [2000, 2000],
+    [2000, 3556],
+    [3000, 3000],
+    [3000, 5333],
+  ];
+
+  for (const [w, h] of resolutions) {
+    const rows = 96;
+    const yStart = Math.floor((h - rows) / 2);
+    const buf = new Uint8ClampedArray(w * rows * 4);
+    for (let i = 0; i < buf.length; i += 4) {
+      buf[i] = 128;
+      buf[i + 1] = 128;
+      buf[i + 2] = 128;
+      buf[i + 3] = 201;
+    }
+    applyFilmGrainStrip(buf, w, h, yStart, rows, amount);
+
+    let sum = 0;
+    let sum2 = 0;
+    const count = w * rows;
+    for (let i = 0; i < buf.length; i += 4) {
+      // Identical additive delta across RGB, alpha strictly untouched
+      assert.equal(buf[i], buf[i + 1]);
+      assert.equal(buf[i], buf[i + 2]);
+      assert.equal(buf[i + 3], 201);
+      const d = buf[i] - 128;
+      assert.ok(Math.abs(d) <= maxAbsDelta, `${w}x${h}: delta ${d} exceeded ${maxAbsDelta}`);
+      sum += d;
+      sum2 += d * d;
+    }
+    const mean = sum / count;
+    const std = Math.sqrt(sum2 / count - mean * mean);
+    assert.ok(Math.abs(mean) < 0.25, `${w}x${h}: mean ${mean.toFixed(3)} too far from 0`);
+    assert.ok(std >= 2.95 && std <= 3.4, `${w}x${h}: std ${std.toFixed(3)} outside calibrated ~3.17 band`);
+  }
+});
+
+test('Stage 5.13 (COV-04): resolveLiquidGlassDims and SDF edge alpha mask enforce budget and protect center from bleed', () => {
+  assert.equal(LIQUID_GLASS_PREVIEW_MAX_WIDTH, 520);
+  assert.equal(LIQUID_GLASS_EXPORT_MAX_PIXELS, 2_250_000);
+
+  // PinnedCoverPreview (512 px): strictly native, no upscale to 520
+  assert.deepEqual(resolveLiquidGlassDims(512, 512, 512), { width: 512, height: 512 });
+  assert.deepEqual(resolveLiquidGlassDims(512, 910, 512), { width: 512, height: 910 });
+
+  // CoverCard / GridPreviewModal (640 px): capped to 520 px for slider smoothness
+  assert.deepEqual(resolveLiquidGlassDims(640, 640, 640), { width: 520, height: 520 });
+  assert.deepEqual(resolveLiquidGlassDims(640, 1138, 640), { width: 520, height: 925 });
+
+  // Export 1000 px: native (<= 2.25 MP)
+  assert.deepEqual(resolveLiquidGlassDims(1000, 1000, 1000), { width: 1000, height: 1000 });
+  assert.deepEqual(resolveLiquidGlassDims(1000, 1778, 1000), { width: 1000, height: 1778 });
+
+  // Export 2000 & 3000 px: strictly bounded by 2.25 MP for both 1:1 and 9:16
+  for (const [w, h, base] of [
+    [2000, 2000, 2000],
+    [2000, 3556, 2000],
+    [3000, 3000, 3000],
+    [3000, 5333, 3000],
+  ]) {
+    const dims = resolveLiquidGlassDims(w, h, base);
+    assert.ok(dims.width <= w && dims.height <= h);
+    assert.ok(dims.width * dims.height <= LIQUID_GLASS_EXPORT_MAX_PIXELS);
+  }
+  assert.deepEqual(resolveLiquidGlassDims(3000, 3000, 3000), { width: 1500, height: 1500 });
+  assert.deepEqual(resolveLiquidGlassDims(3000, 5333, 3000), { width: 1125, height: 2000 });
+
+  // Edge alpha mask: exact 0 in center & 1-texel safety guard at depth = band - 1, monotonic to 1 at u >= 0.22
+  const gw = 1500;
+  const gh = 1500;
+  const cornerR = Math.round(gw * 0.22); // 330
+  const band = gw * 0.22; // 330
+
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(750, 750, gw, gh, cornerR, true), 0);
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(band, 750, gw, gh, cornerR, true), 0);
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(band - 1, 750, gw, gh, cornerR, true), 0); // 1-texel guard
+
+  const midLow = computeLiquidGlassEdgeMaskAlpha(Math.round(band * 0.9), 750, gw, gh, cornerR, true);
+  const midHigh = computeLiquidGlassEdgeMaskAlpha(Math.round(band * 0.82), 750, gw, gh, cornerR, true);
+  assert.ok(midLow > 0 && midLow < midHigh && midHigh < 1);
+
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(Math.round(band * 0.78), 750, gw, gh, cornerR, true), 1);
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(0, 750, gw, gh, cornerR, true), 1);
+  // Outside rounded corner (sdf > 0): opaque so final destination-in rounded mask cuts at full w x h
+  assert.equal(computeLiquidGlassEdgeMaskAlpha(2, 2, gw, gh, cornerR, true), 1);
 });
