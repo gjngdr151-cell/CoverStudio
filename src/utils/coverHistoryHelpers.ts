@@ -4,6 +4,93 @@
  */
 
 export const CANVAS_GESTURE_DEADZONE_PX = 3;
+export const TOUCH_TAP_MAX_DIST_PX = 8;
+export const TOUCH_TAP_MAX_DURATION_MS = 380;
+export const TOUCH_SCROLL_DELTA_TOLERANCE_PX = 2;
+
+export interface ScrollOffsetSnapshot {
+  node: Element | Window;
+  top: number;
+  left: number;
+}
+
+export function isTouchOrPenPointerType(pointerType: string | undefined | null): boolean {
+  return pointerType === 'touch' || pointerType === 'pen';
+}
+
+export function shouldTreatCanvasTouchAsScrollBrowse(
+  pointerType: string | undefined | null,
+  touchCanvasEditActive: boolean
+): boolean {
+  return isTouchOrPenPointerType(pointerType) && !touchCanvasEditActive;
+}
+
+export function isDeliberateTouchTap(
+  dxCssPx: number,
+  dyCssPx: number,
+  durationMs: number,
+  scrolled: boolean
+): boolean {
+  if (scrolled) return false;
+  if (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > TOUCH_TAP_MAX_DURATION_MS) {
+    return false;
+  }
+  return Math.hypot(dxCssPx, dyCssPx) <= TOUCH_TAP_MAX_DIST_PX;
+}
+
+export function shouldSuppressCardClickAfterScroll(
+  dxCssPx: number,
+  dyCssPx: number,
+  scrolled: boolean
+): boolean {
+  return scrolled || Math.hypot(dxCssPx, dyCssPx) > TOUCH_TAP_MAX_DIST_PX;
+}
+
+export function captureElementScrollOffsets(el: Element | null): ScrollOffsetSnapshot[] {
+  const snapshots: ScrollOffsetSnapshot[] = [];
+  if (typeof window !== 'undefined') {
+    snapshots.push({
+      node: window,
+      top: window.scrollY || window.pageYOffset || 0,
+      left: window.scrollX || window.pageXOffset || 0,
+    });
+  }
+  let cur: Element | null = el?.parentElement ?? null;
+  while (cur) {
+    if (cur.scrollHeight > cur.clientHeight + 1 || cur.scrollWidth > cur.clientWidth + 1) {
+      snapshots.push({
+        node: cur,
+        top: cur.scrollTop,
+        left: cur.scrollLeft,
+      });
+    }
+    cur = cur.parentElement;
+  }
+  return snapshots;
+}
+
+export function hasScrollOffsetsMoved(
+  snapshots: readonly ScrollOffsetSnapshot[],
+  tolerancePx = TOUCH_SCROLL_DELTA_TOLERANCE_PX
+): boolean {
+  for (const snap of snapshots) {
+    const curTop =
+      typeof window !== 'undefined' && snap.node === window
+        ? window.scrollY || window.pageYOffset || 0
+        : (snap.node as Element).scrollTop;
+    const curLeft =
+      typeof window !== 'undefined' && snap.node === window
+        ? window.scrollX || window.pageXOffset || 0
+        : (snap.node as Element).scrollLeft;
+    if (
+      Math.abs(curTop - snap.top) >= tolerancePx ||
+      Math.abs(curLeft - snap.left) >= tolerancePx
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export interface CoverTextRef {
   id: string;

@@ -24,7 +24,14 @@ import {
 } from '../utils/dockRenderer';
 import { ICON_SOLID_SWATCHES } from '../utils/iconRenderer';
 import { LIVE_GRADIENT_PRESETS } from '../utils/presets';
-import { BTN_SECONDARY, scheduleLiveThumbRender } from '../utils/uiConstants';
+import {
+  BTN_SECONDARY,
+  CARD_INSET,
+  DESKTOP_TAB_TRACK,
+  getOptionChipClass,
+  getSubTabClass,
+  scheduleLiveThumbRender,
+} from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
 export type DockBarSubTab = 'style' | 'shape';
@@ -140,7 +147,7 @@ export function DockBarPanel({
       <div
         role="tablist"
         aria-label="Подразделы стиля док-бара"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+        className={`${DESKTOP_TAB_TRACK} grid-cols-2`}
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -152,11 +159,7 @@ export function DockBarPanel({
               role="tab"
               aria-selected={active}
               onClick={() => onSubTabChange(tab.id)}
-              className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
+              className={getSubTabClass(active)}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{tab.label}</span>
@@ -168,7 +171,7 @@ export function DockBarPanel({
       {activeSubTab === 'style' && (
         <>
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Стиль док-бара
             </h3>
             <div className="grid grid-cols-6 gap-1.5">
@@ -186,11 +189,9 @@ export function DockBarPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onCommitBarStyle({ bgMode: m.id as DockBarBgMode })}
-                    className={`${m.span} min-h-[36px] px-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`${m.span} min-h-[36px] px-2 text-xs font-semibold whitespace-nowrap ${getOptionChipClass(
                       active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                    }`}
+                    )}`}
                   >
                     {m.label}
                   </button>
@@ -203,10 +204,10 @@ export function DockBarPanel({
             <>
               <section className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <h4 className="text-xs font-semibold text-[var(--cs-text)]">
                     Режим стекла
                   </h4>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[11px] text-[var(--cs-text-muted)]">
                     {settings.mode === 'liquid' ? 'iOS 26–27' : 'Матовый режим'}
                   </span>
                 </div>
@@ -222,13 +223,9 @@ export function DockBarPanel({
                         type="button"
                         aria-pressed={active}
                         onClick={() => onApplyGlassPreset(m.id as DockGlassMode)}
-                        className={`min-h-[52px] px-3 py-2 rounded-xl border text-left transition-colors ${
-                          active
-                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                        }`}
+                        className={`min-h-[52px] px-3 py-2 text-left min-w-0 ${getOptionChipClass(active)}`}
                       >
-                        <div className="text-xs font-semibold leading-tight whitespace-nowrap">
+                        <div className="text-xs font-semibold leading-tight truncate">
                           {m.label}
                         </div>
                         <div className="text-[10px] opacity-75 mt-0.5 truncate">{m.sub}</div>
@@ -238,7 +235,7 @@ export function DockBarPanel({
                 </div>
               </section>
 
-              <hr className="border-zinc-200 dark:border-zinc-800" />
+              <hr className="border-[var(--cs-border)]" />
 
               <section className="space-y-3.5">
                 <RangeSlider
@@ -261,26 +258,26 @@ export function DockBarPanel({
                   hints={['0 px (Чёткая линза)', '45 px (Сильное размытие)']}
                   onChange={(v) => onCommitSettings({ blur: v })}
                 />
-                <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-                  <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">Дополнительно: объёмный блик</summary>
+                <details className={`${CARD_INSET} p-3`}>
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Дополнительно: объёмный блик</summary>
                   <div className="pt-3">
                     <RangeSlider id="dock-highlight" label="Объёмный блик линзы" value={settings.highlight} min={0} max={100} unit="%" hints={['Плоский (без бликов)', 'Сильный объём']} onChange={(v) => onCommitSettings({ highlight: v })} />
                   </div>
                 </details>
               </section>
 
-              <hr className="border-zinc-200 dark:border-zinc-800" />
+              <hr className="border-[var(--cs-border)]" />
 
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="dock-tint-color"
-                    className="text-xs font-semibold text-zinc-900 dark:text-zinc-100"
+                    className="text-xs font-semibold text-[var(--cs-text)]"
                   >
                     Оттенок стекла
                   </label>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] uppercase text-zinc-500 dark:text-zinc-400">
+                    <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                       {settings.colorHex}
                     </span>
                     <input
@@ -288,7 +285,7 @@ export function DockBarPanel({
                       type="color"
                       value={settings.colorHex}
                       onChange={(e) => onCommitSettings({ colorHex: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                   </div>
                 </div>
@@ -304,8 +301,8 @@ export function DockBarPanel({
                         onClick={() => onCommitSettings({ colorHex: tint.hex })}
                         className={`h-8 rounded-lg border transition-all flex items-center justify-center ${
                           active
-                            ? 'border-blue-500 ring-2 ring-blue-500/35 scale-[1.03]'
-                            : 'border-zinc-300 dark:border-zinc-700 hover:scale-[1.03]'
+                            ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)] scale-[1.03]'
+                            : 'border-[var(--cs-border-strong)] hover:scale-[1.03]'
                         }`}
                         style={{ backgroundColor: tint.hex }}
                       />
@@ -320,7 +317,7 @@ export function DockBarPanel({
             <div className="space-y-3.5">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  <span className="text-xs font-semibold text-[var(--cs-text)]">
                     Программные стили
                   </span>
                 </div>
@@ -339,11 +336,9 @@ export function DockBarPanel({
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setActiveGroup(g.id)}
-                        className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        className={`min-h-[30px] px-2.5 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(
                           selected
-                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700'
-                        }`}
+                        )}`}
                       >
                         {g.label}
                       </button>
@@ -364,11 +359,7 @@ export function DockBarPanel({
                         type="button"
                         aria-pressed={active}
                         onClick={() => onApplyPanelPreset(preset.id)}
-                        className={`p-2 rounded-xl border text-left transition-all flex flex-col gap-1.5 ${
-                          active
-                            ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/35'
-                            : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-zinc-300 dark:hover:border-zinc-700'
-                        }`}
+                        className={`p-2 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                       >
                         <canvas
                           ref={(el) => {
@@ -379,18 +370,18 @@ export function DockBarPanel({
                           aria-hidden="true"
                           className="w-full h-[36px] rounded-lg object-cover border border-black/10 dark:border-white/10"
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 w-full">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            <span className="text-[11px] font-semibold truncate">
                               {preset.label}
                             </span>
                             {activeGroup === 'all' && (
-                              <span className="text-[9px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0">
+                              <span className="text-[9px] font-medium text-[var(--cs-text-muted)] shrink-0">
                                 {groupLabel}
                               </span>
                             )}
                           </div>
-                          <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight truncate">
+                          <span className="block text-[10px] text-[var(--cs-text-muted)] leading-tight truncate">
                             {preset.sub}
                           </span>
                         </div>
@@ -400,7 +391,7 @@ export function DockBarPanel({
                 </div>
               </div>
 
-              <hr className="border-zinc-200 dark:border-zinc-800" />
+              <hr className="border-[var(--cs-border)]" />
 
               <RangeSlider
                 id="dock-panel-opacity"
@@ -423,12 +414,12 @@ export function DockBarPanel({
               />
 
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={barStyle.panelTintEnabled}
                     onChange={(e) => onCommitBarStyle({ panelTintEnabled: e.target.checked })}
-                    className="w-4 h-4 accent-blue-600"
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Тонировать панель в цвет</span>
                 </label>
@@ -438,17 +429,17 @@ export function DockBarPanel({
                     aria-label="Цвет тонировки панели док-бара"
                     value={barStyle.panelTintColor}
                     onChange={(e) => onCommitBarStyle({ panelTintColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                   />
                 )}
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={barStyle.panelExtraBorder}
                   onChange={(e) => onCommitBarStyle({ panelExtraBorder: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Дополнительная обводка ({borderWidth}px)</span>
               </label>
@@ -472,11 +463,7 @@ export function DockBarPanel({
                           intensity: barStyle.referenceGradient.intensity,
                         })
                       }
-                      className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35'
-                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                      }`}
+                      className={`p-1.5 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                     >
                       <canvas
                         ref={(el) => {
@@ -486,7 +473,7 @@ export function DockBarPanel({
                         height={96}
                         className="w-full h-11 rounded-lg block object-cover"
                       />
-                      <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                      <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
                         {preset.name}
                       </span>
                     </button>
@@ -498,7 +485,7 @@ export function DockBarPanel({
                 {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((lbl, idx) => (
                   <label
                     key={lbl}
-                    className="flex flex-col items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400"
+                    className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]"
                   >
                     <input
                       type="color"
@@ -512,7 +499,7 @@ export function DockBarPanel({
                         colors[idx] = e.target.value;
                         updateRefGradient({ ...barStyle.referenceGradient, colors });
                       }}
-                      className="w-full h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>{lbl}</span>
                   </label>
@@ -550,43 +537,39 @@ export function DockBarPanel({
                       key={sw.hex}
                       type="button"
                       onClick={() => onCommitBarStyle({ solidColor: sw.hex })}
-                      className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-colors ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35 bg-blue-500/5'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
-                      }`}
+                      className={`p-1.5 flex flex-col items-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
                     >
                       <span
                         className="w-7 h-7 rounded-lg border border-black/15 dark:border-white/15"
                         style={{ backgroundColor: sw.hex }}
                       />
-                      <span className="text-[10px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-full">
+                      <span className="text-[10px] font-medium truncate max-w-full">
                         {sw.name}
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <label className="flex items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
                 <span className="font-medium">Свой цвет док-бара</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase text-zinc-500">
+                  <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                     {barStyle.solidColor}
                   </span>
                   <input
                     type="color"
                     value={barStyle.solidColor}
                     onChange={(e) => onCommitBarStyle({ solidColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                   />
                 </div>
               </label>
-              <label className="flex items-center gap-2.5 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[28px]">
+              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[28px]">
                 <input
                   type="checkbox"
                   checked={barStyle.solidDepth}
                   onChange={(e) => onCommitBarStyle({ solidDepth: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Мягкий матовый объём (сверху светлее)</span>
               </label>
@@ -609,14 +592,14 @@ export function DockBarPanel({
                     type="button"
                     aria-label="Удалить фоновое изображение док-бара"
                     onClick={onClearBarBgPhoto}
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
               {barBgPhotoName && (
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
                   Файл: {barBgPhotoName}
                 </p>
               )}
@@ -657,10 +640,10 @@ export function DockBarPanel({
           {barStyle.bgMode !== 'panel' && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <h3 className="text-xs font-semibold text-[var(--cs-text)]">
                   Форма капсулы
                 </h3>
-                <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] font-mono text-[var(--cs-text-muted)]">
                   R{barStyle.capsuleRadius}
                 </span>
               </div>
@@ -673,11 +656,7 @@ export function DockBarPanel({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onCommitBarStyle({ capsuleRadius: opt.radius })}
-                      className={`min-h-[38px] px-2 py-1.5 rounded-xl border text-center transition-colors ${
-                        active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      className={`min-h-[38px] px-2 py-1.5 text-center ${getOptionChipClass(active)}`}
                     >
                       <div className="text-[11px] font-semibold leading-tight">{opt.label}</div>
                       <div className="text-[10px] opacity-70">R{opt.radius}</div>
@@ -723,20 +702,20 @@ export function DockBarPanel({
 
           {barStyle.bgMode !== 'glass' && barStyle.bgMode !== 'panel' && (
             <>
-              <hr className="border-zinc-200 dark:border-zinc-800" />
+              <hr className="border-[var(--cs-border)]" />
               <div className="space-y-3">
-                <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 dark:text-zinc-100 cursor-pointer">
+                <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={barStyle.showLiquidGlass}
                     onChange={(e) => onCommitBarStyle({ showLiquidGlass: e.target.checked })}
-                    className="w-4 h-4 accent-blue-600"
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Эффект жидкого стекла</span>
                 </label>
                 {barStyle.showLiquidGlass && (
-                  <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-                    <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">Тонкая настройка стекла</summary>
+                  <details className={`${CARD_INSET} p-3`}>
+                    <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Тонкая настройка стекла</summary>
                     <div className="pt-3 space-y-3">
                       <RangeSlider id="dock-bar-glass-edge" label="Преломление краёв" value={barStyle.glassEdge} min={0} max={100} unit="%" onChange={(v) => onCommitBarStyle({ glassEdge: v })} />
                       <RangeSlider id="dock-bar-glass-wave" label="Волна стекла" value={barStyle.glassWave} min={0} max={100} unit="%" onChange={(v) => onCommitBarStyle({ glassWave: v })} />

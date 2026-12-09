@@ -9,7 +9,6 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import type {
   DockBarStyleSettings,
@@ -32,6 +31,7 @@ import {
   DOCK_CANVAS_W,
   DOCK_CAPSULE_H,
   DOCK_CAPSULE_W,
+  DOCK_ICON_SHAPE_OPTIONS,
   DOCK_ICON_SIZE,
   DOCK_LIQUID_PRESET,
   DOCK_PANEL_PRESETS,
@@ -49,7 +49,6 @@ import {
   syncIconPatchToDockSettings,
 } from '../utils/dockRenderer';
 import {
-  ICON_SHAPE_OPTIONS,
   MAX_ICON_SIZE,
   MIN_ICON_SIZE,
   clampIconSize,
@@ -67,12 +66,29 @@ import {
   saveDockAssetToDb,
   writeStorage,
 } from '../utils/storage';
-import { BTN_SECONDARY, useEscapeKey, useIsDesktop } from '../utils/uiConstants';
+import { clamp } from '../utils/color';
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  BTN_STAGE_PRIMARY,
+  BTN_STAGE_SECONDARY,
+  CARD_SURFACE,
+  DESKTOP_TAB_TRACK,
+  MOBILE_NAV_BAR,
+  SEG_TRACK,
+  SIDEBAR_ASIDE,
+  STAGE_SPEC_CHIP,
+  getDesktopTabClass,
+  getOptionChipClass,
+  getSegItemClass,
+  useIsDesktop,
+} from '../utils/uiConstants';
 import { createZipBlob, dataUrlToBytes, triggerBlobDownload } from '../utils/zip';
 import { CutoutModal } from './CutoutModal';
 import { DOCK_BAR_BG_LABELS, DockBarPanel, type DockBarSubTab } from './DockBarPanel';
 import { DOCK_ICON_BG_LABELS, DockIconPanel, type DockIconSubTab } from './DockIconPanel';
 import { IconSizeControl } from './IconSizeControl';
+import { MobileBottomSheet } from './MobileBottomSheet';
 
 const DOCK_SETTINGS_KEY = 'cover_studio_dock_settings_v1';
 
@@ -283,7 +299,6 @@ export function DockEditor({
   }, [onRegisterHistory, undo, redo, syncHistoryStatus]);
 
   const isDesktop = useIsDesktop(() => setMobileSheetTab(null));
-  useEscapeKey(Boolean(mobileSheetTab), () => setMobileSheetTab(null));
 
   // Responsive scaling for the 1024×318 dock canvas frame
   useEffect(() => {
@@ -866,24 +881,23 @@ export function DockEditor({
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = ((e.clientX - dr.startX) / Math.max(1, rect.width * 0.5)) * 100;
     const dy = ((e.clientY - dr.startY) / Math.max(1, rect.height * 0.5)) * 100;
-    const bound = (v: number) => Math.max(-100, Math.min(100, Math.round(v)));
     if (Math.abs(e.clientX - dr.startX) > 1 || Math.abs(e.clientY - dr.startY) > 1) {
       dragMovedRef.current = true;
       if (dr.target === 'bar') {
         draftBarStyle({
-          bgPhotoX: bound(dr.origX + dx),
-          bgPhotoY: bound(dr.origY + dy),
+          bgPhotoX: clamp(Math.round(dr.origX + dx), -100, 100),
+          bgPhotoY: clamp(Math.round(dr.origY + dy), -100, 100),
         });
       } else if (canDragOverlay) {
         draftIconStyle({
-          overlayX: bound(dr.origX + dx),
-          overlayY: bound(dr.origY + dy),
+          overlayX: clamp(Math.round(dr.origX + dx), -100, 100),
+          overlayY: clamp(Math.round(dr.origY + dy), -100, 100),
           overlayFit: 'manual',
         });
       } else if (canDragBg) {
         draftIconStyle({
-          bgPhotoX: bound(dr.origX + dx),
-          bgPhotoY: bound(dr.origY + dy),
+          bgPhotoX: clamp(Math.round(dr.origX + dx), -100, 100),
+          bgPhotoY: clamp(Math.round(dr.origY + dy), -100, 100),
         });
       }
     }
@@ -947,7 +961,7 @@ export function DockEditor({
       {tab === 'lens' && (
         <>
           <section className="space-y-2.5">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Фоновые обои</h3>
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">Фоновые обои</h3>
             <div className="grid grid-cols-3 gap-1.5">
               {DOCK_WALLPAPER_PRESETS.map((wp) => {
                 const active = settings.bgPreset === wp.id;
@@ -957,17 +971,13 @@ export function DockEditor({
                     type="button"
                     aria-pressed={active}
                     onClick={() => commitSettings({ bgPreset: wp.id })}
-                    className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                      active
-                        ? 'border-blue-500 ring-1 ring-blue-500/35'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    className={`p-1.5 text-left flex flex-col gap-1.5 ${getOptionChipClass(active)}`}
                   >
                     <span
                       className="block w-full h-7 rounded-lg border border-black/15 dark:border-white/15"
                       style={{ background: wp.backgroundCss }}
                     />
-                    <span className="text-[11px] font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                    <span className="text-[11px] font-medium text-[var(--cs-text)] truncate">
                       {wp.label}
                     </span>
                   </button>
@@ -981,7 +991,7 @@ export function DockEditor({
                 onClick={() => wallpaperInputRef.current?.click()}
                 className={`flex-1 ${BTN_SECONDARY}`}
               >
-                <ImagePlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <ImagePlus className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
                 <span>{customBgUrl ? 'Заменить свои обои' : 'Загрузить свои обои'}</span>
               </button>
               {customBgUrl && (
@@ -989,20 +999,20 @@ export function DockEditor({
                   type="button"
                   onClick={handleResetWallpaper}
                   aria-label="Сбросить свои обои"
-                  className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                  className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)]"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>
             {customBgName && (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
                 Обои: {customBgName}
               </p>
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border-subtle)]" />
 
         </>
       )}
@@ -1067,17 +1077,17 @@ export function DockEditor({
             onCommit={(v) => commitSettings({ iconSize: v })}
           />
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border-subtle)]" />
 
           <section className="space-y-2.5">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Сохранить готовые файлы 1:1
             </h3>
             <button
               type="button"
               disabled={isExporting}
               onClick={() => handleDownloadAsset('dock')}
-              className="w-full min-h-[46px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className={`w-full min-h-[46px] text-sm ${BTN_PRIMARY}`}
             >
               <Download className="w-4 h-4" />
               <span>PNG Док ({DOCK_CANVAS_W}×{DOCK_CANVAS_H})</span>
@@ -1102,11 +1112,11 @@ export function DockEditor({
             </button>
           </section>
 
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
             Экспорт прозрачного стекла PNG 1:1 с альфа-каналом для тем, скин-паков и лаунчеров.
           </p>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border-subtle)]" />
 
           <button
             type="button"
@@ -1159,7 +1169,7 @@ export function DockEditor({
   );
 
   const activeShapeLabel =
-    ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label ?? 'iOS';
+    DOCK_ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label ?? 'iOS';
   const activeBgLabel = DOCK_ICON_BG_LABELS[iconStyle.bgMode] ?? 'Стекло';
   const activeBarBgLabel =
     barStyle.bgMode === 'panel'
@@ -1231,8 +1241,8 @@ export function DockEditor({
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+          <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
+            <span className="font-semibold text-[var(--cs-text)]">
               Док-бар и Иконка
             </span>
             <span aria-hidden="true">·</span>
@@ -1243,7 +1253,7 @@ export function DockEditor({
 
           <div className="flex items-center gap-1.5">
             <div
-              className="inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c]"
+              className={`${SEG_TRACK} grid-cols-2`}
               role="group"
               aria-label="Быстрый режим стекла"
             >
@@ -1255,11 +1265,7 @@ export function DockEditor({
                   key={m.id}
                   type="button"
                   onClick={() => applyGlassPreset(m.id as DockGlassMode)}
-                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    barStyle.bgMode === 'glass' && settings.mode === m.id
-                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                  }`}
+                  className={`${getSegItemClass(barStyle.bgMode === 'glass' && settings.mode === m.id)} min-h-[28px] px-2.5 text-[11px]`}
                 >
                   {m.label}
                 </button>
@@ -1291,8 +1297,8 @@ export function DockEditor({
               : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
-              ? 'border-blue-500 ring-2 ring-blue-500/35'
-              : 'border-zinc-200 dark:border-zinc-800'
+              ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]'
+              : 'border-[var(--cs-border)]'
           }`}
           style={{ ...stageBgStyle, ...(cssVars as CSSProperties) }}
         >
@@ -1465,7 +1471,7 @@ export function DockEditor({
             type="button"
             onClick={() => handleDownloadAsset('dock')}
             disabled={isExporting}
-            className="min-h-[36px] px-2.5 sm:px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors whitespace-nowrap disabled:opacity-50"
+            className={BTN_STAGE_PRIMARY}
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">PNG Док ({DOCK_CANVAS_W}×{DOCK_CANVAS_H})</span>
@@ -1474,7 +1480,7 @@ export function DockEditor({
             type="button"
             onClick={() => handleDownloadAsset('icon')}
             disabled={isExporting}
-            className="min-h-[36px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap disabled:opacity-50"
+            className={BTN_STAGE_SECONDARY}
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">PNG Иконка ({iconSize}×{iconSize})</span>
@@ -1482,7 +1488,7 @@ export function DockEditor({
           <button
             type="button"
             onClick={() => iconOverlayInputRef.current?.click()}
-            className="min-h-[36px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className={BTN_STAGE_SECONDARY}
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{iconOverlayImg ? 'Заменить PNG' : 'PNG на иконку'}</span>
@@ -1490,7 +1496,7 @@ export function DockEditor({
           <button
             type="button"
             onClick={() => wallpaperInputRef.current?.click()}
-            className="min-h-[36px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className={BTN_STAGE_SECONDARY}
           >
             <ImagePlus className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Свои обои</span>
@@ -1499,7 +1505,7 @@ export function DockEditor({
             <button
               type="button"
               onClick={handleResetWallpaper}
-              className="col-span-2 sm:col-span-1 min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              className={`col-span-2 sm:col-span-1 ${BTN_STAGE_SECONDARY}`}
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>Сбросить обои</span>
@@ -1508,13 +1514,13 @@ export function DockEditor({
         </div>
 
         {/* Bottom Optics Spec Strip (matching IconEditor) */}
-        <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 flex flex-wrap items-center justify-between gap-4">
+        <section className={`${CARD_SURFACE} p-4 flex flex-wrap items-center justify-between gap-4`}>
           <div className="space-y-0.5">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-              <Droplets className="w-3.5 h-3.5 text-blue-500" />
+            <h3 className="text-xs font-semibold text-[var(--cs-text)] flex items-center gap-1.5">
+              <Droplets className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
               <span>Параметры рендера</span>
             </h3>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            <p className="text-[11px] text-[var(--cs-text-muted)]">
               Перетащите обои прямо на сцену или настройте стиль док-бара и иконки
             </p>
           </div>
@@ -1525,7 +1531,7 @@ export function DockEditor({
                 setActiveTab('optics');
                 if (!isDesktop) setMobileSheetTab('optics');
               }}
-              className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/60 font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+              className={`${STAGE_SPEC_CHIP} hover:border-[var(--cs-accent)] hover:text-[var(--cs-text)]`}
             >
               Док: {DOCK_CANVAS_W}×{DOCK_CANVAS_H} · {activeBarBgLabel}
               {barStyle.bgMode !== 'panel' ? ` · ${DOCK_CAPSULE_W}×${DOCK_CAPSULE_H} · R${barStyle.capsuleRadius}` : ''}
@@ -1536,15 +1542,15 @@ export function DockEditor({
                 setActiveTab('icon');
                 if (!isDesktop) setMobileSheetTab('icon');
               }}
-              className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/60 font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+              className={`${STAGE_SPEC_CHIP} hover:border-[var(--cs-accent)] hover:text-[var(--cs-text)]`}
             >
               Иконка: {iconSize}×{iconSize} · {activeShapeLabel} · {activeBgLabel}
               {iconStyle.shape === 'ios' && iconStyle.bgMode === 'glass' ? ` · R${iconRadius}` : ''}
             </button>
-            <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-medium text-zinc-700 dark:text-zinc-300">
+            <span className={STAGE_SPEC_CHIP}>
               Плотность: {settings.density}%
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-medium text-zinc-700 dark:text-zinc-300">
+            <span className={STAGE_SPEC_CHIP}>
               Размытие: {settings.blur}px
             </span>
             <button
@@ -1553,11 +1559,11 @@ export function DockEditor({
                 setActiveTab('optics');
                 if (!isDesktop) setMobileSheetTab('optics');
               }}
-              className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-blue-500/60 font-medium text-zinc-700 dark:text-zinc-300 transition-colors"
+              className={`${STAGE_SPEC_CHIP} hover:border-[var(--cs-accent)] hover:text-[var(--cs-text)]`}
             >
               Обводка: {borderWidth}px
             </button>
-            <span className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5">
+            <span className={`${STAGE_SPEC_CHIP} inline-flex items-center gap-1.5`}>
               <span
                 className="w-2.5 h-2.5 rounded-full border border-black/20 dark:border-white/25"
                 style={{ backgroundColor: settings.colorHex }}
@@ -1571,10 +1577,10 @@ export function DockEditor({
       {/* Desktop Right Sticky Sidebar */}
       <aside
         aria-label="Настройки док-бара"
-        className="hidden lg:block w-[368px] xl:w-[392px] shrink-0 sticky top-[76px] max-h-[calc(100dvh-96px)] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 space-y-4"
+        className={`${SIDEBAR_ASIDE} space-y-4`}
       >
         <nav
-          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+          className={`${DESKTOP_TAB_TRACK} grid-cols-4`}
           role="tablist"
           aria-label="Вкладки док-бара"
         >
@@ -1588,11 +1594,7 @@ export function DockEditor({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(t.id)}
-                className={`min-h-[44px] px-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
+                className={getDesktopTabClass(active)}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{t.label}</span>
@@ -1607,7 +1609,7 @@ export function DockEditor({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Инструменты док-бара"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] border-t border-zinc-200/90 dark:border-zinc-800/90 bg-white/94 dark:bg-[#12141a]/94 backdrop-blur-md grid grid-cols-4 items-center gap-0.5 px-1"
+        className={`${MOBILE_NAV_BAR} grid-cols-4`}
       >
         {DOCK_TABS.map((t) => {
           const Icon = t.icon;
@@ -1627,8 +1629,8 @@ export function DockEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                  ? 'text-[var(--cs-accent-text)]'
+                  : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" />
@@ -1641,40 +1643,17 @@ export function DockEditor({
       </nav>
 
       {/* Mobile Slide-Up Sheet (split below pinned dock stage) */}
-      {mobileSheetTab && (
-        <div
-          className="lg:hidden fixed left-0 right-0 z-40 flex flex-col"
-          style={{
-            top: 'calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px))',
-            bottom: 'calc(58px + env(safe-area-inset-bottom))',
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dock-mobile-sheet-title"
-        >
-          <section className="flex-1 min-h-0 flex flex-col border-t border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#15171f] shadow-2xl overflow-hidden">
-            <div className="pt-2 pb-1 flex justify-center shrink-0 touch-none">
-              <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-            </div>
-            <div className="px-4 pb-2.5 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 shrink-0 touch-none">
-              <h2 id="dock-mobile-sheet-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {DOCK_TAB_TITLES[mobileSheetTab]}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setMobileSheetTab(null)}
-                aria-label="Закрыть панель настроек"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain">
-              {renderPanelContent(mobileSheetTab)}
-            </div>
-          </section>
-        </div>
-      )}
+      <MobileBottomSheet
+        open={Boolean(mobileSheetTab)}
+        title={mobileSheetTab ? DOCK_TAB_TITLES[mobileSheetTab] : ''}
+        titleId="dock-mobile-sheet-title"
+        splitBelowPinned
+        topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px))"
+        onClose={() => setMobileSheetTab(null)}
+        scrollTestId="mobile-dock-sheet-scroll"
+      >
+        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
+      </MobileBottomSheet>
 
       <CutoutModal
         open={cutoutOpen}

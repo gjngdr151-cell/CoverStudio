@@ -21,7 +21,18 @@ import {
   DEFAULT_CUTOUT3D_PARAMS,
   sanitizeCutout3DParams,
 } from '../utils/cutout3dGeometry';
-import { CHECKERBOARD_STYLE, useEscapeKey } from '../utils/uiConstants';
+import {
+  BTN_GHOST_ICON,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD_INSET,
+  CHECKERBOARD_STYLE,
+  MODAL_PANEL,
+  SEG_TRACK,
+  getOptionChipClass,
+  getSegItemClass,
+  useEscapeKey,
+} from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
 export interface Cutout3DApplyResult {
@@ -265,34 +276,34 @@ export function Cutout3DModal({
       ? 'bg-[#0b0d13]'
       : backdrop === 'light'
         ? 'bg-[#f1f4f9]'
-        : 'bg-[#e5e7eb] dark:bg-[#111319]';
+        : 'bg-[var(--cs-surface-elevated)]';
 
   const canApply = !contourError && !webglError && !isApplying;
   const swatches = MATERIAL_COLOR_SWATCHES[params.material] ?? MATERIAL_COLOR_SWATCHES.liquidGlass;
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 bg-black/65"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 pt-[calc(10px+env(safe-area-inset-top))] pb-[calc(10px+env(safe-area-inset-bottom))] pl-[calc(10px+env(safe-area-inset-left))] pr-[calc(10px+env(safe-area-inset-right))] bg-[var(--cs-overlay)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cutout3d-modal-title"
       data-testid="cutout3d-modal"
     >
-      <div className="w-full max-w-4xl max-h-[94dvh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] shadow-2xl overflow-hidden">
+      <div className={`${MODAL_PANEL} max-w-4xl max-h-[min(94dvh,calc(100dvh-20px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] flex flex-col`}>
         {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-[var(--cs-border)] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] flex items-center justify-center shrink-0">
               <Box className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <h2
                 id="cutout3d-modal-title"
-                className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate"
+                className="text-sm font-semibold text-[var(--cs-text)] truncate"
               >
                 3D-преобразование объекта
               </h2>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
                 {sourceName || 'Вырезанный слой'} · Потяните модель мышью или пальцем для обзора
               </p>
             </div>
@@ -302,7 +313,7 @@ export function Cutout3DModal({
             disabled={isApplying}
             onClick={onClose}
             aria-label="Закрыть 3D-студию"
-            className="min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
+            className={`!rounded-xl ${BTN_GHOST_ICON}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -317,7 +328,7 @@ export function Cutout3DModal({
           >
             <div
               data-cs-slider-preserve
-              className={`relative rounded-xl border border-zinc-200 dark:border-zinc-800 h-[clamp(170px,26dvh,230px)] md:h-[380px] lg:h-[420px] overflow-hidden ${stageBgClass}`}
+              className={`relative rounded-xl border border-[var(--cs-border)] h-[clamp(170px,26dvh,230px)] md:h-[380px] lg:h-[420px] overflow-hidden ${stageBgClass}`}
               style={backdrop === 'checker' ? CHECKERBOARD_STYLE : undefined}
             >
               <div
@@ -326,13 +337,13 @@ export function Cutout3DModal({
                 className="w-full h-full cursor-grab active:cursor-grabbing"
               />
 
-              {/* Solid RGBA hint pill-free chip (no backdrop-blur over WebGL) */}
+              {/* Solid RGBA hint chip (no backdrop-blur over WebGL) */}
               {!contourError && !webglError && (
                 <button
                   type="button"
                   onClick={handleResetView}
                   data-testid="cutout3d-reset-view-btn"
-                  className="absolute bottom-2.5 right-2.5 min-h-[30px] px-2.5 rounded-lg border border-zinc-200/90 dark:border-zinc-700/90 bg-white/92 dark:bg-zinc-900/92 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1 shadow-xs hover:bg-white dark:hover:bg-zinc-800"
+                  className="absolute bottom-2.5 right-2.5 min-h-[30px] px-2.5 rounded-lg border border-[var(--cs-border-strong)] bg-[var(--cs-surface)]/95 text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center gap-1 shadow-xs hover:bg-[var(--cs-surface-hover)]"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Сброс ракурса</span>
@@ -343,15 +354,15 @@ export function Cutout3DModal({
                 <div
                   role="alert"
                   data-testid="cutout3d-error-banner"
-                  className="absolute inset-0 p-5 flex flex-col items-center justify-center text-center bg-white/94 dark:bg-[#14161c]/95 gap-2.5"
+                  className="absolute inset-0 p-5 flex flex-col items-center justify-center text-center bg-[var(--cs-surface)]/95 gap-2.5"
                 >
                   <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
-                  <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 max-w-xs">
+                  <p className="text-xs font-semibold text-[var(--cs-text)] max-w-xs">
                     Не удалось построить 3D-объект
                   </p>
-                  <p className="text-[11px] text-zinc-600 dark:text-zinc-300 max-w-sm leading-relaxed">
+                  <p className="text-[11px] text-[var(--cs-text-muted)] max-w-sm leading-relaxed">
                     {webglError || contourError}
                   </p>
                 </div>
@@ -361,7 +372,7 @@ export function Cutout3DModal({
             {/* Stage Backdrop Switcher & Roll */}
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div
-                className="inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900"
+                className={`grid-cols-3 ${SEG_TRACK}`}
                 role="group"
                 aria-label="Фон 3D-сцены"
               >
@@ -375,25 +386,21 @@ export function Cutout3DModal({
                     type="button"
                     data-testid={`cutout3d-backdrop-${b.id}`}
                     onClick={() => setBackdrop(b.id as StageBackdrop)}
-                    className={`min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-medium transition-colors ${
-                      backdrop === b.id
-                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                    }`}
+                    className={`!min-h-[28px] sm:!min-h-[30px] !px-2 sm:!px-2.5 !text-[10.5px] sm:!text-[11px] ${getSegItemClass(backdrop === b.id)}`}
                   >
                     {b.label}
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-[10.5px] sm:text-[11px] text-[var(--cs-text-muted)] tabular-nums">
                 <span>Угол: {params.rotX}° / {params.rotY}°</span>
                 <span>·</span>
                 <span>{Math.round(params.zoom * 100)}%</span>
               </div>
             </div>
 
-            <div className="shrink-0 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/40 p-2.5 sm:p-3 grid grid-cols-2 gap-2.5 sm:gap-3">
+            <div className={`shrink-0 ${CARD_INSET} p-2.5 sm:p-3 grid grid-cols-2 gap-2.5 sm:gap-3`}>
               <RangeSlider
                 id="c3d-zoom"
                 label="Приближение"
@@ -427,8 +434,8 @@ export function Cutout3DModal({
             {/* Material Selector */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100">Материал</span>
-                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-semibold text-[var(--cs-text)]">Материал</span>
+                <span className="text-[11px] text-[var(--cs-text-muted)]">
                   {CUTOUT3D_MATERIAL_OPTIONS.find((m) => m.id === params.material)?.label}
                 </span>
               </div>
@@ -442,11 +449,7 @@ export function Cutout3DModal({
                       data-testid={`cutout3d-mat-${mat.id}`}
                       aria-pressed={active}
                       onClick={() => handleMaterialChange(mat.id)}
-                      className={`min-h-[50px] px-2.5 py-2 rounded-xl border text-left transition-colors ${
-                        active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      className={`min-h-[50px] px-2.5 py-2 text-left ${getOptionChipClass(active)}`}
                     >
                       <div className="flex items-center gap-1.5">
                         {mat.id === 'liquidGlass' && (
@@ -462,9 +465,9 @@ export function Cutout3DModal({
             </div>
 
             {/* Color Swatches + Custom Color */}
-            <div className="space-y-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-2.5">
+            <div className={`space-y-1.5 ${CARD_INSET} p-2.5`}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <span className="text-xs font-medium text-[var(--cs-text)]">
                   Цвет материала
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -473,9 +476,9 @@ export function Cutout3DModal({
                     aria-label="Цвет 3D-материала"
                     value={params.color}
                     onChange={(e) => setParams((prev) => ({ ...prev, color: e.target.value }))}
-                    className="w-7 h-7 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                    className="w-7 h-7 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                   />
-                  <span className="text-[11px] font-mono uppercase text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[11px] font-mono uppercase text-[var(--cs-text-muted)]">
                     {params.color}
                   </span>
                 </div>
@@ -488,11 +491,7 @@ export function Cutout3DModal({
                       key={s.hex}
                       type="button"
                       onClick={() => setParams((prev) => ({ ...prev, color: s.hex }))}
-                      className={`px-2 py-1 rounded-lg border text-[10.5px] font-medium inline-flex items-center gap-1 ${
-                        selected
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                      }`}
+                      className={`px-2 py-1 !rounded-lg text-[10.5px] font-medium inline-flex items-center gap-1 ${getOptionChipClass(selected)}`}
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
@@ -506,7 +505,7 @@ export function Cutout3DModal({
             </div>
 
             {/* Geometry Controls */}
-            <div className="space-y-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
+            <div className={`space-y-3 ${CARD_INSET} p-3`}>
               <RangeSlider
                 id="c3d-depth"
                 label="Толщина / глубина"
@@ -546,7 +545,7 @@ export function Cutout3DModal({
             </div>
 
             {/* Surface & Lighting Controls */}
-            <div className="space-y-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
+            <div className={`space-y-3 ${CARD_INSET} p-3`}>
               <RangeSlider
                 id="c3d-roughness"
                 label="Шероховатость"
@@ -578,7 +577,7 @@ export function Cutout3DModal({
               )}
 
               <div className="space-y-1 pt-0.5">
-                <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                   Плотность 3D-сетки
                 </span>
                 <div className="grid grid-cols-3 gap-1">
@@ -589,11 +588,7 @@ export function Cutout3DModal({
                         key={q.id}
                         type="button"
                         onClick={() => setParams((prev) => ({ ...prev, quality: q.id }))}
-                        className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-medium transition-colors ${
-                          active
-                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                            : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                        }`}
+                        className={`min-h-[32px] px-2 !rounded-lg text-[11px] font-medium ${getOptionChipClass(active)}`}
                       >
                         {q.label}
                       </button>
@@ -606,13 +601,13 @@ export function Cutout3DModal({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-zinc-50/75 dark:bg-zinc-900/55">
+        <div className="px-4 py-3 border-t border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--cs-surface-elevated)]">
           <button
             type="button"
             disabled={isApplying}
             onClick={handleResetAll}
             data-testid="cutout3d-reset-all-btn"
-            className="min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40"
+            className={BTN_SECONDARY}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Сбросить</span>
@@ -623,7 +618,7 @@ export function Cutout3DModal({
               type="button"
               disabled={isApplying}
               onClick={onClose}
-              className="min-h-[40px] px-3.5 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800 disabled:opacity-40"
+              className="min-h-[40px] px-3.5 rounded-xl text-xs font-medium text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-40 transition-colors"
             >
               Отмена
             </button>
@@ -632,7 +627,7 @@ export function Cutout3DModal({
               disabled={!canApply}
               onClick={handleApplyClick}
               data-testid="cutout3d-apply-btn"
-              className="min-h-[40px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className={BTN_PRIMARY}
             >
               <Check className="w-4 h-4" />
               <span>

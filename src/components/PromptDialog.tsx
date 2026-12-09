@@ -46,7 +46,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="prompt-dialog-title"
@@ -59,15 +59,15 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
           e.preventDefault();
           onConfirm(val.trim());
         }}
-        className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#15171e] p-5 shadow-2xl flex flex-col gap-4"
+        className="w-full max-w-sm rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 id="prompt-dialog-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 id="prompt-dialog-title" className="text-base font-semibold text-[var(--cs-text)]">
               {title}
             </h3>
             {description && (
-              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              <p className="mt-1 text-sm text-[var(--cs-text-muted)] leading-relaxed">
                 {description}
               </p>
             )}
@@ -76,7 +76,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Закрыть окно"
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-blue-500"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] focus-visible:outline-2 focus-visible:outline-[var(--cs-focus-ring)] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -90,7 +90,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
             onChange={(e) => setVal(e.target.value)}
             placeholder={placeholder}
             maxLength={60}
-            className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--cs-border-strong)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-sm focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)] transition-colors"
           />
         )}
 
@@ -98,14 +98,14 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[42px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/80 text-zinc-800 dark:text-zinc-200 text-sm font-medium hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+            className="min-h-[42px] px-4 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-sm font-medium hover:bg-[var(--cs-surface-hover)] transition-colors"
           >
             Отмена
           </button>
           <button
             type="submit"
-            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors ${
-              danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'
+            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors shadow-xs ${
+              danger ? 'bg-[var(--cs-danger)] hover:opacity-90' : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)]'
             }`}
           >
             {confirmLabel}

@@ -7,12 +7,24 @@
   --cs-bg: #f4f5f8;
   --cs-surface: #ffffff;
   --cs-surface-elevated: #f8f9fc;
+  --cs-surface-sheet: #ffffff;
+  --cs-surface-hover: #f1f3f7;
   --cs-border: rgba(24, 24, 27, 0.12);
+  --cs-border-strong: rgba(24, 24, 27, 0.2);
+  --cs-border-subtle: rgba(24, 24, 27, 0.08);
   --cs-text: #18181b;
   --cs-text-muted: #52525b;
   --cs-track: #d4d4d8;
   --cs-thumb-ring: #ffffff;
   --cs-accent: #2563eb;
+  --cs-accent-hover: #1d4ed8;
+  --cs-accent-soft: rgba(37, 99, 235, 0.1);
+  --cs-accent-text: #1d4ed8;
+  --cs-accent-ring: rgba(59, 130, 246, 0.35);
+  --cs-overlay: rgba(9, 10, 13, 0.55);
+  --cs-danger: #e11d48;
+  --cs-danger-soft: rgba(225, 29, 72, 0.1);
+  --cs-focus-ring: rgba(59, 130, 246, 0.65);
 
   /* Calm, natural easing & restrained durations */
   --cs-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
@@ -28,12 +40,24 @@
   --cs-bg: #0b0c10;
   --cs-surface: #14161c;
   --cs-surface-elevated: #191c24;
+  --cs-surface-sheet: #15171f;
+  --cs-surface-hover: #202430;
   --cs-border: rgba(255, 255, 255, 0.11);
+  --cs-border-strong: rgba(255, 255, 255, 0.19);
+  --cs-border-subtle: rgba(255, 255, 255, 0.07);
   --cs-text: #f4f4f5;
   --cs-text-muted: #a1a1aa;
   --cs-track: #3f3f46;
   --cs-thumb-ring: #ffffff;
   --cs-accent: #2563eb;
+  --cs-accent-hover: #1d4ed8;
+  --cs-accent-soft: rgba(59, 130, 246, 0.14);
+  --cs-accent-text: #60a5fa;
+  --cs-accent-ring: rgba(59, 130, 246, 0.35);
+  --cs-overlay: rgba(0, 0, 0, 0.7);
+  --cs-danger: #fb7185;
+  --cs-danger-soft: rgba(244, 63, 94, 0.14);
+  --cs-focus-ring: rgba(59, 130, 246, 0.65);
 }
 
 @layer base {

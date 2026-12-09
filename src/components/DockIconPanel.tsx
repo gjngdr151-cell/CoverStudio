@@ -25,12 +25,23 @@ import {
   ICON_BLEND_OPTIONS,
   ICON_FIT_OPTIONS,
   ICON_PLATE_PRESETS,
-  ICON_SHAPE_OPTIONS,
   ICON_SOLID_SWATCHES,
   ICON_STYLE_OPTIONS,
 } from '../utils/iconRenderer';
+import { DOCK_ICON_SHAPE_OPTIONS } from '../utils/dockRenderer';
 import { LIVE_GRADIENT_PRESETS } from '../utils/presets';
-import { BTN_SECONDARY, SELECT_CLASS, scheduleLiveThumbRender } from '../utils/uiConstants';
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD_INSET,
+  DESKTOP_TAB_TRACK,
+  INPUT_CLASS,
+  SELECT_CLASS,
+  getOptionChipClass,
+  getSubTabClass,
+  scheduleLiveThumbRender,
+} from '../utils/uiConstants';
+import { IconShapeSelector } from './IconShapeSelector';
 import { RangeSlider } from './RangeSlider';
 
 export type DockIconSubTab = 'style' | 'plate' | 'shape' | 'overlay';
@@ -117,7 +128,7 @@ export function DockIconPanel({
       <div
         role="tablist"
         aria-label="Подразделы стиля иконки"
-        className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+        className={`${DESKTOP_TAB_TRACK} grid-cols-4`}
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -129,14 +140,10 @@ export function DockIconPanel({
               role="tab"
               aria-selected={active}
               onClick={() => onSubTabChange(tab.id)}
-              className={`min-h-[34px] px-1 rounded-lg text-[10.5px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
+              className={`${getSubTabClass(active)} min-w-0 !px-1 min-[375px]:!px-1.5 !gap-1 min-[375px]:!gap-1.5 !text-[10px] min-[375px]:!text-[10.5px]`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{tab.label}</span>
+              <Icon className="hidden min-[375px]:inline-block w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -145,7 +152,7 @@ export function DockIconPanel({
       {activeSubTab === 'style' && (
         <>
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Стиль фона иконки
             </h3>
             <div className="grid grid-cols-3 gap-1.5">
@@ -169,11 +176,9 @@ export function DockIconPanel({
                         onCommitStyle({ bgMode: m.id as DockIconBgMode });
                       }
                     }}
-                    className={`min-h-[36px] px-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap text-center ${
+                    className={`min-h-[36px] px-2 text-xs font-semibold whitespace-nowrap text-center ${getOptionChipClass(
                       active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                    }`}
+                    )}`}
                   >
                     {m.label}
                   </button>
@@ -183,22 +188,22 @@ export function DockIconPanel({
           </section>
 
           {iconStyle.bgMode === 'glass' && (
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/60 p-3 space-y-2">
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            <div className={`${CARD_INSET} p-3 space-y-2`}>
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
                 Иконка использует стиль стекла и толщину обводки из вкладки «Док-бар». Можно выбрать форму маски и добавить PNG-слой с 3D-стилем.
               </p>
             </div>
           )}
 
           {iconStyle.bgMode === 'plate' && (
-            <div className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 p-3 space-y-2">
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+            <div className="rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] p-3 space-y-2">
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
                 Выбран режим «Рамка-подложка». Настроить стиль, масштаб и световой контур можно во вкладке «Подложка».
               </p>
               <button
                 type="button"
                 onClick={() => onSubTabChange('plate')}
-                className="w-full min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className={`w-full min-h-[36px] ${BTN_PRIMARY}`}
               >
                 <span>Настроить подложку</span>
               </button>
@@ -222,11 +227,7 @@ export function DockIconPanel({
                           intensity: iconStyle.referenceGradient.intensity,
                         })
                       }
-                      className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35'
-                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                      }`}
+                      className={`p-1.5 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                     >
                       <canvas
                         ref={(el) => {
@@ -236,7 +237,7 @@ export function DockIconPanel({
                         height={96}
                         className="w-full aspect-square rounded-lg block"
                       />
-                      <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                      <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
                         {preset.name}
                       </span>
                     </button>
@@ -248,7 +249,7 @@ export function DockIconPanel({
                 {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((lbl, idx) => (
                   <label
                     key={lbl}
-                    className="flex flex-col items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400"
+                    className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]"
                   >
                     <input
                       type="color"
@@ -262,7 +263,7 @@ export function DockIconPanel({
                         colors[idx] = e.target.value;
                         updateRefGradient({ ...iconStyle.referenceGradient, colors });
                       }}
-                      className="w-full h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>{lbl}</span>
                   </label>
@@ -300,43 +301,39 @@ export function DockIconPanel({
                       key={sw.hex}
                       type="button"
                       onClick={() => onCommitStyle({ solidColor: sw.hex })}
-                      className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-colors ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35 bg-blue-500/5'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
-                      }`}
+                      className={`p-1.5 flex flex-col items-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
                     >
                       <span
                         className="w-7 h-7 rounded-lg border border-black/15 dark:border-white/15"
                         style={{ backgroundColor: sw.hex }}
                       />
-                      <span className="text-[10px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-full">
+                      <span className="text-[10px] font-medium truncate max-w-full">
                         {sw.name}
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <label className="flex items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
                 <span className="font-medium">Свой цвет фона</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase text-zinc-500">
+                  <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                     {iconStyle.solidColor}
                   </span>
                   <input
                     type="color"
                     value={iconStyle.solidColor}
                     onChange={(e) => onCommitStyle({ solidColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                   />
                 </div>
               </label>
-              <label className="flex items-center gap-2.5 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[28px]">
+              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[28px]">
                 <input
                   type="checkbox"
                   checked={iconStyle.solidDepth}
                   onChange={(e) => onCommitStyle({ solidDepth: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Мягкий матовый объём (сверху светлее)</span>
               </label>
@@ -359,14 +356,14 @@ export function DockIconPanel({
                     type="button"
                     aria-label="Удалить фоновое изображение иконки"
                     onClick={onClearBgPhoto}
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
               {bgPhotoName && (
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
                   Файл: {bgPhotoName}
                 </p>
               )}
@@ -400,10 +397,10 @@ export function DockIconPanel({
             </div>
           )}
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <button type="button" onClick={onApplyDarkSquircle} className={`w-full ${BTN_SECONDARY}`}>
-            <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+            <Sparkles className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
             <span>Тёмный сквиркл (как в примере)</span>
           </button>
         </>
@@ -411,13 +408,13 @@ export function DockIconPanel({
 
       {activeSubTab === 'plate' && (
         <>
-          <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-3">
+          <div className={`${CARD_INSET} p-3.5 space-y-3`}>
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-xs font-semibold text-[var(--cs-text)]">
                   Подложка под иконку
                 </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="text-[11px] text-[var(--cs-text-muted)]">
                   {iconStyle.plateEnabled ? 'Активна и отображается' : 'Отключена'}
                 </p>
               </div>
@@ -427,7 +424,7 @@ export function DockIconPanel({
                 aria-checked={iconStyle.plateEnabled}
                 onClick={() => onCommitStyle({ plateEnabled: !iconStyle.plateEnabled })}
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-                  iconStyle.plateEnabled ? 'bg-blue-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                  iconStyle.plateEnabled ? 'bg-[var(--cs-accent)]' : 'bg-[var(--cs-track)]'
                 }`}
               >
                 <span
@@ -439,29 +436,21 @@ export function DockIconPanel({
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+              <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                 Режим применения
               </span>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80">
+              <div className={`${DESKTOP_TAB_TRACK} grid-cols-2`}>
                 <button
                   type="button"
                   onClick={() => onCommitStyle({ plateMode: 'background', plateEnabled: true })}
-                  className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold transition-colors ${
-                    iconStyle.plateMode === 'background'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  className={getSubTabClass(iconStyle.plateMode === 'background')}
                 >
                   Как основа (фон)
                 </button>
                 <button
                   type="button"
                   onClick={() => onCommitStyle({ plateMode: 'frame', plateEnabled: true })}
-                  className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold transition-colors ${
-                    iconStyle.plateMode === 'frame'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  className={getSubTabClass(iconStyle.plateMode === 'frame')}
                 >
                   Рамка поверх фона
                 </button>
@@ -470,7 +459,7 @@ export function DockIconPanel({
           </div>
 
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <span className="text-xs font-semibold text-[var(--cs-text)]">
               Векторные стили подложки
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -481,23 +470,21 @@ export function DockIconPanel({
                     key={p.id}
                     type="button"
                     onClick={() => onCommitStyle({ platePreset: p.id, plateEnabled: true })}
-                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 ${
+                    className={`p-2.5 text-left flex flex-col justify-between gap-1.5 min-w-0 ${getOptionChipClass(
                       active
-                        ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/35'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    )}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <span className="text-xs font-semibold truncate">
                         {p.label}
                       </span>
                       {p.badge && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 font-medium">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] font-medium shrink-0">
                           {p.badge}
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] leading-tight">
                       {p.sub}
                     </span>
                   </button>
@@ -506,7 +493,7 @@ export function DockIconPanel({
             </div>
           </div>
 
-          <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
+          <div className={`${CARD_INSET} p-3 space-y-3`}>
             <RangeSlider
               id="dock-icon-plate-scale"
               label="Масштаб подложки"
@@ -538,12 +525,12 @@ export function DockIconPanel({
             />
           </div>
 
-          <label className="flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 cursor-pointer">
+          <label className={`${CARD_INSET} flex items-center justify-between p-3 cursor-pointer`}>
             <div className="pr-2">
-              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-medium text-[var(--cs-text)]">
                 Обрезать по форме иконки
               </span>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-[var(--cs-text-muted)]">
                 Маскирование под форму ({iconStyle.shape}) без выступающих пикселей
               </p>
             </div>
@@ -551,17 +538,17 @@ export function DockIconPanel({
               type="checkbox"
               checked={iconStyle.plateMatchShape}
               onChange={(e) => onCommitStyle({ plateMatchShape: e.target.checked })}
-              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+              className="w-4 h-4 accent-[var(--cs-accent)]"
             />
           </label>
 
-          <div className="space-y-2.5 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
+          <div className={`${CARD_INSET} space-y-2.5 p-3`}>
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-xs font-semibold text-[var(--cs-text)]">
                   Оттенок подложки
                 </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="text-[11px] text-[var(--cs-text-muted)]">
                   Тонирование бортика и акрила
                 </p>
               </div>
@@ -569,24 +556,24 @@ export function DockIconPanel({
                 type="checkbox"
                 checked={iconStyle.plateTintEnabled}
                 onChange={(e) => onCommitStyle({ plateTintEnabled: e.target.checked })}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
             </div>
 
             {iconStyle.plateTintEnabled && (
-              <div className="space-y-2 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+              <div className="space-y-2 pt-1.5 border-t border-[var(--cs-border)]">
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
                     value={iconStyle.plateTintColor}
                     onChange={(e) => onCommitStyle({ plateTintColor: e.target.value })}
-                    className="w-9 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent"
+                    className="w-9 h-9 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
                   />
                   <input
                     type="text"
                     value={iconStyle.plateTintColor}
                     onChange={(e) => onCommitStyle({ plateTintColor: e.target.value })}
-                    className="flex-1 min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-mono text-xs uppercase"
+                    className={`${INPUT_CLASS} flex-1 min-w-0 min-h-[36px] font-mono uppercase`}
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -602,7 +589,9 @@ export function DockIconPanel({
                       key={s.hex}
                       type="button"
                       onClick={() => onCommitStyle({ plateTintColor: s.hex })}
-                      className="px-2 py-1 rounded-md text-[10px] font-medium border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 flex items-center gap-1"
+                      className={`px-2 py-1 text-[10px] font-medium flex items-center gap-1 ${getOptionChipClass(
+                        iconStyle.plateTintColor.toLowerCase() === s.hex.toLowerCase()
+                      )}`}
                     >
                       <span className="w-2.5 h-2.5 rounded-full border border-black/10" style={{ backgroundColor: s.hex }} />
                       <span>{s.label}</span>
@@ -617,33 +606,17 @@ export function DockIconPanel({
 
       {activeSubTab === 'shape' && (
         <>
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Форма маски</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {ICON_SHAPE_OPTIONS.map((opt) => {
-                const active = iconStyle.shape === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onCommitStyle({ shape: opt.id as IconShape })}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border text-left transition-colors ${
-                      active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-tight">{opt.label}</div>
-                    <div className="text-[10px] opacity-70 mt-0.5">{opt.sub}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <IconShapeSelector
+            options={DOCK_ICON_SHAPE_OPTIONS}
+            value={iconStyle.shape}
+            onChange={(shape: IconShape) => onCommitStyle({ shape })}
+            gridTestId="dock-icon-shape-grid"
+            thumbTestIdPrefix="dock-icon-shape-thumb"
+            buttonTestIdPrefix="dock-icon-shape-btn"
+          />
 
-          <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-            <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">Дополнительно: отступы и блики</summary>
+          <details className={`${CARD_INSET} p-3`}>
+            <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Дополнительно: отступы и блики</summary>
             <div className="pt-3 space-y-3">
               <RangeSlider id="dock-icon-pad" label="Прозрачный отступ по краям" value={iconStyle.padding} min={0} max={16} unit="%" onChange={(v) => onCommitStyle({ padding: v })} />
               <RangeSlider id="dock-icon-rim" label="Верхний блик / фаска" value={iconStyle.rimGloss} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ rimGloss: v })} />
@@ -652,20 +625,20 @@ export function DockIconPanel({
 
           {iconStyle.bgMode !== 'glass' && (
             <>
-              <hr className="border-zinc-200 dark:border-zinc-800" />
+              <hr className="border-[var(--cs-border)]" />
               <div className="space-y-3">
-                <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 dark:text-zinc-100 cursor-pointer">
+                <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={iconStyle.showLiquidGlass}
                     onChange={(e) => onCommitStyle({ showLiquidGlass: e.target.checked })}
-                    className="w-4 h-4 accent-blue-600"
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Эффект жидкого стекла</span>
                 </label>
                 {iconStyle.showLiquidGlass && (
-                  <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-                    <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">Тонкая настройка стекла</summary>
+                  <details className={`${CARD_INSET} p-3`}>
+                    <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Тонкая настройка стекла</summary>
                     <div className="pt-3 space-y-3">
                       <RangeSlider id="dock-icon-glass-edge" label="Преломление краёв" value={iconStyle.glassEdge} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ glassEdge: v })} />
                       <RangeSlider id="dock-icon-glass-wave" label="Волна стекла" value={iconStyle.glassWave} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ glassWave: v })} />
@@ -690,9 +663,9 @@ export function DockIconPanel({
               <button
                 type="button"
                 onClick={onPickOverlay}
-                className="flex-1 min-h-[44px] px-3 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900/70 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold text-zinc-900 dark:text-zinc-100 inline-flex items-center justify-center gap-2 transition-colors"
+                className="flex-1 min-h-[44px] px-3 rounded-xl border border-dashed border-[var(--cs-border-strong)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-xs font-semibold text-[var(--cs-text)] inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <Upload className="w-4 h-4 text-[var(--cs-accent-text)]" />
                 <span>{overlayImg ? 'Заменить PNG / SVG' : 'Загрузить PNG / SVG'}</span>
               </button>
               {overlayImg && (
@@ -700,7 +673,7 @@ export function DockIconPanel({
                   type="button"
                   aria-label="Удалить PNG-слой иконки"
                   onClick={onClearOverlay}
-                  className="min-h-[44px] min-w-[44px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                  className="min-h-[44px] min-w-[44px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -720,7 +693,7 @@ export function DockIconPanel({
               )}
             </div>
 
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+            <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
               {overlayName
                 ? `Слой: ${overlayName}`
                 : 'Добавьте логотип или иконку поверх стекла, градиента или однотонного фона.'}
@@ -730,11 +703,11 @@ export function DockIconPanel({
           <div className={`space-y-3 ${overlayImg ? '' : 'opacity-45 pointer-events-none'}`}>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-600 dark:text-zinc-400">Подгонка под форму</span>
-                <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-medium text-[var(--cs-text-muted)]">Подгонка под форму</span>
+                <span className="text-[10px] text-[var(--cs-text-muted)]">
                   {iconStyle.overlayFit === 'manual'
                     ? 'Вручную'
-                    : ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label}
+                    : DOCK_ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -747,11 +720,9 @@ export function DockIconPanel({
                       title={opt.hint}
                       aria-pressed={active}
                       onClick={() => onApplyFitMode(opt.id)}
-                      className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      className={`min-h-[34px] px-2 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(
                         active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      )}`}
                     >
                       {opt.label}
                     </button>
@@ -762,8 +733,8 @@ export function DockIconPanel({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-600 dark:text-zinc-400">Стиль объекта</span>
-                <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-medium text-[var(--cs-text-muted)]">Стиль объекта</span>
+                <span className="text-[10px] text-[var(--cs-text-muted)]">
                   {ICON_STYLE_OPTIONS.find((s) => s.id === iconStyle.overlayStyle)?.label ?? 'Оригинал'}
                 </span>
               </div>
@@ -781,11 +752,9 @@ export function DockIconPanel({
                       title={st.hint}
                       aria-pressed={active}
                       onClick={() => onCommitStyle({ overlayStyle: st.id as IconOverlayStyle })}
-                      className={`min-h-[34px] px-2 rounded-xl border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      className={`min-h-[34px] px-2 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(
                         active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      )}`}
                     >
                       {st.label}
                     </button>
@@ -793,7 +762,7 @@ export function DockIconPanel({
                 })}
               </div>
               {iconStyle.overlayStyle !== 'none' && (
-                <div className="pt-1.5 space-y-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-2.5">
+                <div className={`${CARD_INSET} pt-2 space-y-2.5 p-2.5`}>
                   <RangeSlider
                     id="dock-icon-ov-style-depth"
                     label="Глубина объёма"
@@ -882,7 +851,7 @@ export function DockIconPanel({
             />
 
             <div className="space-y-1">
-              <label htmlFor="dock-icon-ov-blend" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label htmlFor="dock-icon-ov-blend" className="text-xs font-medium text-[var(--cs-text-muted)]">
                 Режим наложения
               </label>
               <select
@@ -900,12 +869,12 @@ export function DockIconPanel({
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={iconStyle.overlayTintEnabled}
                   onChange={(e) => onCommitStyle({ overlayTintEnabled: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Перекрасить PNG в цвет</span>
               </label>
@@ -915,17 +884,17 @@ export function DockIconPanel({
                   aria-label="Цвет перекраски PNG иконки"
                   value={iconStyle.overlayTintColor}
                   onChange={(e) => onCommitStyle({ overlayTintColor: e.target.value })}
-                  className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                  className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                 />
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={iconStyle.clipOverlayToMask}
                 onChange={(e) => onCommitStyle({ clipOverlayToMask: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Обрезать по контуру иконки</span>
             </label>

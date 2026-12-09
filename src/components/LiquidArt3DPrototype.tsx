@@ -138,33 +138,87 @@ const CompactSlider: React.FC<CompactSliderProps> = ({
   unit = '',
   onChange,
   onDragStart,
-}) => (
-  <div data-cs-slider-group className="space-y-1">
-    <div
-      data-cs-slider-header
-      className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300"
-    >
-      <label htmlFor={id} className="font-medium truncate pr-2">
-        {label}
-      </label>
-      <span className="tabular-nums text-zinc-900 dark:text-zinc-100 font-semibold shrink-0">
-        {step < 1 ? value.toFixed(2) : Math.round(value)}
-        {unit}
-      </span>
+}) => {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const startedRef = React.useRef(false);
+  const onDragStartRef = React.useRef(onDragStart);
+  onDragStartRef.current = onDragStart;
+
+  React.useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const handleFocusStart = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ target?: HTMLElement }>).detail;
+      if (detail?.target === el && !startedRef.current) {
+        startedRef.current = true;
+        onDragStartRef.current?.();
+      }
+    };
+    const handleFocusEnd = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ target?: HTMLElement }>).detail;
+      if (detail?.target === el) {
+        startedRef.current = false;
+      }
+    };
+    document.addEventListener('cs-slider-focus-start', handleFocusStart);
+    document.addEventListener('cs-slider-focus-end', handleFocusEnd);
+    return () => {
+      document.removeEventListener('cs-slider-focus-start', handleFocusStart);
+      document.removeEventListener('cs-slider-focus-end', handleFocusEnd);
+    };
+  }, []);
+
+  const triggerStartOnce = () => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    onDragStartRef.current?.();
+  };
+
+  return (
+    <div data-cs-slider-group className="space-y-1">
+      <div
+        data-cs-slider-header
+        className="flex items-center justify-between text-[11px] text-[var(--cs-text-muted)]"
+      >
+        <label htmlFor={id} className="font-medium truncate pr-2">
+          {label}
+        </label>
+        <span className="tabular-nums text-[var(--cs-text)] font-semibold shrink-0">
+          {step < 1 ? value.toFixed(2) : Math.round(value)}
+          {unit}
+        </span>
+      </div>
+      <input
+        ref={inputRef}
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') {
+            triggerStartOnce();
+          } else {
+            startedRef.current = false;
+          }
+        }}
+        onPointerUp={() => {
+          startedRef.current = false;
+        }}
+        onPointerCancel={() => {
+          startedRef.current = false;
+        }}
+        onKeyDown={() => triggerStartOnce()}
+        onChange={(e) => {
+          triggerStartOnce();
+          onChange(parseFloat(e.target.value));
+        }}
+        className="w-full h-5 rounded-lg accent-violet-500 cursor-pointer touch-pan-y"
+      />
     </div>
-    <input
-      id={id}
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onPointerDown={onDragStart}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
-      className="w-full h-5 rounded-lg accent-violet-500 cursor-pointer touch-pan-y"
-    />
-  </div>
-);
+  );
+};
 
 function lodLabel(tier: DetailTier): string {
   if (tier === 'high') return 'Высокий';
@@ -651,25 +705,25 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
   return (
     <div
       data-testid="liquid3d-editor"
-      className="h-dvh w-full overflow-hidden bg-[#f4f5f8] dark:bg-[#090a0d] text-zinc-900 dark:text-zinc-100 flex flex-col select-none"
+      className="h-dvh w-full overflow-hidden bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col select-none"
     >
       {/* Compact opaque header (no backdrop-filter over WebGL) */}
-      <header className="shrink-0 z-20 flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0d0f15] pt-[calc(8px+env(safe-area-inset-top))]">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 border-b border-[var(--cs-border)] bg-[var(--cs-surface)] pt-[calc(8px+env(safe-area-inset-top))] pl-[calc(10px+env(safe-area-inset-left))] pr-[calc(10px+env(safe-area-inset-right))]">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onExit}
             aria-label="Вернуться в редактор обложек"
-            className="min-h-[34px] px-2 sm:px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1 shrink-0"
+            className="min-h-[34px] px-2 sm:px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-xs font-medium text-[var(--cs-text)] inline-flex items-center gap-1 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden xs:inline sm:inline">Назад</span>
           </button>
           <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-bold tracking-tight text-zinc-900 dark:text-white truncate">
+            <div className="text-xs sm:text-sm font-bold tracking-tight text-[var(--cs-text)] truncate">
               3D-элементы
             </div>
-            <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+            <div className="text-[10px] text-[var(--cs-text-muted)] truncate tabular-nums">
               {isStandaloneLab
                 ? `Слоёв: ${objects.length}/${limits.hardMax}`
                 : targetCoverLabel
@@ -685,7 +739,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
             data-testid="liquid3d-undo"
             onClick={handleUndo}
             disabled={past.length === 0}
-            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center"
+            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-35 text-[var(--cs-text)] inline-flex items-center justify-center"
             title="Отменить"
             aria-label="Отменить действие"
           >
@@ -696,7 +750,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
             data-testid="liquid3d-redo"
             onClick={handleRedo}
             disabled={future.length === 0}
-            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center"
+            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-35 text-[var(--cs-text)] inline-flex items-center justify-center"
             title="Повторить"
             aria-label="Повторить действие"
           >
@@ -705,7 +759,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
           <button
             type="button"
             onClick={() => patchSceneState({ autoRotate: !sceneState.autoRotate })}
-            className="min-h-[34px] min-w-[32px] px-1.5 sm:px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-100 inline-flex items-center justify-center gap-1"
+            className="min-h-[34px] min-w-[32px] px-1.5 sm:px-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-xs font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1"
             title={sceneState.autoRotate ? 'Пауза вращения' : 'Запустить вращение'}
             aria-label={sceneState.autoRotate ? 'Пауза вращения' : 'Запустить вращение'}
           >
@@ -715,7 +769,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
           <button
             type="button"
             onClick={handleResetScene}
-            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center"
+            className="min-h-[34px] min-w-[32px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)] inline-flex items-center justify-center"
             title="Сбросить сцену и камеру"
             aria-label="Сбросить сцену и камеру"
           >
@@ -749,30 +803,30 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
       <main className="min-h-0 flex-1 flex flex-col items-center justify-center p-2 sm:p-3.5 gap-1 overflow-hidden">
         <div
           data-cs-slider-preserve
-          className="relative h-full max-h-[min(100%,88vw,500px)] max-w-full aspect-square rounded-2xl overflow-hidden border border-zinc-300/90 dark:border-zinc-800 bg-[#0b0c10] shadow-xl dark:shadow-2xl"
+          className="relative h-full max-h-[min(100%,88vw,500px)] max-w-full aspect-square rounded-2xl overflow-hidden border border-[var(--cs-border)] bg-[#0b0c10] shadow-xl dark:shadow-2xl"
         >
           <div ref={mountRef} className="w-full h-full" data-testid="liquid3d-canvas-host" />
 
           {caps && !caps.supported && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-100 dark:bg-[#0d0f15] text-zinc-800 dark:text-zinc-200">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[var(--cs-surface)] text-[var(--cs-text)]">
               <p className="text-sm font-semibold">WebGL недоступен на этом устройстве</p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1 text-xs text-[var(--cs-text-muted)]">
                 Для раздела «3D-элементы» требуется поддержка WebGL / WebGL2 в браузере или Android WebView.
               </p>
             </div>
           )}
 
           {contextLost && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-100 dark:bg-[#0d0f15] text-zinc-800 dark:text-zinc-200">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[var(--cs-surface)] text-[var(--cs-text)]">
               <p className="text-sm font-semibold">Контекст WebGL был потерян</p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1 text-xs text-[var(--cs-text-muted)]">
                 Вернитесь в редактор и откройте «3D-элементы» снова или перезагрузите страницу.
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={onExit}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200"
+                  className="px-3 py-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-xs font-medium text-[var(--cs-text)]"
                 >
                   Вернуться
                 </button>
@@ -788,7 +842,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
           )}
 
           {statusMessage && (
-            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg bg-white/95 dark:bg-[#14161e] border border-violet-500/50 text-[11px] font-medium text-zinc-900 dark:text-white shadow-lg whitespace-nowrap max-w-[92%] truncate">
+            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg bg-[var(--cs-surface)]/95 border border-violet-500/50 text-[11px] font-medium text-[var(--cs-text)] shadow-lg whitespace-nowrap max-w-[92%] truncate">
               {statusMessage}
             </div>
           )}
@@ -800,15 +854,15 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
           )}
         </div>
 
-        <p className="shrink-0 text-[10px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 text-center leading-tight px-2">
+        <p className="shrink-0 text-[10px] sm:text-[11px] text-[var(--cs-text-muted)] text-center leading-tight px-2">
           Вращайте сцену пальцем или мышью · Колесо / щипок — приближение
         </p>
       </main>
 
       {/* Collapsible bottom control dock */}
-      <section className="shrink-0 z-20 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#11131a] pb-[env(safe-area-inset-bottom)]">
+      <section className="shrink-0 z-20 border-t border-[var(--cs-border)] bg-[var(--cs-surface)] pb-[calc(8px+env(safe-area-inset-bottom))] pl-[calc(8px+env(safe-area-inset-left))] pr-[calc(8px+env(safe-area-inset-right))]">
         <div className="max-w-3xl mx-auto">
-          <div className="flex items-center justify-between px-2 sm:px-3 py-1.5 border-b border-zinc-200/90 dark:border-zinc-800/90 gap-1">
+          <div className="flex items-center justify-between px-2 sm:px-3 py-1.5 border-b border-[var(--cs-border-subtle)] gap-1">
             <div
               role="tablist"
               aria-label="Разделы 3D-мастерской"
@@ -839,7 +893,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   className={`min-h-[30px] px-2 sm:px-2.5 rounded-lg text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 ${
                     activeTab === tabId && dockOpen
                       ? 'bg-violet-600 text-white'
-                      : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                      : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                   }`}
                 >
                   {label}
@@ -850,7 +904,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
             <button
               type="button"
               onClick={() => setDockOpen((v) => !v)}
-              className="min-h-[30px] min-w-[30px] px-1 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center shrink-0"
+              className="min-h-[30px] min-w-[30px] px-1 rounded-lg text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center shrink-0"
               aria-label={dockOpen ? 'Свернуть панель' : 'Развернуть панель'}
             >
               {dockOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
@@ -863,7 +917,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
               {activeTab === 'shapes' && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-0.5 text-[11px]">
+                    <div className="inline-flex rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] p-0.5 text-[11px]">
                       <button
                         type="button"
                         data-testid="liquid3d-mode-replace"
@@ -871,7 +925,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                         className={`px-2 py-1 rounded-md font-semibold transition-colors ${
                           shapeActionMode === 'replace'
                             ? 'bg-violet-600 text-white'
-                            : 'text-zinc-600 dark:text-zinc-300'
+                            : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                         }`}
                       >
                         Заменить
@@ -883,14 +937,14 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                         className={`px-2 py-1 rounded-md font-semibold transition-colors inline-flex items-center gap-1 ${
                           shapeActionMode === 'add'
                             ? 'bg-violet-600 text-white'
-                            : 'text-zinc-600 dark:text-zinc-300'
+                            : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                         }`}
                       >
                         <Plus className="w-3 h-3" />
                         <span>Добавить</span>
                       </button>
                     </div>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] tabular-nums">
                       Библиотека: {SHAPE_OPTIONS.length} (+{NEW_SHAPES_COUNT} новых)
                     </span>
                   </div>
@@ -906,7 +960,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                         className={`min-h-[28px] px-2 rounded-md border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                           activeCategory === cat.id
                             ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                            : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                         }`}
                       >
                         {cat.shortLabel}
@@ -919,7 +973,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       className={`rounded-lg px-2.5 py-1.5 text-[11px] border ${
                         atHardLimit
                           ? 'border-amber-500/60 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'
+                          : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)]'
                       }`}
                     >
                       {atHardLimit
@@ -943,7 +997,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                             className={`flex-1 min-w-0 min-h-[36px] px-2 py-1.5 rounded-lg border text-[11px] font-medium text-left transition-colors whitespace-normal leading-tight disabled:opacity-40 ${
                               isCurrent && shapeActionMode === 'replace'
                                 ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                             }`}
                             title={opt.label}
                           >
@@ -955,7 +1009,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                               data-testid={`liquid3d-add-${opt.id}`}
                               disabled={atHardLimit}
                               onClick={() => handleAddShape(opt.id)}
-                              className="min-h-[36px] min-w-[30px] rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 hover:bg-violet-600 hover:border-violet-600 hover:text-white text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center shrink-0 transition-colors disabled:opacity-35"
+                              className="min-h-[36px] min-w-[30px] rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-violet-600 hover:border-violet-600 hover:text-white text-[var(--cs-text-muted)] inline-flex items-center justify-center shrink-0 transition-colors disabled:opacity-35"
                               title={`Добавить «${opt.label}» как новый слой`}
                               aria-label={`Добавить ${opt.label}`}
                             >
@@ -981,7 +1035,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer min-h-[26px]">
+                    <label className="inline-flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer min-h-[26px]">
                       <input
                         type="checkbox"
                         checked={sceneState.wireframe}
@@ -1000,11 +1054,11 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div
                       data-testid="liquid3d-layer-count"
-                      className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 tabular-nums inline-flex items-center gap-1.5"
+                      className="text-[11px] font-medium text-[var(--cs-text-muted)] tabular-nums inline-flex items-center gap-1.5"
                     >
                       <Layers className="w-3.5 h-3.5 text-violet-500" />
                       <span>
-                        Объектов: <strong className="text-zinc-900 dark:text-white">{objects.length}</strong> / {limits.hardMax}
+                        Объектов: <strong className="text-[var(--cs-text)]">{objects.length}</strong> / {limits.hardMax}
                       </span>
                       {isLodSteppedDown && (
                         <span className="px-1.5 py-0.5 rounded bg-violet-600/12 dark:bg-violet-500/20 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
@@ -1027,8 +1081,8 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   </div>
 
                   {objects.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-4 text-center space-y-2">
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="rounded-xl border border-dashed border-[var(--cs-border-strong)] p-4 text-center space-y-2">
+                      <p className="text-xs text-[var(--cs-text-muted)]">
                         В сцене пока нет объектов.
                       </p>
                       <button
@@ -1052,7 +1106,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                             className={`flex items-center gap-1.5 p-1.5 rounded-lg border transition-colors ${
                               isSelected
                                 ? 'border-violet-500 bg-violet-600/10 dark:bg-violet-600/20'
-                                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
+                                : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]'
                             }`}
                           >
                             <span
@@ -1073,7 +1127,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                     if (e.key === 'Enter') commitLayerRename();
                                     if (e.key === 'Escape') setRenamingLayerId(null);
                                   }}
-                                  className="flex-1 min-w-0 h-7 px-2 rounded border border-violet-500 bg-white dark:bg-zinc-950 text-xs text-zinc-900 dark:text-white outline-none"
+                                  className="flex-1 min-w-0 h-7 px-2 rounded border border-violet-500 bg-[var(--cs-surface)] text-xs text-[var(--cs-text)] outline-none"
                                 />
                                 <button
                                   type="button"
@@ -1086,7 +1140,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setRenamingLayerId(null)}
-                                  className="h-7 w-7 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center shrink-0"
+                                  className="h-7 w-7 rounded border border-[var(--cs-border)] text-[var(--cs-text-muted)] inline-flex items-center justify-center shrink-0"
                                   aria-label="Отменить переименование"
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -1098,8 +1152,8 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 onClick={() => setSelectedId(obj.id)}
                                 className={`flex-1 min-w-0 text-left text-xs font-medium truncate ${
                                   obj.visible
-                                    ? 'text-zinc-900 dark:text-zinc-100'
-                                    : 'text-zinc-400 dark:text-zinc-500 line-through'
+                                    ? 'text-[var(--cs-text)]'
+                                    : 'text-[var(--cs-text-muted)] line-through'
                                 }`}
                               >
                                 {obj.name}
@@ -1114,7 +1168,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                     setRenamingLayerId(obj.id);
                                     setRenamingLayerValue(obj.name);
                                   }}
-                                  className="h-7 w-7 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center"
                                   title="Переименовать"
                                   aria-label={`Переименовать ${obj.name}`}
                                 >
@@ -1123,7 +1177,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleToggleVisible(obj.id)}
-                                  className="h-7 w-7 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center"
                                   title={obj.visible ? 'Скрыть' : 'Показать'}
                                   aria-label={obj.visible ? `Скрыть ${obj.name}` : `Показать ${obj.name}`}
                                 >
@@ -1133,7 +1187,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => handleReorderLayer(obj.id, -1)}
-                                  className="h-7 w-6 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center"
+                                  className="h-7 w-6 rounded hover:bg-[var(--cs-surface-hover)] disabled:opacity-30 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center"
                                   title="Поднять выше"
                                   aria-label="Поднять слой выше"
                                 >
@@ -1143,7 +1197,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                   type="button"
                                   disabled={idx === objects.length - 1}
                                   onClick={() => handleReorderLayer(obj.id, 1)}
-                                  className="h-7 w-6 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center"
+                                  className="h-7 w-6 rounded hover:bg-[var(--cs-surface-hover)] disabled:opacity-30 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center"
                                   title="Опустить ниже"
                                   aria-label="Опустить слой ниже"
                                 >
@@ -1153,7 +1207,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                   type="button"
                                   disabled={atHardLimit}
                                   onClick={() => handleDuplicateLayer(obj.id)}
-                                  className="h-7 w-7 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-30 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-surface-hover)] disabled:opacity-30 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center"
                                   title="Дублировать"
                                   aria-label={`Дублировать ${obj.name}`}
                                 >
@@ -1162,7 +1216,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteLayer(obj.id)}
-                                  className="h-7 w-7 rounded hover:bg-red-500/15 text-zinc-500 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center justify-center"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-danger-soft)] text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] inline-flex items-center justify-center"
                                   title="Удалить"
                                   aria-label={`Удалить ${obj.name}`}
                                 >
@@ -1184,8 +1238,8 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   {activeObject ? (
                     <>
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-zinc-500 dark:text-zinc-400 truncate">
-                          Слой: <strong className="text-zinc-900 dark:text-white">{activeObject.name}</strong>
+                        <span className="text-[var(--cs-text-muted)] truncate">
+                          Слой: <strong className="text-[var(--cs-text)]">{activeObject.name}</strong>
                         </span>
                         {(activeObject.customColor !== null ||
                           activeObject.roughness !== null ||
@@ -1220,7 +1274,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                               } ${
                                 activeObject.material === mat.id
                                   ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                                  : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                  : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                               }`}
                             >
                               <Sparkles className="w-3 h-3 shrink-0" />
@@ -1232,7 +1286,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
 
                       {/* Color swatches + picker */}
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mr-0.5">
+                        <span className="text-[11px] font-medium text-[var(--cs-text-muted)] mr-0.5">
                           Цвет:
                         </span>
                         {MATERIAL_QUICK_SWATCHES.map((hex) => {
@@ -1255,7 +1309,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           );
                         })}
                         <label
-                          className="w-6 h-6 rounded-full border border-dashed border-zinc-400 dark:border-zinc-600 overflow-hidden cursor-pointer shrink-0"
+                          className="w-6 h-6 rounded-full border border-dashed border-[var(--cs-border-strong)] overflow-hidden cursor-pointer shrink-0"
                           title="Свой цвет"
                         >
                           <input
@@ -1270,7 +1324,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           <button
                             type="button"
                             onClick={() => patchActiveObject({ customColor: null }, true)}
-                            className="text-[10px] px-1.5 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300"
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--cs-border)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]"
                           >
                             Авто
                           </button>
@@ -1322,7 +1376,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       </div>
                     </>
                   ) : (
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="text-xs text-[var(--cs-text-muted)]">
                       Добавьте объект во вкладке «Фигуры», чтобы настроить материал.
                     </p>
                   )}
@@ -1336,7 +1390,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                     <button
                       type="button"
                       onClick={() => patchSceneState({ autoRotate: !sceneState.autoRotate })}
-                      className="min-h-[34px] px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-800 dark:text-zinc-100 inline-flex items-center justify-center gap-1 truncate"
+                      className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 truncate"
                     >
                       {sceneState.autoRotate ? (
                         <Pause className="w-3.5 h-3.5 shrink-0" />
@@ -1348,7 +1402,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                     <button
                       type="button"
                       onClick={handleResetCamera}
-                      className="min-h-[34px] px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 truncate"
+                      className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 truncate"
                     >
                       <RotateCcw className="w-3 h-3 shrink-0" />
                       <span className="truncate">Камера</span>
@@ -1357,7 +1411,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       type="button"
                       disabled={!activeObject}
                       onClick={handleResetActiveTransform}
-                      className="min-h-[34px] px-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 truncate"
+                      className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-40 text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 truncate"
                     >
                       <RotateCcw className="w-3 h-3 shrink-0" />
                       <span className="truncate">Объект</span>
@@ -1366,8 +1420,8 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
 
                   {activeObject ? (
                     <>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                        Слой: <strong className="text-zinc-900 dark:text-white">{activeObject.name}</strong>
+                      <div className="text-[11px] text-[var(--cs-text-muted)] truncate">
+                        Слой: <strong className="text-[var(--cs-text)]">{activeObject.name}</strong>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <CompactSlider
@@ -1444,7 +1498,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       </div>
                     </>
                   ) : (
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="text-xs text-[var(--cs-text-muted)]">
                       Нет активного объекта для трансформации.
                     </p>
                   )}
@@ -1469,7 +1523,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           } ${
                             sceneState.lightPreset === lp.id
                               ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                           }`}
                         >
                           <Sun className="w-3 h-3 shrink-0" />
@@ -1518,7 +1572,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') handleSavePreset();
                       }}
-                      className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 outline-none focus:border-violet-500"
+                      className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)]/60 outline-none focus:border-violet-500"
                     />
                     <button
                       type="button"
@@ -1533,7 +1587,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   </div>
 
                   {presets.length === 0 ? (
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 py-2 text-center">
+                    <p className="text-[11px] text-[var(--cs-text-muted)] py-2 text-center">
                       Сохранённых пресетов пока нет. Они хранятся локально на устройстве (офлайн).
                     </p>
                   ) : (
@@ -1544,7 +1598,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           <div
                             key={preset.id}
                             data-testid="liquid3d-preset-item"
-                            className="flex items-center gap-1.5 p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900"
+                            className="flex items-center gap-1.5 p-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
                           >
                             {isRenaming ? (
                               <div className="flex-1 flex items-center gap-1 min-w-0">
@@ -1558,7 +1612,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                     if (e.key === 'Enter') commitPresetRename();
                                     if (e.key === 'Escape') setRenamingPresetId(null);
                                   }}
-                                  className="flex-1 min-w-0 h-7 px-2 rounded border border-violet-500 bg-white dark:bg-zinc-950 text-xs text-zinc-900 dark:text-white outline-none"
+                                  className="flex-1 min-w-0 h-7 px-2 rounded border border-violet-500 bg-[var(--cs-surface)] text-xs text-[var(--cs-text)] outline-none"
                                 />
                                 <button
                                   type="button"
@@ -1571,7 +1625,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setRenamingPresetId(null)}
-                                  className="h-7 w-7 rounded border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center shrink-0"
+                                  className="h-7 w-7 rounded border border-[var(--cs-border)] text-[var(--cs-text-muted)] inline-flex items-center justify-center shrink-0"
                                   aria-label="Отменить переименование пресета"
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -1584,10 +1638,10 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                   onClick={() => handleLoadPreset(preset)}
                                   className="flex-1 min-w-0 text-left"
                                 >
-                                  <div className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                                  <div className="text-xs font-semibold text-[var(--cs-text)] truncate">
                                     {preset.name}
                                   </div>
-                                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                                  <div className="text-[10px] text-[var(--cs-text-muted)] tabular-nums">
                                     Слоёв: {preset.objects.length} · {LIGHT_PRESETS[preset.lightPreset].label}
                                   </div>
                                 </button>
@@ -1604,7 +1658,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                     setRenamingPresetId(preset.id);
                                     setRenamingPresetValue(preset.name);
                                   }}
-                                  className="h-7 w-7 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center shrink-0"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center shrink-0"
                                   title="Переименовать"
                                   aria-label={`Переименовать пресет ${preset.name}`}
                                 >
@@ -1613,7 +1667,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDuplicatePreset(preset.id)}
-                                  className="h-7 w-7 rounded hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 inline-flex items-center justify-center shrink-0"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] inline-flex items-center justify-center shrink-0"
                                   title="Дублировать"
                                   aria-label={`Дублировать пресет ${preset.name}`}
                                 >
@@ -1622,7 +1676,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDeletePreset(preset.id)}
-                                  className="h-7 w-7 rounded hover:bg-red-500/15 text-zinc-500 hover:text-red-600 dark:hover:text-red-400 inline-flex items-center justify-center shrink-0"
+                                  className="h-7 w-7 rounded hover:bg-[var(--cs-danger-soft)] text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] inline-flex items-center justify-center shrink-0"
                                   title="Удалить"
                                   aria-label={`Удалить пресет ${preset.name}`}
                                 >
@@ -1652,7 +1706,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           className={`min-h-[40px] px-2 py-1 rounded-lg border text-center transition-colors ${
                             sceneState.quality === q.id
                               ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                           }`}
                         >
                           <div className="text-[11px] font-semibold">{q.label}</div>
@@ -1666,33 +1720,33 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
 
                   <div
                     data-testid="liquid3d-stats"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/90 p-2.5 text-[11px]"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] p-2.5 text-[11px]"
                   >
-                    <div className="space-y-0.5 text-zinc-600 dark:text-zinc-300 tabular-nums min-w-0">
+                    <div className="space-y-0.5 text-[var(--cs-text-muted)] tabular-nums min-w-0">
                       <div>
-                        API: <strong className="text-zinc-900 dark:text-white">{caps?.version ?? '—'}</strong> · DPR:{' '}
-                        <strong className="text-zinc-900 dark:text-white">{stats?.dpr ?? '—'}</strong> · LOD:{' '}
-                        <strong className="text-zinc-900 dark:text-white">
+                        API: <strong className="text-[var(--cs-text)]">{caps?.version ?? '—'}</strong> · DPR:{' '}
+                        <strong className="text-[var(--cs-text)]">{stats?.dpr ?? '—'}</strong> · LOD:{' '}
+                        <strong className="text-[var(--cs-text)]">
                           {stats ? lodLabel(stats.effectiveLod) : '—'}
                         </strong>
                       </div>
                       <div>
-                        Слоёв: <strong className="text-zinc-900 dark:text-white">{stats?.visibleCount ?? visibleCount}/{stats?.objectCount ?? objects.length}</strong> · Полигонов:{' '}
-                        <strong className="text-zinc-900 dark:text-white">{stats?.triangles ?? '—'}</strong> · Draw calls:{' '}
-                        <strong className="text-zinc-900 dark:text-white">{stats?.drawCalls ?? '—'}</strong>
+                        Слоёв: <strong className="text-[var(--cs-text)]">{stats?.visibleCount ?? visibleCount}/{stats?.objectCount ?? objects.length}</strong> · Полигонов:{' '}
+                        <strong className="text-[var(--cs-text)]">{stats?.triangles ?? '—'}</strong> · Draw calls:{' '}
+                        <strong className="text-[var(--cs-text)]">{stats?.drawCalls ?? '—'}</strong>
                       </div>
                       <div>
                         Кэш геом./мат.:{' '}
-                        <strong className="text-zinc-900 dark:text-white">
+                        <strong className="text-[var(--cs-text)]">
                           {stats ? `${stats.cachedGeos}/${stats.cachedMats}` : '—'}
                         </strong>{' '}
                         · GPU геом.:{' '}
-                        <strong className="text-zinc-900 dark:text-white">{stats?.geometries ?? '—'}</strong> · Кадр:{' '}
-                        <strong className="text-zinc-900 dark:text-white">
+                        <strong className="text-[var(--cs-text)]">{stats?.geometries ?? '—'}</strong> · Кадр:{' '}
+                        <strong className="text-[var(--cs-text)]">
                           {stats ? `${stats.frameMs} мс (${stats.liveFps} FPS)` : '—'}
                         </strong>
                       </div>
-                      <div className="text-zinc-500 dark:text-zinc-400 truncate max-w-[260px] sm:max-w-[480px]">
+                      <div className="text-[var(--cs-text-muted)] truncate max-w-[260px] sm:max-w-[480px]">
                         GPU: {caps?.rendererName ?? '—'}
                       </div>
                     </div>
@@ -1712,7 +1766,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   {benchResult && (
                     <div
                       data-testid="liquid3d-bench-result"
-                      className="rounded-lg border border-violet-500/40 bg-violet-50 dark:bg-violet-950/30 p-2.5 text-xs text-zinc-800 dark:text-zinc-200 tabular-nums flex flex-wrap gap-x-4 gap-y-1"
+                      className="rounded-lg border border-violet-500/40 bg-violet-50 dark:bg-violet-950/30 p-2.5 text-xs text-[var(--cs-text)] tabular-nums flex flex-wrap gap-x-4 gap-y-1"
                     >
                       <span>Кадров: <strong>{benchResult.samples}</strong></span>
                       <span>Сред. FPS: <strong>{benchResult.avgFps}</strong></span>
@@ -1729,7 +1783,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
               {activeTab === 'export' && (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <span className="block text-[11px] font-medium text-[var(--cs-text-muted)]">
                       Разрешение PNG
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -1741,7 +1795,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                           className={`min-h-[38px] px-3 rounded-lg border text-xs font-semibold tabular-nums transition-colors ${
                             exportSize === sz
                               ? 'border-violet-500 bg-violet-600/12 dark:bg-violet-600/25 text-violet-700 dark:text-white'
-                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
                           }`}
                         >
                           {sz}×{sz} px
@@ -1768,7 +1822,7 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                       disabled={!canRender || visibleCount === 0}
                       className={`min-h-[42px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-40 ${
                         onApplyToCover
-                          ? 'border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-100'
+                          ? 'border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)]'
                           : 'bg-violet-600 hover:bg-violet-500 text-white sm:col-span-2'
                       }`}
                     >
@@ -1778,13 +1832,13 @@ export const LiquidArt3DPrototype: React.FC<LiquidArt3DPrototypeProps> = ({
                   </div>
 
                   {onApplyToCover ? (
-                    <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
                       {targetCoverLabel
                         ? `Экспортируется вся видимая композиция (${visibleCount} сл.) в PNG с прозрачным фоном (альфа-канал). Она добавится отдельным слоем поверх фона «${targetCoverLabel}».`
                         : 'Экспортируется PNG с прозрачным фоном. Нет выбранной карточки — сначала создайте обложку или сохраните PNG отдельно.'}
                     </p>
                   ) : (
-                    <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
                       PNG сохраняется с прозрачным фоном (альфа-канал); фон редактора используется только для предпросмотра.
                     </p>
                   )}

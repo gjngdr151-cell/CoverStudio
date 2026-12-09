@@ -2,5 +2,5 @@
 <resources>
     <color name="splash_background">#F4F5F8</color>
     <color name="window_background">#F4F5F8</color>
-    <color name="system_bar_background">#F4F5F8</color>
+    <color name="system_bar_background">@android:color/transparent</color>
 </resources>

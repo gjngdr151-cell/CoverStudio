@@ -13,6 +13,23 @@ import type {
 } from '../types/studio';
 import { adjustHexColor, clamp, renderLiveGradient } from './color';
 import { applyLiquidGlassRefraction } from './coverRenderer';
+import {
+  ICON_SHAPE_SAFE_RATIOS,
+  MAGICOS_INSET_RATIO,
+  MAGICOS_LAUNCHER_MASK_EXP,
+  MAGICOS_REF_CANVAS_PX,
+  MAGICOS_REF_MARGIN_PX,
+  MAGICOS_REF_SURFACE_PX,
+  MAGICOS_SAFE_GLYPH_RATIO,
+  MAGICOS_SUPERELLIPSE_EXP,
+  MAGICOS_SURFACE_RATIO,
+  computeOpticalSurfaceBounds,
+  evaluateIconShapeRadialNorm,
+  sampleIconGeometryContour,
+  traceUnifiedPlatePath,
+  traceUnifiedRoundedRectPath,
+  traceUnifiedShapePath,
+} from './iconGeometry';
 import { sanitizeFilename } from './zip';
 
 export const MIN_ICON_SIZE = 192;
@@ -20,26 +37,23 @@ export const MAX_ICON_SIZE = 500;
 export const ICON_EXPORT_SIZES = [192, 256, 384, 500];
 export const ICON_PREVIEW_SIZES = [72, 56, 40, 28];
 
-/**
- * Calibrated MagicOS 8 icon surface geometry measured from the 192x192 reference
- * folder surface (184x184 active superellipse centered with 4px perimeter margin,
- * superellipse exponent n = 2.58, RMSE = 0.58px) and applied launcher icon (n = 2.92).
- */
-export const MAGICOS_REF_CANVAS_PX = 192;
-export const MAGICOS_REF_SURFACE_PX = 184;
-export const MAGICOS_REF_MARGIN_PX = 4;
-export const MAGICOS_SURFACE_RATIO = MAGICOS_REF_SURFACE_PX / MAGICOS_REF_CANVAS_PX; // 0.958333...
-export const MAGICOS_INSET_RATIO = MAGICOS_REF_MARGIN_PX / MAGICOS_REF_CANVAS_PX; // 0.020833...
-export const MAGICOS_SUPERELLIPSE_EXP = 2.58;
-export const MAGICOS_LAUNCHER_MASK_EXP = 2.92;
-export const MAGICOS_SAFE_GLYPH_RATIO = 0.72;
+export {
+  ICON_SHAPE_SAFE_RATIOS,
+  MAGICOS_INSET_RATIO,
+  MAGICOS_LAUNCHER_MASK_EXP,
+  MAGICOS_REF_CANVAS_PX,
+  MAGICOS_REF_MARGIN_PX,
+  MAGICOS_REF_SURFACE_PX,
+  MAGICOS_SAFE_GLYPH_RATIO,
+  MAGICOS_SUPERELLIPSE_EXP,
+  MAGICOS_SURFACE_RATIO,
+};
 
 export const ICON_PLATE_BORDER_ALT_SRC = '';
 export const ICON_PLATE_BORDER_SRC = '';
 
 export const ICON_PLATE_SHAPE_OPTIONS: { id: IconPlateShape; label: string }[] = [
   { id: 'match', label: 'Как иконка' },
-  { id: 'magicos', label: 'MagicOS 8' },
   { id: 'squircle', label: 'Сквиркл' },
   { id: 'rounded', label: 'Скругл.' },
   { id: 'circle', label: 'Круг' },
@@ -109,7 +123,7 @@ export const ICON_PLATE_PRESETS: IconPlatePresetDefinition[] = [
 export const DEFAULT_ICON_SETTINGS: IconSettings = {
   name: 'app-icon',
   size: 500,
-  shape: 'magicos',
+  shape: 'squircle',
   padding: 0,
   bgMode: 'solid',
   backgroundOpacity: 100,
@@ -179,7 +193,6 @@ export const ICON_SOLID_SWATCHES = [
 ];
 
 export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
-  { id: 'magicos', label: 'MagicOS 8', sub: 'Honor · 184/192' },
   { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
   { id: 'ios', label: 'iOS', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
@@ -194,25 +207,27 @@ export interface IconSurfaceRect {
   safeGlyphSize: number;
 }
 
+export function computeRenderSurfaceRect(
+  pixelSize: number,
+  shape: IconShape,
+  paddingPct: number
+): IconSurfaceRect {
+  const { fullSize, padPx, innerSize } = computeOpticalSurfaceBounds(pixelSize, shape, paddingPct);
+  const safeRatio = ICON_SHAPE_SAFE_RATIOS[shape] ?? MAGICOS_SAFE_GLYPH_RATIO;
+  const safeGlyphSize = Math.round(innerSize * safeRatio);
+  const safeInsetPx = Math.round((fullSize - safeGlyphSize) / 2);
+  return { fullSize, padPx, innerSize, safeInsetPx, safeGlyphSize };
+}
+
 /**
- * Computes the active icon surface bounds inside an exported square PNG.
- * For MagicOS 8, preserves the exact 4/192 (2.0833%) perimeter margin measured from
- * the 192x192 reference folder surface so launcher masks never clip top/bottom edges.
+ * Computes the active icon surface bounds inside an exported square PNG (192..500 px).
  */
 export function computeIconSurfaceRect(
   size: number,
   shape: IconShape,
   paddingPct: number
 ): IconSurfaceRect {
-  const fullSize = clampIconSize(size);
-  const clampedPad = Number.isFinite(paddingPct) ? clamp(paddingPct, 0, 16) : 0;
-  const baseInset = shape === 'magicos' ? fullSize * MAGICOS_INSET_RATIO : 0;
-  const userInset = (fullSize * clampedPad) / 100;
-  const padPx = Math.round(baseInset + userInset);
-  const innerSize = Math.max(20, fullSize - padPx * 2);
-  const safeGlyphSize = Math.round(innerSize * MAGICOS_SAFE_GLYPH_RATIO);
-  const safeInsetPx = Math.round((fullSize - safeGlyphSize) / 2);
-  return { fullSize, padPx, innerSize, safeInsetPx, safeGlyphSize };
+  return computeRenderSurfaceRect(clampIconSize(size), shape, paddingPct);
 }
 
 export const ICON_BLEND_OPTIONS = [
@@ -257,17 +272,8 @@ export function fallbackIconFitScale(w: number, h: number, shape: IconShape, fit
   if (fit === 'cover') return clamp(Math.round((maxDim / minDim) * 100), 100, 250);
   const ix = nw / maxDim;
   const iy = nh / maxDim;
-  let bound = 1;
-  if (shape === 'circle') bound = 1 / Math.hypot(ix, iy);
-  else if (shape === 'magicos')
-    bound =
-      1 /
-      Math.pow(
-        Math.pow(ix, MAGICOS_SUPERELLIPSE_EXP) + Math.pow(iy, MAGICOS_SUPERELLIPSE_EXP),
-        1 / MAGICOS_SUPERELLIPSE_EXP
-      );
-  else if (shape === 'squircle') bound = 1 / Math.pow(Math.pow(ix, 2.85) + Math.pow(iy, 2.85), 1 / 2.85);
-  else if (shape === 'ios') bound = 1 / Math.pow(Math.pow(ix, 4.9) + Math.pow(iy, 4.9), 1 / 4.9);
+  const radialNorm = evaluateIconShapeRadialNorm(ix, iy, shape);
+  const bound = radialNorm > 1e-6 ? Math.min(1, 1 / radialNorm) : 1;
   const targetRatio =
     fit === 'contain' ? 0.93 : fit === 'compact' ? 0.58 : shape === 'magicos' ? MAGICOS_SAFE_GLYPH_RATIO : 0.78;
   return clamp(Math.round(bound * targetRatio * 100), 15, 180);
@@ -277,12 +283,7 @@ const ALPHA_FIT_THRESHOLD = 24;
 const FIT_SAMPLE_DIM = 192;
 
 function superellipseNorm(x: number, y: number, shape: IconShape): number {
-  const ax = Math.abs(x);
-  const ay = Math.abs(y);
-  if (shape === 'square') return Math.max(ax, ay);
-  if (shape === 'circle') return Math.hypot(ax, ay);
-  const n = shape === 'magicos' ? MAGICOS_SUPERELLIPSE_EXP : shape === 'squircle' ? 2.85 : 4.9;
-  return Math.pow(Math.pow(ax, n) + Math.pow(ay, n), 1 / n);
+  return evaluateIconShapeRadialNorm(x, y, shape);
 }
 
 export function computeIconFit(
@@ -790,16 +791,6 @@ export function applyOverlayRelief(
   return out;
 }
 
-function superellipsePoint(theta: number, cx: number, cy: number, rx: number, ry: number, exp: number): [number, number] {
-  const c = Math.cos(theta);
-  const s = Math.sin(theta);
-  const p = 2 / exp;
-  return [
-    cx + Math.sign(c) * rx * Math.pow(Math.abs(c), p),
-    cy + Math.sign(s) * ry * Math.pow(Math.abs(s), p),
-  ];
-}
-
 export function traceIconShapePath(
   ctx: CanvasRenderingContext2D,
   shape: IconShape,
@@ -808,30 +799,7 @@ export function traceIconShapePath(
   w: number,
   h: number
 ): void {
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const rx = w / 2;
-  const ry = h / 2;
-  ctx.beginPath();
-  if (shape === 'square') {
-    ctx.rect(x, y, w, h);
-    ctx.closePath();
-    return;
-  }
-  if (shape === 'circle') {
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.closePath();
-    return;
-  }
-  const exp = shape === 'magicos' ? MAGICOS_SUPERELLIPSE_EXP : shape === 'squircle' ? 2.85 : 4.9;
-  const segments = 180;
-  for (let i = 0; i <= segments; i++) {
-    const theta = (i / segments) * Math.PI * 2;
-    const [px, py] = superellipsePoint(theta, cx, cy, rx, ry, exp);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
+  traceUnifiedShapePath(ctx, shape, x, y, w, h);
 }
 
 export function traceRoundedRectPath(
@@ -842,33 +810,12 @@ export function traceRoundedRectPath(
   h: number,
   radiusPx: number
 ): void {
-  const r = clamp(radiusPx, 0, Math.min(w, h) / 2);
-  ctx.beginPath();
-  if (r <= 0.01) {
-    ctx.rect(x, y, w, h);
-    ctx.closePath();
-    return;
-  }
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, r);
-    ctx.closePath();
-    return;
-  }
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+  traceUnifiedRoundedRectPath(ctx, x, y, w, h, radiusPx);
 }
 
 export function traceProceduralPlatePath(
   ctx: CanvasRenderingContext2D,
-  plateShape: IconPlateShape,
+  plateShape: IconPlateShape | IconShape,
   iconShape: IconShape,
   radiusPct: number,
   x: number,
@@ -876,52 +823,178 @@ export function traceProceduralPlatePath(
   w: number,
   h: number
 ): void {
+  traceUnifiedPlatePath(ctx, plateShape, iconShape, radiusPct, x, y, w, h);
+}
+
+export interface IconGuideLayout {
+  fullSize: number;
+  outerRect: { x: number; y: number; size: number };
+  safeRect: { x: number; y: number; size: number };
+  safeShape: IconPlateShape | IconShape;
+  safeRadiusPct: number;
+  showMaskContour: boolean;
+  maskRect: { x: number; y: number; size: number };
+  maskShape: IconPlateShape;
+  maskRadiusPct: number;
+}
+
+export type IconGuideSettings = Pick<
+  IconSettings,
+  'shape' | 'padding' | 'plateEnabled' | 'plateShape' | 'plateRadius' | 'plateScale' | 'plateMatchShape'
+>;
+
+function computeMaskSafeRatio(
+  plateShape: IconPlateShape,
+  iconShape: IconShape,
+  radiusPct: number
+): number {
+  if (plateShape === 'match') return ICON_SHAPE_SAFE_RATIOS[iconShape] ?? 0.72;
   if (plateShape === 'rounded') {
-    const r = (clamp(radiusPct, 0, 50) / 100) * Math.min(w, h);
-    traceRoundedRectPath(ctx, x, y, w, h, r);
-    return;
+    const rNorm = clamp(radiusPct, 0, 50) / 50;
+    return 0.8 - rNorm * 0.1;
   }
-  const resolved: IconShape = plateShape === 'match' ? iconShape : plateShape;
-  traceIconShapePath(ctx, resolved, x, y, w, h);
+  return ICON_SHAPE_SAFE_RATIOS[plateShape] ?? 0.72;
 }
 
 /**
- * Draws a non-exported visual guide overlay matching MagicOS 8's 184/192 (n=2.58)
- * outer surface and 72% inner glyph safe zone.
+ * Computes adaptive visual guide bounds from the real selected icon shape, padding,
+ * and active mask/plate geometry (preview-only helper, never included in exports).
  */
-export function drawMagicOsSafeGuide(ctx: CanvasRenderingContext2D, fullSize: number): void {
-  const { padPx, innerSize, safeInsetPx, safeGlyphSize } = computeIconSurfaceRect(
+export function computeIconGuideLayout(
+  fullSize: number,
+  settings: IconGuideSettings
+): IconGuideLayout {
+  const { fullSize: canvasSize, padPx, innerSize } = computeRenderSurfaceRect(
     fullSize,
-    'magicos',
-    0
+    settings.shape,
+    settings.padding
   );
-  const lineW = Math.max(1, fullSize / 260);
+  const baseSafeRatio = ICON_SHAPE_SAFE_RATIOS[settings.shape] ?? 0.72;
+  const plateEnabled = Boolean(settings.plateEnabled);
+  const plateShape: IconPlateShape = settings.plateShape ?? 'match';
+  const plateRadius = clamp(settings.plateRadius ?? 28, 0, 50);
+  const scaleNorm = clamp(settings.plateScale ?? 100, 80, 115) / 100;
+  const inset = (innerSize * (1 - scaleNorm)) / 2;
+  const maskX = padPx + inset;
+  const maskY = padPx + inset;
+  const maskSize = Math.max(8, innerSize - inset * 2);
+
+  const hasMaskDifference =
+    plateEnabled && (plateShape !== 'match' || Math.abs(scaleNorm - 1) > 0.005);
+
+  let effectiveSize = innerSize;
+  let effectiveShape: IconPlateShape | IconShape = settings.shape;
+  let effectiveRatio = baseSafeRatio;
+
+  if (plateEnabled) {
+    const maskRatio = computeMaskSafeRatio(plateShape, settings.shape, plateRadius);
+    if (scaleNorm < 1) {
+      effectiveSize = maskSize;
+      effectiveShape = plateShape === 'match' ? settings.shape : plateShape;
+      effectiveRatio = maskRatio;
+    } else if (plateShape !== 'match') {
+      effectiveShape = plateShape;
+      effectiveRatio = Math.min(baseSafeRatio, maskRatio);
+    }
+  }
+
+  const safeSize = Math.max(12, Math.round(effectiveSize * effectiveRatio));
+  const safeInset = (canvasSize - safeSize) / 2;
+
+  return {
+    fullSize: canvasSize,
+    outerRect: { x: padPx, y: padPx, size: innerSize },
+    safeRect: { x: safeInset, y: safeInset, size: safeSize },
+    safeShape: effectiveShape,
+    safeRadiusPct: plateRadius,
+    showMaskContour: hasMaskDifference,
+    maskRect: { x: maskX, y: maskY, size: maskSize },
+    maskShape: plateShape,
+    maskRadiusPct: plateRadius,
+  };
+}
+
+/**
+ * Draws a non-exported adaptive visual guide overlay matching the real selected
+ * icon shape, padding, and active mask/plate geometry.
+ */
+export function drawIconGuideOverlay(
+  ctx: CanvasRenderingContext2D,
+  fullSize: number,
+  settings: IconGuideSettings
+): void {
+  const layout = computeIconGuideLayout(fullSize, settings);
+  const lineW = Math.max(1, layout.fullSize / 260);
+
+  const strokeWithHalo = (
+    dash: number[],
+    width: number,
+    color: string,
+    haloColor = 'rgba(0, 0, 0, 0.32)'
+  ) => {
+    ctx.setLineDash(dash);
+    ctx.lineWidth = width + lineW * 1.1;
+    ctx.strokeStyle = haloColor;
+    ctx.stroke();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  };
+
   ctx.save();
-  // Outer MagicOS 8 folder.png contour (184/192, n=2.58)
-  traceIconShapePath(ctx, 'magicos', padPx, padPx, innerSize, innerSize);
-  ctx.setLineDash([lineW * 5, lineW * 4]);
-  ctx.lineWidth = lineW * 1.4;
-  ctx.strokeStyle = 'rgba(59, 130, 246, 0.9)';
-  ctx.stroke();
+  // 1. Outer selected shape contour
+  traceIconShapePath(
+    ctx,
+    settings.shape,
+    layout.outerRect.x,
+    layout.outerRect.y,
+    layout.outerRect.size,
+    layout.outerRect.size
+  );
+  strokeWithHalo([lineW * 5, lineW * 4], lineW * 1.4, 'rgba(59, 130, 246, 0.94)');
 
-  // Inner safe glyph zone (72% of active surface)
-  traceIconShapePath(ctx, 'magicos', safeInsetPx, safeInsetPx, safeGlyphSize, safeGlyphSize);
-  ctx.setLineDash([lineW * 3, lineW * 4]);
-  ctx.lineWidth = lineW;
-  ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
-  ctx.stroke();
+  // 2. Active mask / plate contour when distinct from outer shape
+  if (layout.showMaskContour) {
+    traceProceduralPlatePath(
+      ctx,
+      layout.maskShape,
+      settings.shape,
+      layout.maskRadiusPct,
+      layout.maskRect.x,
+      layout.maskRect.y,
+      layout.maskRect.size,
+      layout.maskRect.size
+    );
+    strokeWithHalo([lineW * 4, lineW * 3], lineW * 1.25, 'rgba(245, 158, 11, 0.94)');
+  }
 
-  // Subtle center crosshair
-  const mid = fullSize / 2;
-  const arm = fullSize * 0.04;
+  // 3. Inner safe glyph zone adapted to the active shape & mask
+  traceProceduralPlatePath(
+    ctx,
+    layout.safeShape,
+    settings.shape,
+    layout.safeRadiusPct,
+    layout.safeRect.x,
+    layout.safeRect.y,
+    layout.safeRect.size,
+    layout.safeRect.size
+  );
+  strokeWithHalo([lineW * 3, lineW * 3.5], lineW * 1.1, 'rgba(16, 185, 129, 0.92)');
+
+  // 4. Center crosshair
+  const mid = layout.fullSize / 2;
+  const arm = layout.fullSize * 0.04;
   ctx.setLineDash([]);
   ctx.beginPath();
   ctx.moveTo(mid - arm, mid);
   ctx.lineTo(mid + arm, mid);
   ctx.moveTo(mid, mid - arm);
   ctx.lineTo(mid, mid + arm);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.lineWidth = lineW * 2;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.stroke();
   ctx.lineWidth = lineW;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.stroke();
   ctx.restore();
 }
@@ -929,16 +1002,12 @@ export function drawMagicOsSafeGuide(ctx: CanvasRenderingContext2D, fullSize: nu
 export function getIconShapeClipPath(shape: IconShape): string {
   if (shape === 'square') return 'inset(0)';
   if (shape === 'circle') return 'circle(50% at 50% 50%)';
-  const exp = shape === 'magicos' ? MAGICOS_SUPERELLIPSE_EXP : shape === 'squircle' ? 2.85 : 4.9;
-  const r = shape === 'magicos' ? 50 * MAGICOS_SURFACE_RATIO : 50;
-  const segments = 96;
-  const pts: string[] = [];
-  for (let i = 0; i < segments; i++) {
-    const theta = (i / segments) * Math.PI * 2;
-    const [px, py] = superellipsePoint(theta, 50, 50, r, r, exp);
-    pts.push(`${px.toFixed(2)}% ${py.toFixed(2)}%`);
-  }
-  return `polygon(${pts.join(', ')})`;
+  const pts = sampleIconGeometryContour(shape, {
+    samplesPerCurve: shape === 'ios' ? 16 : 32,
+    scale: 100,
+    useOpticalBox: shape === 'magicos',
+  });
+  return `polygon(${pts.map(([px, py]) => `${px.toFixed(2)}% ${py.toFixed(2)}%`).join(', ')})`;
 }
 
 let tintCanvas: HTMLCanvasElement | null = null;
@@ -1190,7 +1259,8 @@ export function drawIconPlateLayer(
   ctx: CanvasRenderingContext2D,
   targetSize: number,
   settings: IconPlateLayerConfig,
-  _customPlateImg?: HTMLImageElement | null
+  _customPlateImg?: HTMLImageElement | null,
+  skipOuterShapeClip = false
 ): void {
   const size = targetSize;
   const scale = clamp(settings.plateScale ?? 100, 80, 115) / 100;
@@ -1223,7 +1293,7 @@ export function drawIconPlateLayer(
   // Frame mode draws a crisp, hollow procedural bezel so the underlying icon background stays visible.
   if (resolved.mode === 'frame') {
     ctx.save();
-    if (settings.plateMatchShape) {
+    if (settings.plateMatchShape && !skipOuterShapeClip) {
       traceIconShapePath(ctx, settings.shape, 0, 0, size, size);
       ctx.clip();
     }
@@ -1258,12 +1328,18 @@ export function drawIconPlateLayer(
 
   // Background surface mode — fully procedural geometry + distinct material shading
   ctx.save();
-  if (settings.plateMatchShape) {
+  if (settings.plateMatchShape && !skipOuterShapeClip) {
     traceIconShapePath(ctx, settings.shape, 0, 0, size, size);
     ctx.clip();
   }
-  traceAt(0);
-  ctx.clip();
+  const plateMatchesOuter =
+    skipOuterShapeClip &&
+    (resolved.plateShape === 'match' || resolved.plateShape === settings.shape) &&
+    Math.abs(scale - 1) <= 0.005;
+  if (!plateMatchesOuter) {
+    traceAt(0);
+    ctx.clip();
+  }
   if (blur > 0 && 'filter' in ctx) ctx.filter = `blur(${blur.toFixed(2)}px)`;
 
   if (resolved.material === 'neon') {
@@ -1377,7 +1453,7 @@ export function drawIconPlateLayer(
 
   // Crisp outer rim stroke tailored per material
   ctx.save();
-  if (settings.plateMatchShape) {
+  if (settings.plateMatchShape && !skipOuterShapeClip) {
     traceIconShapePath(ctx, settings.shape, 0, 0, size, size);
     ctx.clip();
   }
@@ -1419,11 +1495,79 @@ export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBa
   bgMode: IconSettings['bgMode'] | 'glass';
 };
 
+function resolveLiquidGlassShapeParams(
+  innerSize: number,
+  settings: IconLayerStyleConfig
+): { cornerR: number; isRounded: boolean } {
+  if (settings.bgMode === 'plate' && !settings.plateMatchShape) {
+    const resolved = resolveProceduralPlate(settings);
+    const plateKind = resolved.plateShape === 'match' ? settings.shape : resolved.plateShape;
+    if (plateKind === 'square') return { cornerR: 0, isRounded: false };
+    if (plateKind === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
+    if (plateKind === 'squircle') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+    if (plateKind === 'rounded') {
+      return {
+        cornerR: Math.round((innerSize * clamp(resolved.radiusPct, 0, 50)) / 100),
+        isRounded: resolved.radiusPct > 0,
+      };
+    }
+    return { cornerR: Math.round(innerSize * 0.25), isRounded: true };
+  }
+  if (settings.shape === 'square') return { cornerR: 0, isRounded: false };
+  if (settings.shape === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
+  if (settings.shape === 'magicos') return { cornerR: Math.round(innerSize * 0.408), isRounded: true };
+  if (settings.shape === 'squircle') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+  return { cornerR: Math.round(innerSize * 0.25), isRounded: true };
+}
+
+function computePlateTargetBounds(
+  padPx: number,
+  innerSize: number,
+  settings: Pick<IconSettings, 'plateScale' | 'plateShape' | 'plateRadius' | 'shape'>
+): {
+  x: number;
+  y: number;
+  size: number;
+  plateShape: IconPlateShape;
+  radiusPct: number;
+} {
+  const scale = clamp(settings.plateScale ?? 100, 80, 115) / 100;
+  const inset = (innerSize * (1 - scale)) / 2;
+  return {
+    x: padPx + inset,
+    y: padPx + inset,
+    size: Math.max(4, innerSize - inset * 2),
+    plateShape: settings.plateShape ?? 'match',
+    radiusPct: clamp(settings.plateRadius ?? 28, 0, 50),
+  };
+}
+
+function traceIconEffectivePlatePath(
+  ctx: CanvasRenderingContext2D,
+  padPx: number,
+  innerSize: number,
+  settings: Pick<IconSettings, 'plateScale' | 'plateShape' | 'plateRadius' | 'shape'>
+): void {
+  const b = computePlateTargetBounds(padPx, innerSize, settings);
+  traceProceduralPlatePath(
+    ctx,
+    b.plateShape,
+    settings.shape,
+    b.radiusPct,
+    b.x,
+    b.y,
+    b.size,
+    b.size
+  );
+}
+
 export function createIconBackdropCanvas(
   innerSize: number,
   settings: IconLayerStyleConfig,
   bgPhotoImg: HTMLImageElement | null,
-  highQuality: boolean
+  highQuality: boolean,
+  skipOuterShapeClip = false,
+  skipBackgroundPlate = false
 ): HTMLCanvasElement | null {
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = innerSize;
@@ -1438,7 +1582,7 @@ export function createIconBackdropCanvas(
       fieldRes: highQuality ? 260 : 140,
     });
   } else if (settings.bgMode === 'plate') {
-    drawIconPlateLayer(bgCtx, innerSize, settings);
+    drawIconPlateLayer(bgCtx, innerSize, settings, undefined, skipOuterShapeClip);
   } else if (settings.bgMode === 'photo' && bgPhotoImg && bgPhotoImg.naturalWidth > 0) {
     const nw = bgPhotoImg.naturalWidth;
     const nh = bgPhotoImg.naturalHeight;
@@ -1476,30 +1620,53 @@ export function createIconBackdropCanvas(
   }
 
   // If plate is enabled as the background pod layer over solid/gradient/photo
-  if (settings.plateEnabled && settings.plateMode === 'background' && settings.bgMode !== 'plate') {
-    drawIconPlateLayer(bgCtx, innerSize, settings);
+  if (!skipBackgroundPlate && settings.plateEnabled && settings.plateMode === 'background' && settings.bgMode !== 'plate') {
+    drawIconPlateLayer(bgCtx, innerSize, settings, undefined, skipOuterShapeClip);
   }
 
   if (settings.showLiquidGlass && settings.bgMode !== 'glass') {
-    const cornerR =
-      settings.shape === 'square'
-        ? 0
-        : settings.shape === 'circle'
-          ? Math.round(innerSize * 0.5)
-          : settings.shape === 'magicos'
-            ? Math.round(innerSize * 0.408)
-            : settings.shape === 'squircle'
-              ? Math.round(innerSize * 0.34)
-              : Math.round(innerSize * 0.225);
-    applyLiquidGlassRefraction(
-      bgCtx,
-      innerSize,
-      innerSize,
-      cornerR,
-      settings.shape !== 'square',
-      settings.glassEdge,
-      settings.glassWave
-    );
+    const { cornerR, isRounded } = resolveLiquidGlassShapeParams(innerSize, settings);
+    const maxGlassDim = highQuality ? 1024 : 520;
+    if (innerSize > maxGlassDim) {
+      const glassCanvas = document.createElement('canvas');
+      glassCanvas.width = maxGlassDim;
+      glassCanvas.height = maxGlassDim;
+      try {
+        const glassCtx = glassCanvas.getContext('2d', { willReadFrequently: true });
+        if (glassCtx) {
+          glassCtx.imageSmoothingEnabled = true;
+          glassCtx.imageSmoothingQuality = 'high';
+          glassCtx.drawImage(bgCanvas, 0, 0, maxGlassDim, maxGlassDim);
+          const scaledCornerR = Math.round((cornerR * maxGlassDim) / innerSize);
+          applyLiquidGlassRefraction(
+            glassCtx,
+            maxGlassDim,
+            maxGlassDim,
+            scaledCornerR,
+            isRounded,
+            settings.glassEdge,
+            settings.glassWave
+          );
+          bgCtx.clearRect(0, 0, innerSize, innerSize);
+          bgCtx.imageSmoothingEnabled = true;
+          bgCtx.imageSmoothingQuality = 'high';
+          bgCtx.drawImage(glassCanvas, 0, 0, innerSize, innerSize);
+        }
+      } finally {
+        glassCanvas.width = 0;
+        glassCanvas.height = 0;
+      }
+    } else {
+      applyLiquidGlassRefraction(
+        bgCtx,
+        innerSize,
+        innerSize,
+        cornerR,
+        isRounded,
+        settings.glassEdge,
+        settings.glassWave
+      );
+    }
   }
 
   return bgCanvas;
@@ -1511,33 +1678,42 @@ export function drawIconRimGloss(
   padPx: number,
   innerSize: number,
   shape: IconShape,
-  rimGloss: number
+  rimGloss: number,
+  traceOverride?: () => void,
+  boundsOverride?: { x: number; y: number; size: number }
 ): void {
   if (rimGloss <= 0) return;
+  const bx = boundsOverride ? boundsOverride.x : padPx;
+  const by = boundsOverride ? boundsOverride.y : padPx;
+  const bs = boundsOverride ? boundsOverride.size : innerSize;
   const glossNorm = clamp(rimGloss / 100, 0, 1);
   const topGlow = ctx.createRadialGradient(
     fullSize * 0.5,
-    padPx - innerSize * 0.12,
-    innerSize * 0.05,
+    by - bs * 0.12,
+    bs * 0.05,
     fullSize * 0.5,
-    padPx + innerSize * 0.12,
-    innerSize * 0.65
+    by + bs * 0.12,
+    bs * 0.65
   );
   topGlow.addColorStop(0, `rgba(255, 255, 255, ${(0.18 * glossNorm).toFixed(3)})`);
   topGlow.addColorStop(0.55, `rgba(255, 255, 255, ${(0.04 * glossNorm).toFixed(3)})`);
   topGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = topGlow;
-  ctx.fillRect(padPx, padPx, innerSize, innerSize);
+  ctx.fillRect(bx, by, bs, bs);
 
-  const rimGrad = ctx.createLinearGradient(0, padPx, 0, padPx + innerSize);
+  const rimGrad = ctx.createLinearGradient(0, by, 0, by + bs);
   rimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.42 * glossNorm).toFixed(3)})`);
   rimGrad.addColorStop(0.28, `rgba(255, 255, 255, ${(0.12 * glossNorm).toFixed(3)})`);
   rimGrad.addColorStop(0.78, `rgba(255, 255, 255, ${(0.03 * glossNorm).toFixed(3)})`);
   rimGrad.addColorStop(1, `rgba(0, 0, 0, ${(0.28 * glossNorm).toFixed(3)})`);
 
   ctx.save();
-  traceIconShapePath(ctx, shape, padPx, padPx, innerSize, innerSize);
-  ctx.lineWidth = Math.max(2, innerSize * 0.022);
+  if (traceOverride) {
+    traceOverride();
+  } else {
+    traceIconShapePath(ctx, shape, padPx, padPx, innerSize, innerSize);
+  }
+  ctx.lineWidth = Math.max(2, bs * 0.022);
   ctx.strokeStyle = rimGrad;
   ctx.stroke();
   ctx.restore();
@@ -1594,6 +1770,40 @@ export function drawIconOverlayLayer(
   ctx.restore();
 }
 
+function resolveSupersampleFactor(targetSize: number): number {
+  if (targetSize <= 256) return 4;
+  if (targetSize <= 384) return 3;
+  if (targetSize <= 800) return 2;
+  return 1;
+}
+
+function applySinglePassShapeMask(
+  workCtx: CanvasRenderingContext2D,
+  maskCanvas: HTMLCanvasElement,
+  maskCtx: CanvasRenderingContext2D,
+  fullSize: number,
+  padPx: number,
+  innerSize: number,
+  shape: IconShape,
+  traceOverride?: () => void
+): void {
+  maskCtx.clearRect(0, 0, fullSize, fullSize);
+  if (traceOverride) {
+    traceOverride();
+  } else {
+    traceIconShapePath(maskCtx, shape, padPx, padPx, innerSize, innerSize);
+  }
+  maskCtx.fillStyle = '#000000';
+  maskCtx.fill();
+
+  workCtx.save();
+  workCtx.globalCompositeOperation = 'destination-in';
+  workCtx.imageSmoothingEnabled = true;
+  workCtx.imageSmoothingQuality = 'high';
+  workCtx.drawImage(maskCanvas, 0, 0, fullSize, fullSize);
+  workCtx.restore();
+}
+
 export function renderIconCanvas(params: {
   ctx: CanvasRenderingContext2D;
   size: number;
@@ -1603,9 +1813,138 @@ export function renderIconCanvas(params: {
   highQuality: boolean;
 }): void {
   const { ctx, size, settings, bgPhotoImg, overlayImg, highQuality } = params;
-  const { fullSize, padPx, innerSize } = computeIconSurfaceRect(size, settings.shape, settings.padding);
+  const baseRect = computeRenderSurfaceRect(size, settings.shape, settings.padding);
+  const hasActivePlate = settings.bgMode === 'plate' || Boolean(settings.plateEnabled);
+  const clipPlateToOuterShape = !hasActivePlate || settings.plateMatchShape;
+  const canSupersample =
+    typeof document !== 'undefined' &&
+    typeof ctx.fill === 'function' &&
+    typeof ctx.rect === 'function';
 
-  const bgCanvas = createIconBackdropCanvas(innerSize, settings, bgPhotoImg, highQuality);
+  if (canSupersample) {
+    const ss = resolveSupersampleFactor(baseRect.fullSize);
+    const ssFull = baseRect.fullSize * ss;
+    const ssPad = baseRect.padPx * ss;
+    const ssInner = baseRect.innerSize * ss;
+    const skipBackdropPlate = !clipPlateToOuterShape && settings.bgMode !== 'plate';
+
+    const bgCanvas = createIconBackdropCanvas(
+      ssInner,
+      settings,
+      bgPhotoImg,
+      highQuality,
+      true,
+      skipBackdropPlate
+    );
+    if (!bgCanvas) return;
+
+    const workCanvas = document.createElement('canvas');
+    workCanvas.width = ssFull;
+    workCanvas.height = ssFull;
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = ssFull;
+    maskCanvas.height = ssFull;
+
+    ctx.save();
+    try {
+      const workCtx = workCanvas.getContext('2d');
+      const maskCtx = maskCanvas.getContext('2d');
+      if (!workCtx || !maskCtx) return;
+
+      workCtx.clearRect(0, 0, ssFull, ssFull);
+      workCtx.imageSmoothingEnabled = true;
+      workCtx.imageSmoothingQuality = 'high';
+
+      workCtx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      workCtx.drawImage(bgCanvas, ssPad, ssPad, ssInner, ssInner);
+      workCtx.globalAlpha = 1;
+
+      if (clipPlateToOuterShape) {
+        if (settings.plateEnabled && settings.plateMode === 'frame') {
+          workCtx.save();
+          workCtx.translate(ssPad, ssPad);
+          drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
+          workCtx.restore();
+        }
+        drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
+        if (settings.clipOverlayToMask) {
+          drawIconOverlayLayer(workCtx, ssFull, ssInner, settings, overlayImg, highQuality);
+        }
+
+        applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
+      } else if (settings.bgMode === 'plate') {
+        const plateBounds = computePlateTargetBounds(ssPad, ssInner, settings);
+        drawIconRimGloss(
+          workCtx,
+          ssFull,
+          ssPad,
+          ssInner,
+          settings.shape,
+          settings.rimGloss,
+          () => traceIconEffectivePlatePath(workCtx, ssPad, ssInner, settings),
+          plateBounds
+        );
+        if (settings.clipOverlayToMask) {
+          drawIconOverlayLayer(workCtx, ssFull, ssInner, settings, overlayImg, highQuality);
+        }
+        applySinglePassShapeMask(
+          workCtx,
+          maskCanvas,
+          maskCtx,
+          ssFull,
+          ssPad,
+          ssInner,
+          settings.shape,
+          () => traceIconEffectivePlatePath(maskCtx, ssPad, ssInner, settings)
+        );
+      } else {
+        drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
+        applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
+
+        workCtx.save();
+        workCtx.translate(ssPad, ssPad);
+        drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
+        workCtx.restore();
+
+        if (settings.clipOverlayToMask) {
+          workCtx.save();
+          traceIconShapePath(workCtx, settings.shape, ssPad, ssPad, ssInner, ssInner);
+          workCtx.clip();
+          drawIconOverlayLayer(workCtx, ssFull, ssInner, settings, overlayImg, highQuality);
+          workCtx.restore();
+        }
+      }
+
+      if (!settings.clipOverlayToMask) {
+        drawIconOverlayLayer(workCtx, ssFull, ssInner, settings, overlayImg, highQuality);
+      }
+
+      ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(workCanvas, 0, 0, baseRect.fullSize, baseRect.fullSize);
+    } finally {
+      bgCanvas.width = 0;
+      bgCanvas.height = 0;
+      workCanvas.width = 0;
+      workCanvas.height = 0;
+      maskCanvas.width = 0;
+      maskCanvas.height = 0;
+      ctx.restore();
+    }
+    return;
+  }
+
+  const { fullSize, padPx, innerSize } = baseRect;
+  const skipBackdropPlate = !clipPlateToOuterShape && settings.bgMode !== 'plate';
+  const bgCanvas = createIconBackdropCanvas(
+    innerSize,
+    settings,
+    bgPhotoImg,
+    highQuality,
+    !clipPlateToOuterShape,
+    skipBackdropPlate
+  );
   if (!bgCanvas) return;
 
   ctx.save();
@@ -1614,23 +1953,69 @@ export function renderIconCanvas(params: {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    ctx.save();
-    traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
-    ctx.clip();
-    ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
-    ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
-    ctx.globalAlpha = 1;
-    if (settings.plateEnabled && settings.plateMode === 'frame') {
+    if (clipPlateToOuterShape) {
+      ctx.save();
+      traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      if (settings.plateEnabled && settings.plateMode === 'frame') {
+        ctx.save();
+        ctx.translate(padPx, padPx);
+        drawIconPlateLayer(ctx, innerSize, settings);
+        ctx.restore();
+      }
+      drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+      if (settings.clipOverlayToMask) {
+        drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
+      }
+      ctx.restore();
+    } else if (settings.bgMode === 'plate') {
+      const plateBounds = computePlateTargetBounds(padPx, innerSize, settings);
+      ctx.save();
+      traceIconEffectivePlatePath(ctx, padPx, innerSize, settings);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      drawIconRimGloss(
+        ctx,
+        fullSize,
+        padPx,
+        innerSize,
+        settings.shape,
+        settings.rimGloss,
+        () => traceIconEffectivePlatePath(ctx, padPx, innerSize, settings),
+        plateBounds
+      );
+      if (settings.clipOverlayToMask) {
+        drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
+      }
+      ctx.restore();
+    } else {
+      ctx.save();
+      traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+      ctx.restore();
+
       ctx.save();
       ctx.translate(padPx, padPx);
-      drawIconPlateLayer(ctx, innerSize, settings);
+      drawIconPlateLayer(ctx, innerSize, settings, undefined, true);
       ctx.restore();
+
+      if (settings.clipOverlayToMask) {
+        ctx.save();
+        traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+        ctx.clip();
+        drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
+        ctx.restore();
+      }
     }
-    drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
-    if (settings.clipOverlayToMask) {
-      drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
-    }
-    ctx.restore();
 
     if (!settings.clipOverlayToMask) {
       drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
@@ -1701,14 +2086,162 @@ export function renderIconDocumentCanvas(params: {
 }): void {
   const { ctx, size, document: doc, bgPhotoImg, resolveLayerImage, highQuality } = params;
   const settings = doc.base;
-  const { fullSize, padPx, innerSize } = computeIconSurfaceRect(size, settings.shape, settings.padding);
-
-  const bgCanvas = createIconBackdropCanvas(innerSize, settings, bgPhotoImg, highQuality);
-  if (!bgCanvas) return;
-
+  const baseRect = computeRenderSurfaceRect(size, settings.shape, settings.padding);
+  const hasActivePlate = settings.bgMode === 'plate' || Boolean(settings.plateEnabled);
+  const clipPlateToOuterShape = !hasActivePlate || settings.plateMatchShape;
   const visibleLayers = [...doc.layers]
     .filter((layer) => layer.visible)
     .sort((a, b) => a.order - b.order);
+
+  const canSupersample =
+    typeof document !== 'undefined' &&
+    typeof ctx.fill === 'function' &&
+    typeof ctx.rect === 'function';
+
+  if (canSupersample) {
+    const ss = resolveSupersampleFactor(baseRect.fullSize);
+    const ssFull = baseRect.fullSize * ss;
+    const ssPad = baseRect.padPx * ss;
+    const ssInner = baseRect.innerSize * ss;
+    const skipBackdropPlate = !clipPlateToOuterShape && settings.bgMode !== 'plate';
+
+    const bgCanvas = createIconBackdropCanvas(
+      ssInner,
+      settings,
+      bgPhotoImg,
+      highQuality,
+      true,
+      skipBackdropPlate
+    );
+    if (!bgCanvas) return;
+
+    const workCanvas = document.createElement('canvas');
+    workCanvas.width = ssFull;
+    workCanvas.height = ssFull;
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = ssFull;
+    maskCanvas.height = ssFull;
+
+    ctx.save();
+    try {
+      const workCtx = workCanvas.getContext('2d');
+      const maskCtx = maskCanvas.getContext('2d');
+      if (!workCtx || !maskCtx) return;
+
+      workCtx.clearRect(0, 0, ssFull, ssFull);
+      workCtx.imageSmoothingEnabled = true;
+      workCtx.imageSmoothingQuality = 'high';
+
+      workCtx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      workCtx.drawImage(bgCanvas, ssPad, ssPad, ssInner, ssInner);
+      workCtx.globalAlpha = 1;
+
+      const drawClippedLayers = () => {
+        for (const layer of visibleLayers) {
+          if (!layer.clipToMask) continue;
+          const layerImg = resolveLayerImage(layer);
+          if (!layerImg) continue;
+          drawIconOverlayLayer(
+            workCtx,
+            ssFull,
+            ssInner,
+            iconLayerToStyleConfig(settings, layer),
+            layerImg,
+            highQuality
+          );
+        }
+      };
+
+      if (clipPlateToOuterShape) {
+        if (settings.plateEnabled && settings.plateMode === 'frame') {
+          workCtx.save();
+          workCtx.translate(ssPad, ssPad);
+          drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
+          workCtx.restore();
+        }
+        drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
+        drawClippedLayers();
+        applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
+      } else if (settings.bgMode === 'plate') {
+        const plateBounds = computePlateTargetBounds(ssPad, ssInner, settings);
+        drawIconRimGloss(
+          workCtx,
+          ssFull,
+          ssPad,
+          ssInner,
+          settings.shape,
+          settings.rimGloss,
+          () => traceIconEffectivePlatePath(workCtx, ssPad, ssInner, settings),
+          plateBounds
+        );
+        drawClippedLayers();
+        applySinglePassShapeMask(
+          workCtx,
+          maskCanvas,
+          maskCtx,
+          ssFull,
+          ssPad,
+          ssInner,
+          settings.shape,
+          () => traceIconEffectivePlatePath(maskCtx, ssPad, ssInner, settings)
+        );
+      } else {
+        drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
+        applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
+
+        workCtx.save();
+        workCtx.translate(ssPad, ssPad);
+        drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
+        workCtx.restore();
+
+        workCtx.save();
+        traceIconShapePath(workCtx, settings.shape, ssPad, ssPad, ssInner, ssInner);
+        workCtx.clip();
+        drawClippedLayers();
+        workCtx.restore();
+      }
+
+      for (const layer of visibleLayers) {
+        if (layer.clipToMask) continue;
+        const layerImg = resolveLayerImage(layer);
+        if (!layerImg) continue;
+        drawIconOverlayLayer(
+          workCtx,
+          ssFull,
+          ssInner,
+          iconLayerToStyleConfig(settings, layer),
+          layerImg,
+          highQuality
+        );
+      }
+
+      ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(workCanvas, 0, 0, baseRect.fullSize, baseRect.fullSize);
+    } finally {
+      bgCanvas.width = 0;
+      bgCanvas.height = 0;
+      workCanvas.width = 0;
+      workCanvas.height = 0;
+      maskCanvas.width = 0;
+      maskCanvas.height = 0;
+      ctx.restore();
+    }
+    return;
+  }
+
+  const { fullSize, padPx, innerSize } = baseRect;
+  const skipBackdropPlate = !clipPlateToOuterShape && settings.bgMode !== 'plate';
+  const bgCanvas = createIconBackdropCanvas(
+    innerSize,
+    settings,
+    bgPhotoImg,
+    highQuality,
+    !clipPlateToOuterShape,
+    skipBackdropPlate
+  );
+  if (!bgCanvas) return;
 
   ctx.save();
   try {
@@ -1716,34 +2249,79 @@ export function renderIconDocumentCanvas(params: {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    ctx.save();
-    traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
-    ctx.clip();
-    ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
-    ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
-    ctx.globalAlpha = 1;
-    if (settings.plateEnabled && settings.plateMode === 'frame') {
-      ctx.save();
-      ctx.translate(padPx, padPx);
-      drawIconPlateLayer(ctx, innerSize, settings);
-      ctx.restore();
-    }
-    drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+    const drawClippedLayers = () => {
+      for (const layer of visibleLayers) {
+        if (!layer.clipToMask) continue;
+        const layerImg = resolveLayerImage(layer);
+        if (!layerImg) continue;
+        drawIconOverlayLayer(
+          ctx,
+          fullSize,
+          innerSize,
+          iconLayerToStyleConfig(settings, layer),
+          layerImg,
+          highQuality
+        );
+      }
+    };
 
-    for (const layer of visibleLayers) {
-      if (!layer.clipToMask) continue;
-      const layerImg = resolveLayerImage(layer);
-      if (!layerImg) continue;
-      drawIconOverlayLayer(
+    if (clipPlateToOuterShape) {
+      ctx.save();
+      traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      if (settings.plateEnabled && settings.plateMode === 'frame') {
+        ctx.save();
+        ctx.translate(padPx, padPx);
+        drawIconPlateLayer(ctx, innerSize, settings);
+        ctx.restore();
+      }
+      drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+      drawClippedLayers();
+      ctx.restore();
+    } else if (settings.bgMode === 'plate') {
+      const plateBounds = computePlateTargetBounds(padPx, innerSize, settings);
+      ctx.save();
+      traceIconEffectivePlatePath(ctx, padPx, innerSize, settings);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      drawIconRimGloss(
         ctx,
         fullSize,
+        padPx,
         innerSize,
-        iconLayerToStyleConfig(settings, layer),
-        layerImg,
-        highQuality
+        settings.shape,
+        settings.rimGloss,
+        () => traceIconEffectivePlatePath(ctx, padPx, innerSize, settings),
+        plateBounds
       );
+      drawClippedLayers();
+      ctx.restore();
+    } else {
+      ctx.save();
+      traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+      ctx.clip();
+      ctx.globalAlpha = Math.max(0, Math.min(100, settings.backgroundOpacity ?? 100)) / 100;
+      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+      ctx.globalAlpha = 1;
+      drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(padPx, padPx);
+      drawIconPlateLayer(ctx, innerSize, settings, undefined, true);
+      ctx.restore();
+
+      ctx.save();
+      traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+      ctx.clip();
+      drawClippedLayers();
+      ctx.restore();
     }
-    ctx.restore();
 
     for (const layer of visibleLayers) {
       if (layer.clipToMask) continue;

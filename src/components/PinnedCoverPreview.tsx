@@ -52,7 +52,7 @@ export function PinnedCoverPreview({
     <div
       data-testid="mobile-pinned-cover-stage"
       onClick={onDismiss}
-      className="shrink-0 h-[clamp(172px,33dvh,276px)] px-3 py-2 flex flex-col items-center justify-center gap-1 select-none bg-[#f5f6fa] dark:bg-[#090a0d]"
+      className="shrink-0 h-[clamp(172px,33dvh,276px)] px-3 py-2 flex flex-col items-center justify-center gap-1 select-none bg-[var(--cs-bg)]"
     >
       <div
         data-cs-slider-preserve
@@ -67,8 +67,8 @@ export function PinnedCoverPreview({
           } ${settings.shapeMode === 'rounded' && !isTall ? 'rounded-[18px]' : 'rounded-lg'}`}
         />
       </div>
-      <div className="shrink-0 flex items-center gap-1.5 max-w-full text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-        <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+      <div className="shrink-0 flex items-center gap-1.5 max-w-full text-[10px] text-[var(--cs-text-muted)] tabular-nums">
+        <span className="font-semibold text-[var(--cs-text)]">
           {String(index + 1).padStart(2, '0')}/{total}
         </span>
         <span aria-hidden="true">·</span>

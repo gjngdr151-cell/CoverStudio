@@ -45,7 +45,7 @@ export const MAX_ICON_ASSET_BYTES = 25 * 1024 * 1024;
 export const MAX_ICON_ASSET_PIXELS = 24_000_000;
 export const MAX_ICON_ASSET_DIM = 4096;
 
-const VALID_SHAPES = new Set<IconShape>(['magicos', 'squircle', 'ios', 'circle', 'square']);
+const VALID_SHAPES = new Set<IconShape>(['squircle', 'ios', 'circle', 'square']);
 const VALID_BG_MODES = new Set<IconBgMode>(['live', 'solid', 'photo', 'plate']);
 const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>([
   'borderAlt',
@@ -61,7 +61,7 @@ const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>([
   'custom',
 ]);
 const VALID_PLATE_MODES = new Set<IconPlateMode>(['background', 'frame']);
-const VALID_PLATE_SHAPES = new Set<IconPlateShape>(['match', 'magicos', 'squircle', 'rounded', 'circle', 'square']);
+const VALID_PLATE_SHAPES = new Set<IconPlateShape>(['match', 'squircle', 'rounded', 'circle', 'square']);
 const VALID_PLATE_FILL_MODES = new Set<IconPlateFillMode>(['solid', 'gradient']);
 const VALID_PLATE_GRADIENT_TYPES = new Set<IconPlateGradientType>(['linear', 'radial']);
 const VALID_PLATE_MATERIALS = new Set<IconPlateMaterial>(['matte', 'glossy', 'volume', 'glass', 'metallic', 'neon']);

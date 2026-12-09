@@ -25,7 +25,19 @@ import {
   invertMask,
   manualBgCutout,
 } from '../utils/cutout';
-import { CHECKERBOARD_STYLE, useEscapeKey } from '../utils/uiConstants';
+import {
+  BTN_GHOST_ICON,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CHECKERBOARD_STYLE,
+  DESKTOP_TAB_TRACK,
+  MODAL_PANEL,
+  SEG_TRACK,
+  getOptionChipClass,
+  getSegItemClass,
+  getSubTabClass,
+  useEscapeKey,
+} from '../utils/uiConstants';
 import { triggerDataUrlDownload } from '../utils/zip';
 import { RangeSlider } from './RangeSlider';
 
@@ -399,23 +411,23 @@ export function CutoutModal({
       ? 'bg-[#090a0d]'
       : backdrop === 'light'
         ? 'bg-[#f1f3f7]'
-        : 'bg-zinc-200 dark:bg-[#12141b]';
+        : 'bg-[var(--cs-surface-elevated)]';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 pt-[calc(12px+env(safe-area-inset-top))] pb-[calc(12px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))] bg-[var(--cs-overlay)] backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cutout-modal-title"
     >
-      <div className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] shadow-2xl overflow-hidden">
+      <div className={`${MODAL_PANEL} max-w-3xl max-h-[min(92dvh,calc(100dvh-24px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] flex flex-col`}>
         {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-[var(--cs-border)] flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <h2 id="cutout-modal-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            <h2 id="cutout-modal-title" className="text-sm font-semibold text-[var(--cs-text)] truncate">
               Вырезка фона
             </h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+            <p className="text-[11px] text-[var(--cs-text-muted)] truncate tabular-nums">
               {dims.w}×{dims.h} px · {tool === 'wand' ? 'Нажмите на фон, чтобы удалить его' : tool === 'erase' ? 'Стирайте лишние области кистью' : 'Восстанавливайте детали кистью'}
             </p>
           </div>
@@ -424,7 +436,7 @@ export function CutoutModal({
               type="button"
               disabled={historyLen === 0}
               onClick={handleUndo}
-              className="min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35"
+              className={`!min-h-[34px] !px-2.5 !rounded-lg ${BTN_SECONDARY}`}
             >
               Отменить
             </button>
@@ -432,7 +444,7 @@ export function CutoutModal({
               type="button"
               onClick={onClose}
               aria-label="Закрыть редактор вырезания"
-              className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className={`!min-h-[34px] !min-w-[34px] ${BTN_GHOST_ICON}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -445,7 +457,7 @@ export function CutoutModal({
           <div data-cs-slider-preserve-container className="flex flex-col gap-2.5 min-w-0">
             <div
               data-cs-slider-preserve
-              className={`relative rounded-xl border border-zinc-200 dark:border-zinc-800 min-h-[280px] sm:min-h-[360px] flex items-center justify-center overflow-auto p-4 ${stageBgClass}`}
+              className={`relative rounded-xl border border-[var(--cs-border)] min-h-[280px] sm:min-h-[360px] flex items-center justify-center overflow-auto p-4 ${stageBgClass}`}
               style={backdrop === 'checker' ? CHECKERBOARD_STYLE : undefined}
             >
               <canvas
@@ -463,7 +475,7 @@ export function CutoutModal({
             {/* Backdrop & Zoom Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                className="inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900"
+                className={`grid-cols-3 ${SEG_TRACK}`}
                 role="group"
                 aria-label="Подложка выреза"
               >
@@ -476,11 +488,7 @@ export function CutoutModal({
                     key={b.id}
                     type="button"
                     onClick={() => setBackdrop(b.id as StageBackdrop)}
-                    className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium transition-colors ${
-                      backdrop === b.id
-                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
+                    className={`!min-h-[28px] !px-2.5 !text-[11px] ${getSegItemClass(backdrop === b.id)}`}
                   >
                     {b.label}
                   </button>
@@ -492,7 +500,7 @@ export function CutoutModal({
                   onPointerDown={() => setCompareOrig(true)}
                   onPointerUp={() => setCompareOrig(false)}
                   onPointerLeave={() => setCompareOrig(false)}
-                  className="min-h-[32px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1"
+                  className={`!min-h-[32px] !px-2.5 !rounded-lg ${BTN_SECONDARY}`}
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Оригинал</span>
@@ -501,11 +509,7 @@ export function CutoutModal({
                   type="button"
                   onClick={() => setZoom2x((z) => !z)}
                   aria-pressed={zoom2x}
-                  className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 ${
-                    zoom2x
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200'
-                  }`}
+                  className={`min-h-[32px] px-2.5 !rounded-lg text-xs font-medium inline-flex items-center gap-1 ${getOptionChipClass(zoom2x)}`}
                 >
                   {zoom2x ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
                   <span>{zoom2x ? '1×' : '1.5×'}</span>
@@ -524,7 +528,7 @@ export function CutoutModal({
                 className={`w-full min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                   liveMode === 'auto'
                     ? 'bg-violet-600 text-white shadow-sm'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                    : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -535,11 +539,7 @@ export function CutoutModal({
                   type="button"
                   onClick={() => handleQuickCut('white')}
                   aria-pressed={liveMode === 'white'}
-                  className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    liveMode === 'white'
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                  }`}
+                  className={`min-h-[32px] px-2 !rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1.5 ${getOptionChipClass(liveMode === 'white')}`}
                 >
                   <span className="w-2.5 h-2.5 rounded-full bg-white border border-zinc-400 shrink-0" />
                   <span>Убрать белый</span>
@@ -548,25 +548,21 @@ export function CutoutModal({
                   type="button"
                   onClick={() => handleQuickCut('black')}
                   aria-pressed={liveMode === 'black'}
-                  className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    liveMode === 'black'
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                  }`}
+                  className={`min-h-[32px] px-2 !rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1.5 ${getOptionChipClass(liveMode === 'black')}`}
                 >
                   <span className="w-2.5 h-2.5 rounded-full bg-zinc-950 border border-zinc-500 shrink-0" />
                   <span>Убрать чёрный</span>
                 </button>
               </div>
               {liveMode && (
-                <p className="text-[10px] text-blue-600 dark:text-blue-400">
+                <p className="text-[10px] text-[var(--cs-accent-text)]">
                   Ползунки ниже обновляют вырез в реальном времени
                 </p>
               )}
             </div>
 
             {/* Tool Picker */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+            <div className={`grid-cols-3 ${DESKTOP_TAB_TRACK}`}>
               {[
                 { id: 'wand', label: 'Палочка', icon: Wand2 },
                 { id: 'erase', label: 'Ластик', icon: Eraser },
@@ -580,11 +576,7 @@ export function CutoutModal({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setTool(item.id as 'wand' | 'erase' | 'restore')}
-                    className={`min-h-[38px] px-1 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
-                      active
-                        ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
+                    className={`!min-h-[38px] !px-1 flex-col !gap-0.5 !text-[10px] ${getSubTabClass(active)}`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{item.label}</span>
@@ -611,21 +603,21 @@ export function CutoutModal({
                   max={35}
                   onChange={setFeather}
                 />
-                <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={globalMode}
                     onChange={(e) => setGlobalMode(e.target.checked)}
-                    className="w-4 h-4 accent-blue-600"
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Убрать цвет везде (внутри букв)</span>
                 </label>
-                <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={removeSpecks}
                     onChange={(e) => setRemoveSpecks(e.target.checked)}
-                    className="w-4 h-4 accent-blue-600"
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Убирать мелкий мусор</span>
                 </label>
@@ -657,7 +649,7 @@ export function CutoutModal({
                 type="button"
                 onClick={handleInvert}
                 title="Поменять местами фон и объект"
-                className="min-h-[34px] px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className={`!min-h-[34px] !px-2 ${BTN_SECONDARY}`}
               >
                 <FlipHorizontal2 className="w-3.5 h-3.5" />
                 <span>Инвертировать</span>
@@ -665,19 +657,19 @@ export function CutoutModal({
               <button
                 type="button"
                 onClick={handleReset}
-                className="min-h-[34px] px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center justify-center gap-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className={`!min-h-[34px] !px-2 ${BTN_SECONDARY}`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Сбросить</span>
               </button>
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer pt-0.5">
+            <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer pt-0.5">
               <input
                 type="checkbox"
                 checked={autoCrop}
                 onChange={(e) => setAutoCrop(e.target.checked)}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Обрезать пустые поля по краям</span>
             </label>
@@ -685,11 +677,11 @@ export function CutoutModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-zinc-50/70 dark:bg-zinc-900/50">
+        <div className="px-4 py-3 border-t border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--cs-surface-elevated)]">
           <button
             type="button"
             onClick={handleDownloadPng}
-            className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className={`!min-h-[38px] ${BTN_SECONDARY}`}
           >
             <Download className="w-3.5 h-3.5" />
             <span>Скачать PNG</span>
@@ -698,7 +690,7 @@ export function CutoutModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] px-3 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+              className="min-h-[38px] px-3 rounded-xl text-xs font-medium text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] transition-colors"
             >
               Отмена
             </button>
@@ -707,7 +699,7 @@ export function CutoutModal({
                 type="button"
                 data-testid="cutout-to-3d-btn"
                 onClick={handleSendTo3D}
-                className="min-h-[38px] px-3.5 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                className="min-h-[38px] px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] hover:opacity-90 text-[var(--cs-accent-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Box className="w-4 h-4" />
                 <span>В 3D</span>
@@ -716,7 +708,7 @@ export function CutoutModal({
             <button
               type="button"
               onClick={handleApply}
-              className="min-h-[38px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              className={`!min-h-[38px] ${BTN_PRIMARY}`}
             >
               <Check className="w-4 h-4" />
               <span>Применить</span>

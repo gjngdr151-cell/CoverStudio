@@ -14,7 +14,6 @@ import {
   Shield,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import type {
   IconDocument,
@@ -26,7 +25,6 @@ import type {
   HistoryStatus,
   IconOverlayFit,
   IconSettings,
-  IconShape,
   IconTabId,
   ReferenceGradientConfig,
   StageBackdrop,
@@ -66,6 +64,7 @@ import {
   toggleIconLayerVisibility,
   updateIconLayer,
 } from '../utils/iconProjects';
+import { buildIconPlateGeometrySvgPath } from '../utils/iconGeometry';
 import {
   DEFAULT_ICON_SETTINGS,
   ICON_EXPORT_SIZES,
@@ -79,8 +78,7 @@ import {
   ICON_SOLID_SWATCHES,
   clampIconSize,
   computeIconFitFromImage,
-  computeIconSurfaceRect,
-  drawMagicOsSafeGuide,
+  drawIconGuideOverlay,
   ensureIconPlateImage,
   exportIconDocumentDataUrl,
   formatIconFilename,
@@ -93,11 +91,25 @@ import {
   createCoalescedSaveRunner,
   isQuotaExceededError,
 } from '../utils/storage';
+import { clamp } from '../utils/color';
 import {
+  BTN_PRIMARY,
   BTN_SECONDARY,
+  BTN_STAGE_PRIMARY,
+  BTN_STAGE_SECONDARY,
+  CARD_INSET,
+  CARD_SURFACE,
   CHECKERBOARD_STYLE,
+  DESKTOP_TAB_TRACK,
+  INPUT_CLASS,
+  MOBILE_NAV_BAR,
+  SEG_TRACK,
+  SIDEBAR_ASIDE,
+  getDesktopTabClass,
+  getOptionChipClass,
+  getSegItemClass,
+  getSubTabClass,
   scheduleLiveThumbRender,
-  useEscapeKey,
   useIsDesktop,
 } from '../utils/uiConstants';
 import {
@@ -115,7 +127,10 @@ const Cutout3DModal = lazy(() =>
 );
 import { IconLayersPanel } from './IconLayersPanel';
 import { IconProjectsModal } from './IconProjectsModal';
+import { IconShapeSelector } from './IconShapeSelector';
 import { IconSizeControl } from './IconSizeControl';
+import { MobileBottomSheet } from './MobileBottomSheet';
+import { PromptDialog } from './PromptDialog';
 import { RangeSlider } from './RangeSlider';
 
 const ICON_TABS: { id: IconTabId; label: string; icon: typeof Palette }[] = [
@@ -224,7 +239,6 @@ interface IconEditorProps {
   onRegisterDownload?: (fn: (() => void) | null) => void;
   onRegisterHistory?: (handler: HistoryHandler | null) => void;
   onHistoryChange?: (status: HistoryStatus) => void;
-  onSizeChange?: (size: number) => void;
 }
 
 export function IconEditor({
@@ -232,7 +246,6 @@ export function IconEditor({
   onRegisterDownload,
   onRegisterHistory,
   onHistoryChange,
-  onSizeChange,
 }: IconEditorProps) {
   const [doc, setDoc] = useState<IconDocument>(() => createDefaultIconDocument());
   const docRef = useRef<IconDocument>(doc);
@@ -282,7 +295,7 @@ export function IconEditor({
     initialParams: null,
   });
 
-  const [showMagicOsGuide, setShowMagicOsGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
   const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewCanvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({});
@@ -505,10 +518,6 @@ export function IconEditor({
     syncHistoryStatus();
     return () => onRegisterHistory?.(null);
   }, [onRegisterHistory, undo, redo, syncHistoryStatus]);
-
-  useEffect(() => {
-    onSizeChange?.(clampIconSize(doc.base.size));
-  }, [doc.base.size, onSizeChange]);
 
   // Hydrate active/latest icon project from IndexedDB v2 on mount
   useEffect(() => {
@@ -740,7 +749,6 @@ export function IconEditor({
   }, [flushIconAutosave, registry]);
 
   const isDesktop = useIsDesktop(() => setMobileSheetTab(null));
-  useEscapeKey(Boolean(mobileSheetTab), () => setMobileSheetTab(null));
 
   const settings = doc.base;
   const activeLayer = useMemo(() => getActiveIconLayer(doc), [doc]);
@@ -1076,13 +1084,16 @@ export function IconEditor({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const sz = clampIconSize(doc.base.size);
-      if (canvas.width !== sz || canvas.height !== sz) {
-        canvas.width = sz;
-        canvas.height = sz;
+      const dpr =
+        typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+      const previewPx = Math.min(1000, Math.max(sz, Math.round(360 * dpr)));
+      if (canvas.width !== previewPx || canvas.height !== previewPx) {
+        canvas.width = previewPx;
+        canvas.height = previewPx;
       }
       renderIconDocumentCanvas({
         ctx,
-        size: sz,
+        size: previewPx,
         document: doc,
         bgPhotoImg,
         resolveLayerImage,
@@ -1105,12 +1116,12 @@ export function IconEditor({
         pCtx.drawImage(canvas, 0, 0, hiDpi, hiDpi);
       }
 
-      if (showMagicOsGuide) {
-        drawMagicOsSafeGuide(ctx, sz);
+      if (showGuide) {
+        drawIconGuideOverlay(ctx, previewPx, doc.base);
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [doc, bgPhotoImg, resolveLayerImage, assetVersion, showMagicOsGuide]);
+  }, [doc, bgPhotoImg, resolveLayerImage, assetVersion, showGuide]);
 
   const handleDownloadPng = useCallback(
     async (explicitSize?: number) => {
@@ -1486,7 +1497,6 @@ export function IconEditor({
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = ((e.clientX - dr.startX) / Math.max(1, rect.width * 0.5)) * 100;
     const dy = ((e.clientY - dr.startY) / Math.max(1, rect.height * 0.5)) * 100;
-    const bound = (v: number) => Math.max(-100, Math.min(100, Math.round(v)));
     if (Math.abs(e.clientX - dr.startX) <= 1 && Math.abs(e.clientY - dr.startY) <= 1) {
       return;
     }
@@ -1494,15 +1504,15 @@ export function IconEditor({
     if (dr.target === 'layer' && dr.layerId) {
       draftDocument((prev) =>
         updateIconLayer(prev, dr.layerId!, {
-          x: bound(dr.origX + dx),
-          y: bound(dr.origY + dy),
+          x: clamp(Math.round(dr.origX + dx), -100, 100),
+          y: clamp(Math.round(dr.origY + dy), -100, 100),
           fit: 'manual',
         })
       );
     } else if (dr.target === 'bg') {
       draftBaseSettings({
-        bgPhotoX: bound(dr.origX + dx),
-        bgPhotoY: bound(dr.origY + dy),
+        bgPhotoX: clamp(Math.round(dr.origX + dx), -100, 100),
+        bgPhotoY: clamp(Math.round(dr.origY + dy), -100, 100),
       });
     }
   };
@@ -1529,7 +1539,7 @@ export function IconEditor({
     <div className="space-y-4">
       {tab === 'bg' && (
         <>
-          <div className="space-y-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 p-3">
+          <div className={`space-y-2 ${CARD_INSET} p-3`}>
             <BaseDraftSlider
               id="icon-background-opacity"
               label="Прозрачность фона"
@@ -1540,12 +1550,12 @@ export function IconEditor({
               onDraft={(v) => draftBaseSettings({ backgroundOpacity: v })}
               onCommitDraft={commitCurrentDraft}
             />
-            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+            <p className="text-[10px] text-[var(--cs-text-muted)]">
               Управляет общей прозрачностью выбранного фона: подложки, цвета, фото или градиента
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+          <div className={`${DESKTOP_TAB_TRACK} grid-cols-4`}>
             {[
               { id: 'live', label: 'Градиент' },
               { id: 'plate', label: 'Подложка' },
@@ -1562,11 +1572,7 @@ export function IconEditor({
                     commitBaseSettings({ bgMode: m.id as IconSettings['bgMode'] });
                   }
                 }}
-                className={`min-h-[34px] px-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap text-center ${
-                  settings.bgMode === m.id
-                    ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
+                className={`${getSubTabClass(settings.bgMode === m.id)} px-1`}
               >
                 {m.label}
               </button>
@@ -1574,14 +1580,14 @@ export function IconEditor({
           </div>
 
           {settings.bgMode === 'plate' && (
-            <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 space-y-2.5">
+            <div className="p-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] space-y-2.5">
               <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <Shield className="w-4 h-4 text-[var(--cs-accent-text)] shrink-0" />
+                <span className="text-xs font-semibold text-[var(--cs-text)]">
                   Рамка-подложка
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
                 Выбран пресет:{' '}
                 {ICON_PLATE_PRESETS.find((p) => p.id === settings.platePreset)?.label ?? 'Акриловая'}.
                 Пресеты, прозрачность и оттенок подложки настраиваются во вкладке «Подложка».
@@ -1592,7 +1598,7 @@ export function IconEditor({
                   setActiveTab('plate');
                   if (!isDesktop) setMobileSheetTab('plate');
                 }}
-                className="w-full min-h-[36px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className={`w-full ${BTN_PRIMARY}`}
               >
                 <span>Перейти к разделу «Подложка»</span>
               </button>
@@ -1616,11 +1622,7 @@ export function IconEditor({
                           intensity: settings.referenceGradient.intensity,
                         })
                       }
-                      className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35'
-                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                      }`}
+                      className={`p-1.5 text-left flex flex-col gap-1.5 ${getOptionChipClass(active)}`}
                     >
                       <canvas
                         ref={(el) => {
@@ -1630,7 +1632,7 @@ export function IconEditor({
                         height={96}
                         className="w-full aspect-square rounded-lg block"
                       />
-                      <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                      <span className="text-[11px] font-semibold text-[var(--cs-text)] leading-tight truncate">
                         {preset.name}
                       </span>
                     </button>
@@ -1642,7 +1644,7 @@ export function IconEditor({
                 {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((lbl, idx) => (
                   <label
                     key={lbl}
-                    className="flex flex-col items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400"
+                    className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]"
                   >
                     <input
                       type="color"
@@ -1656,15 +1658,15 @@ export function IconEditor({
                         colors[idx] = e.target.value;
                         updateRefGradient({ ...settings.referenceGradient, colors });
                       }}
-                      className="w-full h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>{lbl}</span>
                   </label>
                 ))}
               </div>
 
-              <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-                <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <details className={`${CARD_INSET} p-3`}>
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">
                   Дополнительно: точная настройка градиента
                 </summary>
                 <div className="pt-3 space-y-3">
@@ -1707,43 +1709,39 @@ export function IconEditor({
                       key={sw.hex}
                       type="button"
                       onClick={() => commitBaseSettings({ solidColor: sw.hex })}
-                      className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition-colors ${
-                        active
-                          ? 'border-blue-500 ring-1 ring-blue-500/35 bg-blue-500/5'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900'
-                      }`}
+                      className={`p-1.5 flex flex-col items-center gap-1 ${getOptionChipClass(active)}`}
                     >
                       <span
                         className="w-7 h-7 rounded-lg border border-black/15 dark:border-white/15"
                         style={{ backgroundColor: sw.hex }}
                       />
-                      <span className="text-[10px] font-medium text-zinc-700 dark:text-zinc-300 truncate max-w-full">
+                      <span className="text-[10px] font-medium text-[var(--cs-text)] truncate max-w-full">
                         {sw.name}
                       </span>
                     </button>
                   );
                 })}
               </div>
-              <label className="flex items-center justify-between gap-3 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
                 <span className="font-medium">Свой цвет фона</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase text-zinc-500">
+                  <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                     {settings.solidColor}
                   </span>
                   <input
                     type="color"
                     value={settings.solidColor}
                     onChange={(e) => commitBaseSettings({ solidColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                   />
                 </div>
               </label>
-              <label className="flex items-center gap-2.5 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[32px]">
                 <input
                   type="checkbox"
                   checked={settings.solidDepth}
                   onChange={(e) => commitBaseSettings({ solidDepth: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Мягкий матовый объём (сверху светлее)</span>
               </label>
@@ -1773,14 +1771,14 @@ export function IconEditor({
                         updatedAt: Date.now(),
                       }));
                     }}
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
               {doc.bgPhotoName && (
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
                   Файл: {doc.bgPhotoName}
                 </p>
               )}
@@ -1821,13 +1819,13 @@ export function IconEditor({
 
       {tab === 'plate' && (
         <>
-          <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-3">
+          <div className={`p-3.5 ${CARD_INSET} space-y-3`}>
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="text-xs font-semibold text-[var(--cs-text)]">
                   Подложка под иконку
                 </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                <p className="text-[11px] text-[var(--cs-text-muted)]">
                   {settings.plateEnabled ? 'Программная генерация активна' : 'Отключена'}
                 </p>
               </div>
@@ -1837,7 +1835,7 @@ export function IconEditor({
                 aria-checked={settings.plateEnabled}
                 onClick={() => commitBaseSettings({ plateEnabled: !settings.plateEnabled })}
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-                  settings.plateEnabled ? 'bg-blue-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                  settings.plateEnabled ? 'bg-[var(--cs-accent)]' : 'bg-[var(--cs-track)]'
                 }`}
               >
                 <span
@@ -1849,29 +1847,21 @@ export function IconEditor({
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+              <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                 Режим применения
               </span>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80">
+              <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
                 <button
                   type="button"
                   onClick={() => commitBaseSettings({ plateMode: 'background', plateEnabled: true })}
-                  className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-colors ${
-                    settings.plateMode === 'background'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  className={getSubTabClass(settings.plateMode === 'background')}
                 >
                   Как основа (фон)
                 </button>
                 <button
                   type="button"
                   onClick={() => commitBaseSettings({ plateMode: 'frame', plateEnabled: true })}
-                  className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-colors ${
-                    settings.plateMode === 'frame'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  }`}
+                  className={getSubTabClass(settings.plateMode === 'frame')}
                 >
                   Рамка поверх фона
                 </button>
@@ -1880,13 +1870,33 @@ export function IconEditor({
           </div>
 
           {/* 1. Форма и 2. Скругление */}
-          <div className="space-y-2.5 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+          <label
+            title="Вспомогательная разметка предпросмотра (не экспортируется)"
+            className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${CARD_INSET} text-xs font-medium text-[var(--cs-text)] cursor-pointer`}
+          >
+            <span>Показать разметку</span>
+            <input
+              type="checkbox"
+              checked={showGuide}
+              onChange={(e) => setShowGuide(e.target.checked)}
+              className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
+            />
+          </label>
+
+          <div className={`space-y-2.5 p-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)]`}>
+            <span className="text-xs font-semibold text-[var(--cs-text)]">
               1. Форма подложки
             </span>
             <div className="grid grid-cols-3 gap-1.5">
               {ICON_PLATE_SHAPE_OPTIONS.map((opt) => {
                 const active = (settings.plateShape ?? 'match') === opt.id;
+                const thumbPath = buildIconPlateGeometrySvgPath(
+                  opt.id,
+                  settings.shape,
+                  settings.plateRadius ?? 28,
+                  100,
+                  true
+                );
                 return (
                   <button
                     key={opt.id}
@@ -1895,13 +1905,23 @@ export function IconEditor({
                     onClick={() =>
                       commitBaseSettings({ plateShape: opt.id, plateEnabled: true })
                     }
-                    className={`min-h-[36px] px-2 rounded-lg border text-[11px] font-semibold transition-colors ${
-                      active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    className={`min-h-[54px] px-1.5 py-1.5 !rounded-lg text-[11px] font-semibold flex flex-col items-center justify-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
                   >
-                    {opt.label}
+                    <svg
+                      viewBox="0 0 100 100"
+                      className="w-6 h-6 shrink-0"
+                      aria-hidden="true"
+                      data-testid={`plate-shape-thumb-${opt.id}`}
+                    >
+                      <path
+                        d={thumbPath}
+                        fill="currentColor"
+                        fillOpacity={active ? 0.2 : 0.08}
+                        stroke="currentColor"
+                        strokeWidth={5.5}
+                      />
+                    </svg>
+                    <span className="leading-tight truncate max-w-full">{opt.label}</span>
                   </button>
                 );
               })}
@@ -1925,12 +1945,12 @@ export function IconEditor({
           </div>
 
           {/* 3. Цвет / 4. Градиент */}
-          <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
+          <div className="space-y-3 p-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-semibold text-[var(--cs-text)]">
                 2. Цвет и градиент
               </span>
-              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80">
+              <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
                 <button
                   type="button"
                   onClick={() =>
@@ -1940,11 +1960,7 @@ export function IconEditor({
                       plateEnabled: true,
                     })
                   }
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    (settings.plateFillMode ?? 'gradient') === 'solid'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400'
-                  }`}
+                  className={`!min-h-[28px] !px-2.5 !text-[11px] ${getSubTabClass((settings.plateFillMode ?? 'gradient') === 'solid')}`}
                 >
                   Цвет
                 </button>
@@ -1957,11 +1973,7 @@ export function IconEditor({
                       plateEnabled: true,
                     })
                   }
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    (settings.plateFillMode ?? 'gradient') === 'gradient'
-                      ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400'
-                  }`}
+                  className={`!min-h-[28px] !px-2.5 !text-[11px] ${getSubTabClass((settings.plateFillMode ?? 'gradient') === 'gradient')}`}
                 >
                   Градиент
                 </button>
@@ -1983,7 +1995,7 @@ export function IconEditor({
                         plateEnabled: true,
                       })
                     }
-                    className="w-9 h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                    className="w-9 h-9 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
                   />
                   <input
                     type="text"
@@ -1997,7 +2009,7 @@ export function IconEditor({
                         plateEnabled: true,
                       })
                     }
-                    className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-mono text-xs uppercase"
+                    className={`flex-1 min-w-0 !min-h-[34px] !rounded-lg font-mono uppercase ${INPUT_CLASS}`}
                   />
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -2016,11 +2028,7 @@ export function IconEditor({
                             plateEnabled: true,
                           })
                         }
-                        className={`px-1.5 py-1.5 rounded-lg border text-[10px] font-medium flex items-center gap-1 transition-colors min-w-0 ${
-                          active
-                            ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                            : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
-                        }`}
+                        className={`px-1.5 py-1.5 !rounded-lg text-[10px] font-medium flex items-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
                       >
                         <span
                           className="w-3 h-3 rounded-full border border-black/15 shrink-0"
@@ -2053,11 +2061,7 @@ export function IconEditor({
                             plateEnabled: true,
                           })
                         }
-                        className={`p-1.5 rounded-lg border text-left transition-all flex items-center gap-1.5 min-w-0 ${
-                          active
-                            ? 'border-blue-500 ring-1 ring-blue-500/35 bg-blue-500/10'
-                            : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600'
-                        }`}
+                        className={`p-1.5 !rounded-lg text-left flex items-center gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                       >
                         <span
                           className="w-5 h-5 rounded-md border border-black/10 shrink-0"
@@ -2065,7 +2069,7 @@ export function IconEditor({
                             backgroundImage: `linear-gradient(${gp.angle}deg, ${gp.from}, ${gp.to})`,
                           }}
                         />
-                        <span className="text-[10px] font-semibold truncate text-zinc-800 dark:text-zinc-200">
+                        <span className="text-[10px] font-semibold truncate text-[var(--cs-text)]">
                           {gp.label}
                         </span>
                       </button>
@@ -2073,7 +2077,7 @@ export function IconEditor({
                   })}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--cs-text-muted)]">
                     <input
                       type="color"
                       value={settings.plateGradientFrom ?? '#38bdf8'}
@@ -2085,11 +2089,11 @@ export function IconEditor({
                           plateEnabled: true,
                         })
                       }
-                      className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
                     />
                     <span>Цвет 1</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--cs-text-muted)]">
                     <input
                       type="color"
                       value={settings.plateGradientTo ?? '#1d4ed8'}
@@ -2101,22 +2105,18 @@ export function IconEditor({
                           plateEnabled: true,
                         })
                       }
-                      className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer p-0.5 bg-transparent shrink-0"
+                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
                     />
                     <span>Цвет 2</span>
                   </label>
                 </div>
-                <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800/80">
+                <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
                   <button
                     type="button"
                     onClick={() =>
                       commitBaseSettings({ plateGradientType: 'linear', plateEnabled: true })
                     }
-                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
-                      (settings.plateGradientType ?? 'linear') === 'linear'
-                        ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
+                    className={`!min-h-[30px] !text-[11px] ${getSubTabClass((settings.plateGradientType ?? 'linear') === 'linear')}`}
                   >
                     Линейный
                   </button>
@@ -2125,11 +2125,7 @@ export function IconEditor({
                     onClick={() =>
                       commitBaseSettings({ plateGradientType: 'radial', plateEnabled: true })
                     }
-                    className={`min-h-[30px] rounded-md text-[11px] font-semibold transition-colors ${
-                      (settings.plateGradientType ?? 'linear') === 'radial'
-                        ? 'bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
+                    className={`!min-h-[30px] !text-[11px] ${getSubTabClass((settings.plateGradientType ?? 'linear') === 'radial')}`}
                   >
                     Радиальный
                   </button>
@@ -2158,7 +2154,7 @@ export function IconEditor({
 
           {/* 5. Материал */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <span className="text-xs font-semibold text-[var(--cs-text)]">
               3. Материал поверхности
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -2207,21 +2203,17 @@ export function IconEditor({
                     onClick={() =>
                       commitBaseSettings({ plateMaterial: mat.id, plateEnabled: true })
                     }
-                    className={`p-2 rounded-xl border text-left transition-all flex items-center gap-2.5 min-w-0 ${
-                      active
-                        ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-1 ring-blue-500/35'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    className={`p-2 text-left flex items-center gap-2.5 min-w-0 ${getOptionChipClass(active)}`}
                   >
                     <span
                       className="w-8 h-8 rounded-lg shrink-0 border border-black/15 dark:border-white/15"
                       style={previewStyle}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      <div className="text-xs font-semibold text-[var(--cs-text)] truncate">
                         {mat.label}
                       </div>
-                      <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight line-clamp-2">
+                      <div className="text-[10px] text-[var(--cs-text-muted)] leading-tight line-clamp-2">
                         {mat.sub}
                       </div>
                     </div>
@@ -2231,7 +2223,7 @@ export function IconEditor({
             </div>
           </div>
 
-          <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
+          <div className={`space-y-3 p-3 ${CARD_INSET}`}>
             <BaseDraftSlider
               id="icon-plate-scale"
               label="Масштаб подложки"
@@ -2264,12 +2256,12 @@ export function IconEditor({
             />
           </div>
 
-          <label className="flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/40 cursor-pointer">
+          <label className={`flex items-center justify-between p-3 ${CARD_INSET} cursor-pointer`}>
             <div className="pr-2">
-              <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-medium text-[var(--cs-text)]">
                 Обрезать по форме иконки
               </span>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-[var(--cs-text-muted)]">
                 Маскирование под контур ({ICON_SHAPE_OPTIONS.find((s) => s.id === settings.shape)?.label ?? settings.shape})
               </p>
             </div>
@@ -2277,7 +2269,7 @@ export function IconEditor({
               type="checkbox"
               checked={settings.plateMatchShape}
               onChange={(e) => commitBaseSettings({ plateMatchShape: e.target.checked })}
-              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+              className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
             />
           </label>
 
@@ -2306,7 +2298,7 @@ export function IconEditor({
                   plateEnabled: true,
                 })
               }
-              className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className={`!min-h-[38px] font-semibold ${BTN_SECONDARY}`}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Сброс</span>
@@ -2363,60 +2355,43 @@ export function IconEditor({
 
       {tab === 'shape' && (
         <>
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Форма маски</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {ICON_SHAPE_OPTIONS.map((opt) => {
-                const active = settings.shape === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => commitBaseSettings({ shape: opt.id as IconShape })}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border text-left transition-colors ${
-                      active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-tight">{opt.label}</div>
-                    <div className="text-[10px] opacity-70 mt-0.5">{opt.sub}</div>
-                  </button>
-                );
-              })}
-            </div>
-            {settings.shape === 'magicos' && (() => {
-              const rect = computeIconSurfaceRect(settings.size, 'magicos', settings.padding);
-              return (
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-                  Поверхность MagicOS 8: {rect.innerSize}×{rect.innerSize} px внутри {rect.fullSize}×{rect.fullSize} px (отступ {rect.padPx} px со всех сторон, безопасная зона значка {rect.safeGlyphSize} px).
-                </p>
-              );
-            })()}
-            <label className="flex items-center gap-2.5 pt-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer">
+          <div className="space-y-2.5">
+            <label
+              title="Вспомогательная разметка предпросмотра (не экспортируется)"
+              className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${CARD_INSET} text-xs font-medium text-[var(--cs-text)] cursor-pointer`}
+            >
+              <span>Показать разметку</span>
               <input
                 type="checkbox"
-                checked={showMagicOsGuide}
-                onChange={(e) => setShowMagicOsGuide(e.target.checked)}
-                className="w-4 h-4 accent-blue-600"
+                checked={showGuide}
+                onChange={(e) => setShowGuide(e.target.checked)}
+                className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
               />
-              <span>Показать разметку MagicOS 8 (не экспортируется)</span>
             </label>
+
+            <IconShapeSelector
+              options={ICON_SHAPE_OPTIONS}
+              value={settings.shape}
+              onChange={(shape) => commitBaseSettings({ shape })}
+              gridTestId="icon-shape-grid"
+              thumbTestIdPrefix="icon-shape-thumb"
+              buttonTestIdPrefix="icon-shape-btn"
+            />
           </div>
 
           <div className="space-y-3">
-            <label className="flex items-center gap-2.5 text-sm font-medium text-zinc-900 dark:text-zinc-100 cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.showLiquidGlass}
                 onChange={(e) => commitBaseSettings({ showLiquidGlass: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Эффект жидкого стекла</span>
             </label>
             {settings.showLiquidGlass && (
-              <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-                <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <details className={`${CARD_INSET} p-3`}>
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">
                   Тонкая настройка стекла
                 </summary>
                 <div className="pt-3 space-y-3">
@@ -2445,8 +2420,8 @@ export function IconEditor({
             )}
           </div>
 
-          <details className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 p-3">
-            <summary className="cursor-pointer text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+          <details className={`${CARD_INSET} p-3`}>
+            <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">
               Дополнительно: отступы и блики
             </summary>
             <div className="pt-3 space-y-3">
@@ -2487,7 +2462,7 @@ export function IconEditor({
       {tab === 'export' && (
         <>
           <div className="space-y-1.5">
-            <label htmlFor="icon-file-name" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            <label htmlFor="icon-file-name" className="text-xs font-medium text-[var(--cs-text-muted)]">
               Имя файла
             </label>
             <input
@@ -2496,7 +2471,7 @@ export function IconEditor({
               value={settings.name}
               onChange={(e) => commitBaseSettings({ name: e.target.value })}
               placeholder="app-icon"
-              className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium focus:outline-none focus:border-blue-500"
+              className={INPUT_CLASS}
             />
           </div>
 
@@ -2510,7 +2485,7 @@ export function IconEditor({
           <button
             type="button"
             onClick={() => handleDownloadPng()}
-            className="w-full min-h-[46px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            className={`w-full min-h-[46px] text-sm ${BTN_PRIMARY}`}
           >
             <Download className="w-4 h-4" />
             <span>
@@ -2528,10 +2503,10 @@ export function IconEditor({
             <span>{isZipping ? 'Собираю набор…' : 'Скачать набор ZIP (192–500 px)'}</span>
           </button>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border-subtle)]" />
 
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <span className="text-xs font-semibold text-[var(--cs-text)]">
               Локальные проекты и JSON
             </span>
             <button
@@ -2539,14 +2514,14 @@ export function IconEditor({
               onClick={handleOpenProjectsModal}
               className={`w-full min-h-[42px] ${BTN_SECONDARY}`}
             >
-              <FolderOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <FolderOpen className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
               <span>Проекты иконок ({projects.length})</span>
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleExportProjectJson()}
-                className={`min-h-[40px] ${BTN_SECONDARY}`}
+                className={BTN_SECONDARY}
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Экспорт JSON</span>
@@ -2554,7 +2529,7 @@ export function IconEditor({
               <button
                 type="button"
                 onClick={() => jsonImportInputRef.current?.click()}
-                className={`min-h-[40px] ${BTN_SECONDARY}`}
+                className={BTN_SECONDARY}
               >
                 <FileUp className="w-3.5 h-3.5" />
                 <span>Импорт JSON</span>
@@ -2562,7 +2537,7 @@ export function IconEditor({
             </div>
           </div>
 
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
             Экспортируется PNG с прозрачным альфа-каналом вокруг формы для iOS, macOS, Android, One UI и веб-манифестов.
           </p>
         </>
@@ -2642,8 +2617,8 @@ export function IconEditor({
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-[160px] sm:max-w-[220px]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
+            <span className="font-semibold text-[var(--cs-text)] truncate max-w-[160px] sm:max-w-[220px]">
               {doc.name}
             </span>
             <span aria-hidden="true">·</span>
@@ -2658,19 +2633,19 @@ export function IconEditor({
             <span className="hidden sm:inline text-[11px]">{autosaveStatus}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleOpenProjectsModal}
               data-testid="open-icon-projects-btn"
-              className="min-h-[34px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] transition-colors whitespace-nowrap"
             >
-              <FolderOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <FolderOpen className="w-3.5 h-3.5 text-[var(--cs-accent-text)] shrink-0" />
               <span>Проекты</span>
             </button>
 
             <div
-              className="inline-flex items-center gap-1 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c]"
+              className={`${SEG_TRACK} grid-cols-3`}
               role="group"
               aria-label="Подложка предпросмотра"
             >
@@ -2683,11 +2658,7 @@ export function IconEditor({
                   key={b.id}
                   type="button"
                   onClick={() => commitBaseSettings({ stageBackdrop: b.id as StageBackdrop })}
-                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    settings.stageBackdrop === b.id
-                      ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
-                  }`}
+                  className={`${getSegItemClass(settings.stageBackdrop === b.id)} min-h-[28px] px-2.5 text-[11px]`}
                 >
                   {b.label}
                 </button>
@@ -2716,7 +2687,7 @@ export function IconEditor({
               ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
               : 'rounded-2xl p-5 sm:p-10 justify-center'
           } ${
-            isDragOver ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-zinc-200 dark:border-zinc-800'
+            isDragOver ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]' : 'border-[var(--cs-border)]'
           } ${
             settings.stageBackdrop === 'dark'
               ? 'bg-[#0c0e13]'
@@ -2768,7 +2739,7 @@ export function IconEditor({
           <button
             type="button"
             onClick={() => addLayerInputRef.current?.click()}
-            className="min-h-[38px] px-2.5 sm:px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 shadow-xs transition-colors whitespace-nowrap"
+            className={BTN_STAGE_PRIMARY}
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
             <span>Добавить PNG</span>
@@ -2776,7 +2747,7 @@ export function IconEditor({
           <button
             type="button"
             onClick={openCutoutModal}
-            className="min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className={BTN_STAGE_SECONDARY}
           >
             <Scissors className="w-3.5 h-3.5 text-violet-500 shrink-0" />
             <span>Вырезать объект</span>
@@ -2784,7 +2755,7 @@ export function IconEditor({
           <button
             type="button"
             onClick={() => bgPhotoInputRef.current?.click()}
-            className="min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className={BTN_STAGE_SECONDARY}
           >
             <ImageIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Свой фон</span>
@@ -2794,7 +2765,7 @@ export function IconEditor({
               type="button"
               data-testid="stage-to-3d-btn"
               onClick={() => void openCutout3DForLayer(activeLayer.id)}
-              className="min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-blue-500/35 bg-blue-500/8 text-blue-700 dark:text-blue-300 text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 hover:bg-blue-500/15 transition-colors whitespace-nowrap"
+              className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               <Box className="w-3.5 h-3.5 shrink-0" />
               <span>{activeLayer.kind === 'cutout3d' ? 'Настроить 3D' : 'В 3D'}</span>
@@ -2804,7 +2775,7 @@ export function IconEditor({
             <button
               type="button"
               onClick={() => applyLayerFitMode(activeLayer.id, 'auto')}
-              className="min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] text-zinc-800 dark:text-zinc-100 text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              className={BTN_STAGE_SECONDARY}
             >
               <Crosshair className="w-3.5 h-3.5 shrink-0" />
               <span>Центр</span>
@@ -2813,16 +2784,16 @@ export function IconEditor({
         </div>
 
         {/* Live Dock Size Preview Strip */}
-        <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 flex flex-wrap items-center justify-between gap-4">
+        <section className={`${CARD_SURFACE} p-4 flex flex-wrap items-center justify-between gap-4`}>
           <div className="space-y-0.5">
-            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Размеры на экране
             </h3>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            <p className="text-[11px] text-[var(--cs-text-muted)]">
               Док, домашний экран, настройки и мини-значок
             </p>
           </div>
-          <div className="flex items-end gap-4">
+          <div className="flex flex-wrap items-end gap-3 sm:gap-4">
             {ICON_PREVIEW_SIZES.map((sz) => (
               <div key={sz} className="flex flex-col items-center gap-1.5">
                 <canvas
@@ -2834,7 +2805,7 @@ export function IconEditor({
                   style={{ width: sz, height: sz }}
                   className="block drop-shadow-xs"
                 />
-                <span className="text-[10px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+                <span className="text-[10px] font-medium tabular-nums text-[var(--cs-text-muted)]">
                   {sz}px
                 </span>
               </div>
@@ -2847,71 +2818,43 @@ export function IconEditor({
           <button
             type="button"
             onClick={() => setShowResetConfirm(true)}
-            className="min-h-[34px] px-3 rounded-xl border border-transparent hover:border-rose-200/80 dark:hover:border-rose-500/30 text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50/70 dark:hover:bg-rose-950/25 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[34px] px-3 rounded-xl border border-transparent hover:border-[var(--cs-danger)]/35 text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Сбросить всё</span>
           </button>
         </div>
 
-        {showResetConfirm && (
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4"
-            role="presentation"
-            onClick={() => setShowResetConfirm(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="icon-reset-title"
-              className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#191c23] p-4 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 id="icon-reset-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Сбросить настройки и слои иконки?
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-                Фон, форма, подложка, эффекты и все слои текущего проекта будут сброшены. Вы сможете отменить сброс кнопкой «Назад».
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowResetConfirm(false)}
-                  className="min-h-[40px] rounded-xl border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-700 dark:text-zinc-200"
-                >
-                  Нет
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    commitDocument((prev) => ({
-                      ...createDefaultIconDocument(DEFAULT_ICON_SETTINGS, prev.name),
-                      id: prev.id,
-                      createdAt: prev.createdAt,
-                    }));
-                    setCutoutImg(null);
-                    setCutoutName('');
-                    setCutoutOpen(false);
-                    setShowResetConfirm(false);
-                    onToast('Настройки и слои сброшены', 'success');
-                  }}
-                  className="min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold"
-                >
-                  Да, сбросить
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <PromptDialog
+          open={showResetConfirm}
+          mode="confirm"
+          title="Сбросить настройки и слои иконки?"
+          description="Фон, форма, подложка, эффекты и все слои текущего проекта будут сброшены. Вы сможете отменить сброс кнопкой «Назад»."
+          confirmLabel="Да, сбросить"
+          danger
+          onCancel={() => setShowResetConfirm(false)}
+          onConfirm={() => {
+            commitDocument((prev) => ({
+              ...createDefaultIconDocument(DEFAULT_ICON_SETTINGS, prev.name),
+              id: prev.id,
+              createdAt: prev.createdAt,
+            }));
+            setCutoutImg(null);
+            setCutoutName('');
+            setCutoutOpen(false);
+            setShowResetConfirm(false);
+            onToast('Настройки и слои сброшены', 'success');
+          }}
+        />
       </div>
 
       {/* Desktop Right Sticky Sidebar */}
       <aside
         aria-label="Настройки иконки"
-        className="hidden lg:block w-[368px] xl:w-[392px] shrink-0 sticky top-[76px] max-h-[calc(100dvh-96px)] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 space-y-4"
+        className={`${SIDEBAR_ASIDE} space-y-4`}
       >
         <nav
-          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+          className={`${DESKTOP_TAB_TRACK} grid-cols-5`}
           role="tablist"
           aria-label="Вкладки редактора иконок"
         >
@@ -2925,11 +2868,7 @@ export function IconEditor({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(t.id)}
-                className={`min-h-[44px] px-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
+                className={getDesktopTabClass(active)}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{t.label}</span>
@@ -2944,7 +2883,7 @@ export function IconEditor({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Инструменты редактора иконок"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] border-t border-zinc-200/90 dark:border-zinc-800/90 bg-white/94 dark:bg-[#12141a]/94 backdrop-blur-md grid grid-cols-5 items-center gap-0.5 px-1"
+        className={`${MOBILE_NAV_BAR} grid-cols-5`}
       >
         {ICON_TABS.map((t) => {
           const Icon = t.icon;
@@ -2964,8 +2903,8 @@ export function IconEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                  ? 'text-[var(--cs-accent-text)]'
+                  : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" />
@@ -2978,40 +2917,17 @@ export function IconEditor({
       </nav>
 
       {/* Mobile Slide-Up Sheet */}
-      {mobileSheetTab && (
-        <div
-          className="lg:hidden fixed left-0 right-0 z-40 flex flex-col"
-          style={{
-            top: 'calc(var(--cs-header-h, 124px) + clamp(172px, 33dvh, 256px))',
-            bottom: 'calc(58px + env(safe-area-inset-bottom))',
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="icon-mobile-sheet-title"
-        >
-          <section className="flex-1 min-h-0 flex flex-col border-t border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#15171f] shadow-2xl overflow-hidden">
-            <div className="pt-2 pb-1 flex justify-center shrink-0 touch-none">
-              <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-            </div>
-            <div className="px-4 pb-2.5 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 shrink-0 touch-none">
-              <h2 id="icon-mobile-sheet-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {ICON_TAB_TITLES[mobileSheetTab]}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setMobileSheetTab(null)}
-                aria-label="Закрыть панель настроек"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain">
-              {renderPanelContent(mobileSheetTab)}
-            </div>
-          </section>
-        </div>
-      )}
+      <MobileBottomSheet
+        open={Boolean(mobileSheetTab)}
+        title={mobileSheetTab ? ICON_TAB_TITLES[mobileSheetTab] : ''}
+        titleId="icon-mobile-sheet-title"
+        splitBelowPinned
+        topOffset="calc(var(--cs-header-h, 124px) + clamp(172px, 33dvh, 256px))"
+        onClose={() => setMobileSheetTab(null)}
+        scrollTestId="mobile-icon-sheet-scroll"
+      >
+        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
+      </MobileBottomSheet>
 
       <CutoutModal
         open={cutoutOpen}

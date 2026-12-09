@@ -20,7 +20,6 @@ import { applyLiquidGlassRefraction } from './coverRenderer';
 import {
   DEFAULT_ICON_SETTINGS,
   ICON_BLEND_OPTIONS,
-  ICON_SHAPE_OPTIONS,
   ICON_STYLE_OPTIONS,
   MAX_ICON_SIZE,
   MIN_ICON_SIZE,
@@ -32,6 +31,13 @@ import {
   traceIconShapePath,
 } from './iconRenderer';
 import { LIVE_GRADIENT_PRESETS } from './presets';
+
+export const DOCK_ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
+  { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
+  { id: 'ios', label: 'iOS', sub: 'Apple' },
+  { id: 'circle', label: 'Круг', sub: 'Pixel' },
+  { id: 'square', label: 'Квадрат', sub: 'Ровный' },
+];
 
 export const DOCK_CANVAS_W = 1024;
 export const DOCK_CANVAS_H = 318;
@@ -336,7 +342,7 @@ export const DOCK_PANEL_PRESETS: DockPanelPreset[] = [
       colorHex: '#dceaff',
       mode: 'liquid',
       icon: {
-        shape: 'magicos',
+        shape: 'squircle',
         bgMode: 'glass',
         solidColor: '#d9e8ff',
         solidDepth: false,
@@ -362,7 +368,7 @@ export const DOCK_PANEL_PRESETS: DockPanelPreset[] = [
       colorHex: '#1c2331',
       mode: 'liquid',
       icon: {
-        shape: 'magicos',
+        shape: 'squircle',
         bgMode: 'solid',
         solidColor: '#1d2433',
         solidDepth: true,
@@ -558,12 +564,10 @@ function cloneReferenceGradient(
 
 /**
  * Maps a Dock Bar capsule corner radius (0..112) to the matching standalone IconShape.
- * Pairs 1-to-1 with `DOCK_CAPSULE_RADIUS_PRESETS` (0, 20, 44, 78, 112).
  */
 export function capsuleRadiusToIconShape(radius: number): IconShape {
   const r = Number.isFinite(radius) ? radius : 78;
   if (r <= 10) return 'square';
-  if (r <= 32) return 'magicos';
   if (r <= 60) return 'ios';
   if (r <= 95) return 'squircle';
   return 'circle';
@@ -576,8 +580,6 @@ export function iconShapeToCapsuleRadius(shape: IconShape): number {
   switch (shape) {
     case 'square':
       return 0;
-    case 'magicos':
-      return 20;
     case 'ios':
       return 44;
     case 'circle':
@@ -887,7 +889,7 @@ export const DOCK_GLASS_TINTS = [
 ];
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
-const VALID_SHAPES = new Set<IconShape>(ICON_SHAPE_OPTIONS.map((o) => o.id));
+const VALID_SHAPES = new Set<IconShape>(DOCK_ICON_SHAPE_OPTIONS.map((o) => o.id));
 const VALID_BG_MODES = new Set<DockIconBgMode>(['glass', 'live', 'solid', 'photo', 'plate']);
 const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>(['borderAlt', 'border', 'both', 'dark', 'glass', 'custom']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
@@ -936,7 +938,9 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
     shape:
       typeof obj.shape === 'string' && VALID_SHAPES.has(obj.shape as IconShape)
         ? (obj.shape as IconShape)
-        : DEFAULT_DOCK_ICON_STYLE.shape,
+        : obj.shape === 'magicos'
+          ? 'squircle'
+          : DEFAULT_DOCK_ICON_STYLE.shape,
     padding: clampInt(obj.padding, 0, 16, DEFAULT_DOCK_ICON_STYLE.padding),
     bgMode:
       typeof obj.bgMode === 'string' && VALID_BG_MODES.has(obj.bgMode as DockIconBgMode)

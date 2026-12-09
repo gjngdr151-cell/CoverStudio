@@ -75,7 +75,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[105] flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[105] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="grid-modal-title"
@@ -83,13 +83,13 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#15171e] p-5 shadow-2xl flex flex-col gap-4">
+      <div className="w-full max-w-lg max-h-[min(calc(100dvh-32px),calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-32px))] overflow-y-auto rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 id="grid-modal-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 id="grid-modal-title" className="text-base font-semibold text-[var(--cs-text)]">
               Предпросмотр сеткой 3×3
             </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums mt-0.5">
+            <p className="text-xs text-[var(--cs-text-muted)] tabular-nums mt-0.5">
               2160 × 2160 px · {items.length} из 9 слотов
             </p>
           </div>
@@ -97,7 +97,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть сетку 3×3"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -106,14 +106,14 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
         <canvas
           ref={canvasRef}
           data-testid="grid-preview-canvas"
-          className="w-full aspect-square rounded-xl bg-zinc-100 dark:bg-zinc-950"
+          className="w-full aspect-square rounded-xl bg-[var(--cs-surface-elevated)] border border-[var(--cs-border-subtle)]"
         />
 
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={handleDownload}
-            className="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            className="min-h-[44px] px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
           >
             <Download className="w-4 h-4" />
             <span>Скачать PNG</span>
@@ -121,7 +121,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
           <button
             type="button"
             onClick={handleShare}
-            className="min-h-[44px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+            className="min-h-[44px] px-4 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--cs-surface-hover)] transition-colors"
           >
             <Share2 className="w-4 h-4" />
             <span>Поделиться</span>

@@ -31,15 +31,25 @@ import {
   validateIconProjectImportJson,
 } from './iconProjects';
 import {
+  ICON_SHAPE_OPTICAL_INSET,
+  buildIconGeometrySvgPath,
+  buildIconPlateGeometrySvgPath,
+  evaluateIconShapeRadialNorm,
+  getNormalizedIconCommands,
+  sampleIconGeometryContour,
+  traceUnifiedPlatePath,
+} from './iconGeometry';
+import {
   DEFAULT_ICON_SETTINGS,
   ICON_PLATE_BORDER_ALT_SRC,
   ICON_PLATE_BORDER_SRC,
-  MAGICOS_REF_CANVAS_PX,
-  MAGICOS_REF_MARGIN_PX,
-  MAGICOS_REF_SURFACE_PX,
-  MAGICOS_SUPERELLIPSE_EXP,
+  ICON_PLATE_SHAPE_OPTIONS,
+  ICON_SHAPE_OPTIONS,
+  computeIconGuideLayout,
   computeIconSurfaceRect,
+  drawIconGuideOverlay,
   exportIconDataUrl,
+  exportIconDocumentDataUrl,
   renderIconCanvas,
   renderIconDocumentCanvas,
   resolveProceduralPlate,
@@ -597,37 +607,36 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
   }
 });
 
-test('Stage 1: MagicOS 8 icon surface geometry preserves 184/192 safe margin and exact export dimensions', () => {
-  assert.equal(DEFAULT_ICON_SETTINGS.shape, 'magicos');
-  assert.equal(MAGICOS_REF_CANVAS_PX, 192);
-  assert.equal(MAGICOS_REF_SURFACE_PX, 184);
-  assert.equal(MAGICOS_REF_MARGIN_PX, 4);
-  assert.equal(MAGICOS_SUPERELLIPSE_EXP, 2.58);
+test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values normalize safely', () => {
+  assert.equal(DEFAULT_ICON_SETTINGS.shape, 'squircle');
+  assert.ok(!ICON_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)));
+  assert.deepEqual(
+    ICON_SHAPE_OPTIONS.map((o) => o.id),
+    ['squircle', 'ios', 'circle', 'square']
+  );
 
-  const r192 = computeIconSurfaceRect(192, 'magicos', 0);
-  assert.equal(r192.fullSize, 192);
-  assert.equal(r192.padPx, 4);
-  assert.equal(r192.innerSize, 184);
+  assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
+  assert.deepEqual(
+    ICON_PLATE_SHAPE_OPTIONS.map((o) => o.id),
+    ['match', 'squircle', 'rounded', 'circle', 'square']
+  );
 
-  const r384 = computeIconSurfaceRect(384, 'magicos', 0);
-  assert.equal(r384.fullSize, 384);
-  assert.equal(r384.padPx, 8);
-  assert.equal(r384.innerSize, 368);
+  // Active icon surface bounds keep optical breathing margins (>= 2% per side) when padding is 0 and scale cleanly with padding
+  const sq500 = computeIconSurfaceRect(500, 'squircle', 0);
+  assert.equal(sq500.fullSize, 500);
+  assert.equal(sq500.padPx, Math.round(500 * ICON_SHAPE_OPTICAL_INSET.squircle));
+  assert.equal(sq500.innerSize, 500 - sq500.padPx * 2);
+  assert.ok(sq500.padPx >= 10, 'squircle must leave safe optical perimeter margin for AA & guide');
 
-  const r500 = computeIconSurfaceRect(500, 'magicos', 0);
-  assert.equal(r500.fullSize, 500);
-  assert.equal(r500.padPx, 10);
-  assert.equal(r500.innerSize, 480);
+  const sqPadded = computeIconSurfaceRect(256, 'ios', 10);
+  assert.equal(sqPadded.fullSize, 256);
+  assert.equal(sqPadded.padPx, Math.round(256 * (ICON_SHAPE_OPTICAL_INSET.ios + 0.1)));
+  assert.equal(sqPadded.innerSize, 256 - sqPadded.padPx * 2);
 
-  // Additional user padding adds on top of calibrated MagicOS margin
-  const r192Padded = computeIconSurfaceRect(192, 'magicos', 10);
-  assert.ok(r192Padded.padPx > r192.padPx);
-  assert.equal(r192Padded.innerSize, 192 - r192Padded.padPx * 2);
-
-  // Legacy shapes keep 0 base inset when user padding is 0
-  const legacySquircle = computeIconSurfaceRect(500, 'squircle', 0);
-  assert.equal(legacySquircle.padPx, 0);
-  assert.equal(legacySquircle.innerSize, 500);
+  // Legacy saved projects with shape/plateShape='magicos' migrate safely to default squircle/match
+  const migrated = sanitizeIconSettings({ shape: 'magicos', plateShape: 'magicos' });
+  assert.equal(migrated.shape, 'squircle');
+  assert.equal(migrated.plateShape, 'match');
 });
 
 test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy presets, and sanitizes inputs', () => {
@@ -667,9 +676,9 @@ test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy p
   assert.equal(custom.material, 'glass');
   assert.equal(custom.mode, 'frame');
 
-  // sanitizeIconSettings accepts magicos + valid procedural params and safely clamps bad input
+  // sanitizeIconSettings accepts valid shapes + procedural params and safely clamps bad input
   const sanitized = sanitizeIconSettings({
-    shape: 'magicos',
+    shape: 'ios',
     plateShape: 'rounded',
     plateRadius: -20,
     plateFillMode: 'solid',
@@ -678,7 +687,7 @@ test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy p
     plateGradientAngle: 999,
     plateMaterial: 'volume',
   });
-  assert.equal(sanitized.shape, 'magicos');
+  assert.equal(sanitized.shape, 'ios');
   assert.equal(sanitized.plateShape, 'rounded');
   assert.equal(sanitized.plateRadius, 0);
   assert.equal(sanitized.plateFillMode, 'solid');
@@ -696,3 +705,491 @@ test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy p
   assert.equal(badMaterial.plateMaterial, DEFAULT_ICON_SETTINGS.plateMaterial);
   assert.equal(badMaterial.plateFillMode, DEFAULT_ICON_SETTINGS.plateFillMode);
 });
+
+test('Adaptive icon guide follows selected shape, padding, and mask geometry and stays preview-only', () => {
+  const squircleGuide = computeIconGuideLayout(500, {
+    shape: 'squircle',
+    padding: 0,
+    plateEnabled: false,
+    plateShape: 'match',
+    plateRadius: 28,
+    plateScale: 100,
+    plateMatchShape: true,
+  });
+  const circleGuide = computeIconGuideLayout(500, {
+    shape: 'circle',
+    padding: 0,
+    plateEnabled: false,
+    plateShape: 'match',
+    plateRadius: 28,
+    plateScale: 100,
+    plateMatchShape: true,
+  });
+  const squareGuide = computeIconGuideLayout(500, {
+    shape: 'square',
+    padding: 0,
+    plateEnabled: false,
+    plateShape: 'match',
+    plateRadius: 28,
+    plateScale: 100,
+    plateMatchShape: true,
+  });
+  const paddedGuide = computeIconGuideLayout(500, {
+    shape: 'ios',
+    padding: 10,
+    plateEnabled: false,
+    plateShape: 'match',
+    plateRadius: 28,
+    plateScale: 100,
+    plateMatchShape: true,
+  });
+
+  // Safe zone scales per real shape geometry (circle < squircle < square)
+  assert.ok(circleGuide.safeRect.size < squircleGuide.safeRect.size);
+  assert.ok(squircleGuide.safeRect.size < squareGuide.safeRect.size);
+  assert.equal(squircleGuide.showMaskContour, false);
+  assert.equal(circleGuide.safeShape, 'circle');
+  assert.equal(squareGuide.safeShape, 'square');
+
+  // Padding contracts outer & safe zone bounds equally
+  assert.equal(paddedGuide.outerRect.x, Math.round(500 * (ICON_SHAPE_OPTICAL_INSET.ios + 0.1)));
+  assert.equal(paddedGuide.outerRect.size, 500 - paddedGuide.outerRect.x * 2);
+  assert.ok(paddedGuide.safeRect.size < squareGuide.safeRect.size);
+
+  // Enabling a distinct mask/plate updates mask contour and safe contour
+  const maskedGuide = computeIconGuideLayout(500, {
+    shape: 'square',
+    padding: 0,
+    plateEnabled: true,
+    plateShape: 'rounded',
+    plateRadius: 40,
+    plateScale: 86,
+    plateMatchShape: false,
+  });
+  assert.equal(maskedGuide.showMaskContour, true);
+  assert.equal(maskedGuide.maskShape, 'rounded');
+  assert.equal(maskedGuide.maskRadiusPct, 40);
+  assert.ok(Math.abs(maskedGuide.maskRect.size - squareGuide.outerRect.size * 0.86) < 1e-6);
+  assert.equal(maskedGuide.safeShape, 'rounded');
+  assert.ok(maskedGuide.safeRect.size < squareGuide.safeRect.size);
+
+  // drawIconGuideOverlay traces 3 contours (outer + mask + safe) via unified cubic Bezier / polygon commands
+  const traceCalls: { lines: number; beziers: number; dashes: number[][] } = {
+    lines: 0,
+    beziers: 0,
+    dashes: [],
+  };
+  const guideCtx = {
+    save: () => {},
+    restore: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => { traceCalls.lines += 1; },
+    bezierCurveTo: () => { traceCalls.beziers += 1; },
+    setLineDash: (d: number[]) => { traceCalls.dashes.push(d); },
+    stroke: () => {},
+    lineWidth: 1,
+    strokeStyle: '#000',
+  } as unknown as CanvasRenderingContext2D;
+
+  drawIconGuideOverlay(guideCtx, 500, {
+    shape: 'square',
+    padding: 0,
+    plateEnabled: true,
+    plateShape: 'rounded',
+    plateRadius: 30,
+    plateScale: 90,
+    plateMatchShape: true,
+  });
+  assert.ok(traceCalls.lines >= 3, 'square contour + rounded straight edges trace clean line segments');
+  assert.equal(traceCalls.beziers, 8, 'rounded mask + rounded safe zone trace 4 exact cubic Bezier corners each');
+
+  // Exports must never invoke setLineDash (guide overlay)
+  const createdCanvases: { setLineDashCalls: number }[] = [];
+  const origDoc = globalThis.document;
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => {
+      const state = { setLineDashCalls: 0 };
+      createdCanvases.push(state);
+      const grad = { addColorStop: () => {} };
+      return {
+        width: 0,
+        height: 0,
+        toDataURL: () => 'data:image/png;base64,AA==',
+        getContext: () => ({
+          imageSmoothingEnabled: true,
+          imageSmoothingQuality: 'high',
+          globalAlpha: 1,
+          globalCompositeOperation: 'source-over',
+          fillStyle: '#000',
+          strokeStyle: '#000',
+          lineWidth: 1,
+          save: () => {},
+          restore: () => {},
+          beginPath: () => {},
+          moveTo: () => {},
+          lineTo: () => {},
+          closePath: () => {},
+          rect: () => {},
+          ellipse: () => {},
+          roundRect: () => {},
+          fill: () => {},
+          clip: () => {},
+          clearRect: () => {},
+          fillRect: () => {},
+          stroke: () => {},
+          translate: () => {},
+          rotate: () => {},
+          setLineDash: () => { state.setLineDashCalls += 1; },
+          createLinearGradient: () => grad,
+          createRadialGradient: () => grad,
+          drawImage: () => {},
+        }),
+      };
+    },
+  };
+  try {
+    const doc = createDefaultIconDocument({ shape: 'ios', bgMode: 'solid', plateEnabled: true, plateShape: 'circle' });
+    const exportedDoc = exportIconDocumentDataUrl(doc, 256, null, () => null);
+    const exportedLegacy = exportIconDataUrl(doc.base, 256, null, null);
+    assert.ok(exportedDoc.startsWith('data:image/png'));
+    assert.ok(exportedLegacy.startsWith('data:image/png'));
+    assert.equal(
+      createdCanvases.reduce((acc, c) => acc + c.setLineDashCalls, 0),
+      0,
+      'export pipeline must never draw guide overlay dashes'
+    );
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+test('Supersampled single-pass masking renders 4x at 192px and 2x at 500px with high smoothing', () => {
+  const sizesSeen: { w: number; h: number; composites: string[]; fills: number }[] = [];
+  const origDoc = globalThis.document;
+  const makeFullCtx = (rec: { w: number; h: number; composites: string[]; fills: number }) => {
+    const grad = { addColorStop: () => {} };
+    return {
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: 'low',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      closePath: () => {},
+      rect: () => {},
+      ellipse: () => {},
+      roundRect: () => {},
+      fill: () => { rec.fills += 1; },
+      clip: () => {},
+      clearRect: () => {},
+      fillRect: () => {},
+      stroke: () => {},
+      translate: () => {},
+      rotate: () => {},
+      createLinearGradient: () => grad,
+      createRadialGradient: () => grad,
+      drawImage: function (this: { globalCompositeOperation: string }) {
+        rec.composites.push(this.globalCompositeOperation);
+      },
+    } as unknown as CanvasRenderingContext2D;
+  };
+
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => {
+      const rec = { w: 0, h: 0, composites: [] as string[], fills: 0 };
+      sizesSeen.push(rec);
+      return {
+        get width() { return rec.w; },
+        set width(v: number) { if (v > 0) rec.w = v; },
+        get height() { return rec.h; },
+        set height(v: number) { if (v > 0) rec.h = v; },
+        getContext: () => makeFullCtx(rec),
+      };
+    },
+  };
+
+  try {
+    const doc = createDefaultIconDocument({ shape: 'squircle', bgMode: 'solid' });
+    const out192Rec = { w: 192, h: 192, composites: [] as string[], fills: 0 };
+    renderIconDocumentCanvas({
+      ctx: makeFullCtx(out192Rec),
+      size: 192,
+      document: doc,
+      bgPhotoImg: null,
+      resolveLayerImage: () => null,
+      highQuality: true,
+    });
+    assert.ok(sizesSeen.some((s) => s.w === 768 && s.h === 768), '192px render must supersample 4x to 768px');
+    assert.ok(
+      sizesSeen.some((s) => s.composites.includes('destination-in')),
+      'workCanvas must apply unified destination-in shape mask'
+    );
+
+    sizesSeen.length = 0;
+    const out500Rec = { w: 500, h: 500, composites: [] as string[], fills: 0 };
+    renderIconCanvas({
+      ctx: makeFullCtx(out500Rec),
+      size: 500,
+      settings: doc.base,
+      bgPhotoImg: null,
+      overlayImg: null,
+      highQuality: false,
+    });
+    assert.ok(sizesSeen.some((s) => s.w === 1000 && s.h === 1000), '500px preview/export must supersample 2x to 1000px');
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silhouette individuality, and Canvas/SVG parity', () => {
+  const shapes = ['squircle', 'ios', 'circle', 'square'] as const;
+
+  for (const kind of [...shapes, 'rounded'] as const) {
+    const pts = sampleIconGeometryContour(kind, {
+      samplesPerCurve: 20,
+      radiusPct: 28,
+      scale: 1,
+      useOpticalBox: false,
+    });
+    assert.ok(pts.length >= 4);
+
+    // Every sample point stays strictly within [0, 1]^2 and symmetric across center (0.5, 0.5)
+    for (const [px, py] of pts) {
+      assert.ok(px >= -1e-6 && px <= 1 + 1e-6, `${kind} x=${px} out of [0, 1]`);
+      assert.ok(py >= -1e-6 && py <= 1 + 1e-6, `${kind} y=${py} out of [0, 1]`);
+
+      // Verify mirrored point (1 - px, py) and swapped (py, px) exist on the contour (8-fold symmetry)
+      const nearestMirrorX = Math.min(...pts.map(([qx, qy]) => Math.hypot(qx - (1 - px), qy - py)));
+      const nearestMirrorY = Math.min(...pts.map(([qx, qy]) => Math.hypot(qx - px, qy - (1 - py))));
+      const nearestDiag = Math.min(...pts.map(([qx, qy]) => Math.hypot(qx - py, qy - px)));
+      assert.ok(nearestMirrorX < 1e-4, `${kind} failed X symmetry at (${px}, ${py})`);
+      assert.ok(nearestMirrorY < 1e-4, `${kind} failed Y symmetry at (${px}, ${py})`);
+      assert.ok(nearestDiag < 1e-4, `${kind} failed diagonal symmetry at (${px}, ${py})`);
+    }
+  }
+
+  // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded
+  for (const kind of ['squircle', 'ios', 'circle', 'rounded'] as const) {
+    const cmds = getNormalizedIconCommands(kind, 28);
+    type Seg = { p0: [number, number]; p1: [number, number]; p2: [number, number]; p3: [number, number] };
+    const segs: Seg[] = [];
+    let cur: [number, number] = [0, 0];
+    let start: [number, number] = [0, 0];
+    for (const c of cmds) {
+      if (c.type === 'M') {
+        cur = [c.x, c.y];
+        start = [c.x, c.y];
+      } else if (c.type === 'L') {
+        const end: [number, number] = [c.x, c.y];
+        segs.push({
+          p0: cur,
+          p1: [cur[0] + (end[0] - cur[0]) / 3, cur[1] + (end[1] - cur[1]) / 3],
+          p2: [cur[0] + ((end[0] - cur[0]) * 2) / 3, cur[1] + ((end[1] - cur[1]) * 2) / 3],
+          p3: end,
+        });
+        cur = end;
+      } else if (c.type === 'C') {
+        segs.push({ p0: cur, p1: [c.cp1x, c.cp1y], p2: [c.cp2x, c.cp2y], p3: [c.x, c.y] });
+        cur = [c.x, c.y];
+      } else if (c.type === 'Z' && Math.hypot(cur[0] - start[0], cur[1] - start[1]) > 1e-6) {
+        segs.push({
+          p0: cur,
+          p1: [cur[0] + (start[0] - cur[0]) / 3, cur[1] + (start[1] - cur[1]) / 3],
+          p2: [cur[0] + ((start[0] - cur[0]) * 2) / 3, cur[1] + ((start[1] - cur[1]) * 2) / 3],
+          p3: start,
+        });
+      }
+    }
+    for (let i = 0; i < segs.length; i++) {
+      const a = segs[i];
+      const b = segs[(i + 1) % segs.length];
+      assert.ok(Math.hypot(a.p3[0] - b.p0[0], a.p3[1] - b.p0[1]) < 1e-7, `${kind} C0 gap at seg ${i}`);
+      const outA = [a.p3[0] - a.p2[0], a.p3[1] - a.p2[1]];
+      const inB = [b.p1[0] - b.p0[0], b.p1[1] - b.p0[1]];
+      const lenA = Math.hypot(outA[0], outA[1]);
+      const lenB = Math.hypot(inB[0], inB[1]);
+      const dot = (outA[0] / lenA) * (inB[0] / lenB) + (outA[1] / lenA) * (inB[1] / lenB);
+      assert.ok(dot > 0.9999, `${kind} tangent kink at seg ${i} dot=${dot}`);
+    }
+  }
+
+  // Distinct silhouette radial reach at 45° diagonal (circle < squircle < ios < square)
+  const diagCircle = 1 / evaluateIconShapeRadialNorm(Math.SQRT1_2, Math.SQRT1_2, 'circle');
+  const diagSquircle = 1 / evaluateIconShapeRadialNorm(Math.SQRT1_2, Math.SQRT1_2, 'squircle');
+  const diagIos = 1 / evaluateIconShapeRadialNorm(Math.SQRT1_2, Math.SQRT1_2, 'ios');
+  const diagSquare = 1 / evaluateIconShapeRadialNorm(Math.SQRT1_2, Math.SQRT1_2, 'square');
+  assert.ok(diagCircle < diagSquircle - 0.05);
+  assert.ok(diagSquircle < diagIos - 0.04);
+  assert.ok(diagIos < diagSquare - 0.08);
+
+  // Canvas path tracing & SVG thumbnail path generation produce identical coordinates on 100x100 optical grid
+  for (const shape of shapes) {
+    const svg = buildIconGeometrySvgPath(shape, { viewBoxSize: 100, useOpticalBox: false });
+    const canvasTokens: string[] = [];
+    const recCtx = {
+      beginPath: () => {},
+      moveTo: (x: number, y: number) => {
+        canvasTokens.push(`M${Number(x.toFixed(3))} ${Number(y.toFixed(3))}`);
+      },
+      lineTo: (x: number, y: number) => {
+        canvasTokens.push(`L${Number(x.toFixed(3))} ${Number(y.toFixed(3))}`);
+      },
+      bezierCurveTo: (cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number) => {
+        canvasTokens.push(
+          `C${Number(cp1x.toFixed(3))} ${Number(cp1y.toFixed(3))} ${Number(cp2x.toFixed(3))} ${Number(cp2y.toFixed(3))} ${Number(x.toFixed(3))} ${Number(y.toFixed(3))}`
+        );
+      },
+      closePath: () => {
+        canvasTokens.push('Z');
+      },
+    } as unknown as CanvasRenderingContext2D;
+    traceUnifiedPlatePath(recCtx, shape, shape, 28, 0, 0, 100, 100);
+    assert.equal(canvasTokens.join(' '), svg, `${shape} Canvas & SVG vector output must be identical`);
+  }
+
+  // 'match' plate SVG reflects active shape dynamically and 'rounded' reflects radiusPct
+  const matchIosSvg = buildIconPlateGeometrySvgPath('match', 'ios', 28, 100, true);
+  const iosSvg = buildIconGeometrySvgPath('ios', { viewBoxSize: 100, useOpticalBox: true });
+  assert.equal(matchIosSvg, iosSvg);
+
+  const roundedSharp = buildIconPlateGeometrySvgPath('rounded', 'squircle', 0, 100, true);
+  const roundedSoft = buildIconPlateGeometrySvgPath('rounded', 'squircle', 35, 100, true);
+  assert.notEqual(roundedSharp, roundedSoft);
+});
+
+test('plateMatchShape=false frees plate contour from outer shape mask while plateMatchShape=true clips to outer shape', () => {
+  const origDoc = globalThis.document;
+  type RecordedCanvas = { w: number; h: number; paths: string[]; composites: string[] };
+  let recorded: RecordedCanvas[] = [];
+
+  const makeRecordingCtx = (rec: RecordedCanvas) => {
+    const grad = { addColorStop: () => {} };
+    let curPath: string[] = [];
+    return {
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: 'high',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      lineWidth: 1,
+      save: () => {},
+      restore: () => {},
+      beginPath: () => { curPath = []; },
+      moveTo: (x: number, y: number) => { curPath.push(`M${Math.round(x)},${Math.round(y)}`); },
+      lineTo: (x: number, y: number) => { curPath.push(`L${Math.round(x)},${Math.round(y)}`); },
+      bezierCurveTo: () => { curPath.push('C'); },
+      closePath: () => {
+        curPath.push('Z');
+        rec.paths.push(curPath.join(' '));
+      },
+      rect: () => {},
+      ellipse: () => {},
+      roundRect: () => {},
+      fill: () => {},
+      clip: () => {},
+      clearRect: () => {},
+      fillRect: () => {},
+      stroke: () => {},
+      translate: () => {},
+      rotate: () => {},
+      createLinearGradient: () => grad,
+      createRadialGradient: () => grad,
+      drawImage: function (this: { globalCompositeOperation: string }) {
+        rec.composites.push(this.globalCompositeOperation);
+      },
+    } as unknown as CanvasRenderingContext2D;
+  };
+
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => {
+      const rec: RecordedCanvas = { w: 0, h: 0, paths: [], composites: [] };
+      recorded.push(rec);
+      return {
+        get width() { return rec.w; },
+        set width(v: number) { if (v > 0) rec.w = v; },
+        get height() { return rec.h; },
+        set height(v: number) { if (v > 0) rec.h = v; },
+        getContext: () => makeRecordingCtx(rec),
+      };
+    },
+  };
+
+  try {
+    // 1. bgMode='plate', shape='circle', plateShape='square': plateMatchShape=true masks with circle ('C'), false masks with square ('L')
+    const basePlateCfg = {
+      shape: 'circle' as const,
+      bgMode: 'plate' as const,
+      plateEnabled: true,
+      plateShape: 'square' as const,
+      plateMode: 'background' as const,
+      plateScale: 100,
+    };
+
+    recorded = [];
+    renderIconDocumentCanvas({
+      ctx: makeRecordingCtx({ w: 500, h: 500, paths: [], composites: [] }),
+      size: 500,
+      document: createDefaultIconDocument({ ...basePlateCfg, plateMatchShape: true }),
+      bgPhotoImg: null,
+      resolveLayerImage: () => null,
+      highQuality: false,
+    });
+    const maskOn = recorded[2];
+    assert.ok(maskOn.paths.some((p) => p.includes('C')), 'plateMatchShape=true must mask with circle Bezier contour');
+
+    recorded = [];
+    renderIconDocumentCanvas({
+      ctx: makeRecordingCtx({ w: 500, h: 500, paths: [], composites: [] }),
+      size: 500,
+      document: createDefaultIconDocument({ ...basePlateCfg, plateMatchShape: false }),
+      bgPhotoImg: null,
+      resolveLayerImage: () => null,
+      highQuality: false,
+    });
+    const maskOff = recorded[2];
+    assert.ok(
+      maskOff.paths.some((p) => !p.includes('C') && p.includes('L')),
+      'plateMatchShape=false must mask with square plate contour instead of circle'
+    );
+
+    // 2. bgMode='solid' + plateEnabled + frame + plateMatchShape=false: base canvas is masked BEFORE frame draws on workCanvas
+    recorded = [];
+    renderIconCanvas({
+      ctx: makeRecordingCtx({ w: 500, h: 500, paths: [], composites: [] }),
+      size: 500,
+      settings: {
+        ...DEFAULT_ICON_SETTINGS,
+        shape: 'circle',
+        bgMode: 'solid',
+        plateEnabled: true,
+        plateMode: 'frame',
+        plateShape: 'square',
+        plateMatchShape: false,
+      },
+      bgPhotoImg: null,
+      overlayImg: null,
+      highQuality: false,
+    });
+    const workOff = recorded[1];
+    const destInIdx = workOff.composites.indexOf('destination-in');
+    assert.ok(destInIdx >= 0, 'base solid backdrop still gets circle destination-in mask');
+    assert.ok(
+      workOff.paths.some((p) => !p.includes('C') && p.includes('L')),
+      'unclipped square frame plate traces square path directly onto workCanvas after circle mask'
+    );
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+
+

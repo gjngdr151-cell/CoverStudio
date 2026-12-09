@@ -43,8 +43,18 @@ import {
   type PhotoColorMode,
 } from '../utils/presets';
 import { MAX_COVERS } from '../utils/storage';
-import { BTN_SECONDARY, SELECT_CLASS, scheduleLiveThumbRender } from '../utils/uiConstants';
-import { PwaInstallButton, isStandaloneOrAndroidApp } from './PwaInstallButton';
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD_INSET,
+  DESKTOP_TAB_TRACK,
+  INPUT_CLASS,
+  SELECT_CLASS,
+  getDesktopTabClass,
+  getOptionChipClass,
+  getSubTabClass,
+  scheduleLiveThumbRender,
+} from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
 export const COVER_SIDEBAR_TABS: { id: SidebarTabId; label: string; icon: typeof LayoutGrid }[] = [
@@ -181,7 +191,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
     <div className="flex flex-col gap-4">
       {!hideTabs && (
         <nav
-          className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+          className={`${DESKTOP_TAB_TRACK} grid-cols-5`}
           role="tablist"
           aria-label="Разделы настроек"
         >
@@ -195,11 +205,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeTab(t.id)}
-                className={`min-h-[44px] px-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                }`}
+                className={getDesktopTabClass(active)}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{t.label}</span>
@@ -211,23 +217,19 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* Scope toggle */}
       {activeTab !== 'export' && items.length > 0 && (
-        <div className="space-y-1.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-          <p className="px-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+        <div className="space-y-1.5 pb-3 border-b border-[var(--cs-border)]">
+          <p className="px-0.5 text-[11px] font-medium text-[var(--cs-text-muted)]">
             К каким обложкам применить изменения?
           </p>
           <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+            className={`${DESKTOP_TAB_TRACK} grid-cols-2`}
             role="group"
             aria-label="Область применения настроек"
           >
             <button
               type="button"
               onClick={() => onChangeScope('all')}
-              className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                scope === 'all'
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
+              className={getSubTabClass(scope === 'all')}
             >
               Все обложки
             </button>
@@ -235,17 +237,13 @@ export function CoverSidebar(props: CoverSidebarProps) {
               type="button"
               onClick={() => onChangeScope('selected')}
               disabled={!selectedCover}
-              className={`min-h-[34px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap truncate disabled:opacity-40 ${
-                scope === 'selected'
-                  ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
+              className={`${getSubTabClass(scope === 'selected')} truncate disabled:opacity-40`}
             >
               Только выбранная
             </button>
           </div>
           {scope === 'selected' && selectedCover && (
-            <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 px-0.5">
+            <div className="flex items-center justify-between text-[11px] text-[var(--cs-text-muted)] px-0.5">
               <span className="truncate">
                 {selectedCover.title.replace(/\n+/g, ' ').trim() || `Обложка ${selectedIndex + 1}`}
               </span>
@@ -253,7 +251,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 <button
                   type="button"
                   onClick={onResetSelectedOverrides}
-                  className="text-blue-600 dark:text-blue-400 hover:underline font-medium shrink-0 ml-2"
+                  className="text-[var(--cs-accent-text)] hover:underline font-medium shrink-0 ml-2"
                 >
                   Сбросить ({overrideCount})
                 </button>
@@ -267,7 +265,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {activeTab === 'covers' && (
         <div className="space-y-5">
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Обложки и 3D-слой</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Обложки и 3D-слой</h3>
             <button
               type="button"
               onClick={onOpenLiquid3D}
@@ -284,16 +282,16 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 В проекте {items.length} обложек (лимит — {MAX_COVERS}). Все данные сохранены; добавление и дублирование заблокированы до удаления лишних.
               </p>
             ) : (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              <p className="text-[11px] text-[var(--cs-text-muted)] tabular-nums">
                 Используется {items.length} из {MAX_COVERS} слотов.
               </p>
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Форма обложки</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Форма обложки</h3>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'rounded', label: 'Скруглённый' },
@@ -303,11 +301,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   key={item.id}
                   type="button"
                   onClick={() => onUpdateSettings({ shapeMode: item.id as CoverSettings['shapeMode'] })}
-                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[38px] px-3 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
                     settings.shapeMode === item.id
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                  }`}
+                  )}`}
                 >
                   {item.label}
                 </button>
@@ -315,64 +311,64 @@ export function CoverSidebar(props: CoverSidebarProps) {
             </div>
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Элементы макета</h3>
-            <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Элементы макета</h3>
+            <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
               <input
                 type="checkbox"
                 checked={settings.showNum}
                 onChange={(e) => onUpdateSettings({ showNum: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Показывать номера (01, 02…)</span>
             </label>
-            <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+            <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
               <input
                 type="checkbox"
                 checked={settings.showSubtitle}
                 onChange={(e) => onUpdateSettings({ showSubtitle: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Показывать подзаголовок</span>
             </label>
             {settings.layoutStyle === 'center' && (
-              <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
                 <input
                   type="checkbox"
                   checked={settings.showSideLines}
                   onChange={(e) => onUpdateSettings({ showSideLines: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Тонкие линии по бокам</span>
               </label>
             )}
             {settings.layoutStyle === 'editorial' && (
-              <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
                 <input
                   type="checkbox"
                   checked={settings.showDash}
                   onChange={(e) => onUpdateSettings({ showDash: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Акцентная плашка-тире</span>
               </label>
             )}
             {settings.layoutStyle === 'bottom' && (
-              <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[32px]">
+              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
                 <input
                   type="checkbox"
                   checked={settings.showDot}
                   onChange={(e) => onUpdateSettings({ showDot: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Точка перед названием (•)</span>
               </label>
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <button
             type="button"
@@ -386,10 +382,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             <span aria-hidden="true">→</span>
           </button>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Логотип / стикер</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Логотип / стикер</h3>
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 { id: 'none', label: 'Нет' },
@@ -403,11 +399,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
                     onUpdateSettings({ logoMode: opt.id as CoverSettings['logoMode'] });
                     if (opt.id === 'custom' && !customLogoDataUrl) logoInputRef.current?.click();
                   }}
-                  className={`min-h-[38px] px-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[38px] px-2 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
                     settings.logoMode === opt.id
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                  }`}
+                  )}`}
                 >
                   {opt.label}
                 </button>
@@ -439,7 +433,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                     type="button"
                     onClick={onRemoveCustomLogo}
                     aria-label="Удалить свой логотип"
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -506,13 +500,13 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {activeTab === 'effects' && (
         <div className="space-y-5">
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Стекло и преломление</h3>
-            <label className="flex items-center gap-2.5 text-sm text-zinc-800 dark:text-zinc-200 cursor-pointer">
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Стекло и преломление</h3>
+            <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={settings.showLiquidGlass}
                 onChange={(e) => onUpdateSettings({ showLiquidGlass: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Жидкое стекло по краю</span>
             </label>
@@ -540,10 +534,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Цветокоррекция фона</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Цветокоррекция фона</h3>
             <RangeSlider
               id="ph-bright"
               label="Яркость"
@@ -572,7 +566,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
               return (
                 <>
                   <div className="space-y-1.5">
-                    <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    <span className="block text-xs font-medium text-[var(--cs-text-muted)]">
                       Цветовой режим
                     </span>
                     <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Цветовой режим">
@@ -583,11 +577,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
                           role="radio"
                           aria-checked={colorMode === m.id}
                           onClick={() => onUpdatePhoto(photoColorModePatch(m.id))}
-                          className={`min-h-[36px] px-2 rounded-xl border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          className={`min-h-[36px] px-2 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(
                             colorMode === m.id
-                              ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          }`}
+                          )}`}
                         >
                           {m.label}
                         </button>
@@ -620,37 +612,46 @@ export function CoverSidebar(props: CoverSidebarProps) {
             {getPhotoColorMode(settings.photo) === 'duotone' && (
               <div className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap gap-1.5">
-                  {DUOTONE_PRESETS.map((p) => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      onClick={() => onUpdatePhoto({ duotoneDark: p.dark, duotoneLight: p.light })}
-                      className="min-h-[30px] px-2.5 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full"
-                        style={{ background: `linear-gradient(135deg, ${p.dark} 45%, ${p.light} 55%)` }}
-                      />
-                      <span>{p.name}</span>
-                    </button>
-                  ))}
+                  {DUOTONE_PRESETS.map((p) => {
+                    const active =
+                      settings.photo.duotoneDark.toLowerCase() === p.dark.toLowerCase() &&
+                      settings.photo.duotoneLight.toLowerCase() === p.light.toLowerCase();
+                    return (
+                      <button
+                        key={p.name}
+                        type="button"
+                        onClick={() => onUpdatePhoto({ duotoneDark: p.dark, duotoneLight: p.light })}
+                        className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                          active
+                            ? 'border-[var(--cs-accent)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                            : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/15"
+                          style={{ background: `linear-gradient(135deg, ${p.dark} 45%, ${p.light} 55%)` }}
+                        />
+                        <span>{p.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                  <label className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)]">
                     <input
                       type="color"
                       value={settings.photo.duotoneDark}
                       onChange={(e) => onUpdatePhoto({ duotoneDark: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>Тени</span>
                   </label>
-                  <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                  <label className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)]">
                     <input
                       type="color"
                       value={settings.photo.duotoneLight}
                       onChange={(e) => onUpdatePhoto({ duotoneLight: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>Света</span>
                   </label>
@@ -659,10 +660,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Затемнение и зерно</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Затемнение и зерно</h3>
             <select
               aria-label="Режим затемнения"
               value={settings.shadeMode}
@@ -695,10 +696,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             />
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Текстуры и геометрия</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Текстуры и геометрия</h3>
             <select
               aria-label="Фактура изображения"
               value={settings.textureMode}
@@ -766,8 +767,8 @@ export function CoverSidebar(props: CoverSidebarProps) {
         <div className="space-y-5">
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Живые градиенты</h3>
-              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">12 стилей</span>
+              <h3 className="text-sm font-semibold text-[var(--cs-text)]">Живые градиенты</h3>
+              <span className="text-[11px] text-[var(--cs-text-muted)]">12 стилей</span>
             </div>
             <div
               className="grid grid-cols-2 gap-1.5"
@@ -791,11 +792,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
                         intensity: liveCfg.intensity,
                       })
                     }
-                    className={`min-h-[44px] px-2 py-1.5 rounded-xl border text-left transition-colors flex items-center gap-2 min-w-0 ${
+                    className={`min-h-[44px] px-2 py-1.5 text-left flex items-center gap-2 min-w-0 ${getOptionChipClass(
                       active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/35'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80'
-                    }`}
+                    )}`}
                   >
                     <canvas
                       ref={(el) => {
@@ -818,7 +817,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
             <div className="space-y-3 pt-1">
               <div className="grid grid-cols-3 gap-2">
                 {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((label, cIdx) => (
-                  <label key={label} className="flex flex-col items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <label key={label} className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]">
                     <input
                       type="color"
                       value={liveCfg.colors[cIdx]}
@@ -832,7 +831,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                           intensity: liveCfg.intensity,
                         });
                       }}
-                      className="w-full h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                      className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                     />
                     <span>{label}</span>
                   </label>
@@ -895,10 +894,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             </div>
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Классические палитры</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Классические палитры</h3>
             <div className="grid grid-cols-3 gap-2">
               {MOOD_PRESETS.map((p) => {
                 const active = settings.paletteMood === p.mood && liveCfg.style === 'classic';
@@ -920,17 +919,13 @@ export function CoverSidebar(props: CoverSidebarProps) {
                         true
                       )
                     }
-                    className={`p-1.5 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                      active
-                        ? 'border-blue-500 ring-1 ring-blue-500/30'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    className={`p-1.5 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                   >
                     <span
                       className="block w-full aspect-[1.6] rounded-lg border border-black/10 dark:border-white/10"
                       style={{ background: p.swatch }}
                     />
-                    <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                    <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
                       {p.name}
                     </span>
                   </button>
@@ -940,7 +935,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
             <div className="space-y-2.5">
               <label className="block space-y-1">
-                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                   Все настроения (8)
                 </span>
                 <select
@@ -970,7 +965,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                     Яркость палитры
                   </span>
                   <select
@@ -986,7 +981,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
                     Количество пятен
                   </span>
                   <select
@@ -1053,21 +1048,21 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 )}
               </div>
 
-              <label className="flex items-center gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer min-h-[28px]">
+              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[28px]">
                 <input
                   type="checkbox"
                   checked={settings.lockPalette}
                   onChange={(e) => onUpdateSettings({ lockPalette: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Фиксировать палитру</span>
               </label>
-              <label className="flex items-center gap-2.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer min-h-[28px]">
+              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[28px]">
                 <input
                   type="checkbox"
                   checked={settings.lockComposition}
                   onChange={(e) => onUpdateSettings({ lockComposition: e.target.checked })}
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Фиксировать расположение пятен</span>
               </label>
@@ -1114,7 +1109,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                         setFavId('');
                       }
                     }}
-                    className="min-h-[40px] min-w-[38px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500 disabled:opacity-30"
+                    className="min-h-[40px] min-w-[38px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] disabled:opacity-30 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1135,7 +1130,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {activeTab === 'text' && (
         <div className="space-y-5">
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Композиция текста</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Композиция текста</h3>
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'bottom', label: 'Минимализм', sub: 'Снизу' },
@@ -1149,11 +1144,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ layoutStyle: layout.id as CoverSettings['layoutStyle'] })}
-                    className={`p-2 rounded-xl border text-left transition-colors bg-zinc-50 dark:bg-zinc-900 flex flex-col gap-1.5 ${
-                      active
-                        ? 'border-blue-500 ring-1 ring-blue-500/30'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                    }`}
+                    className={`p-2 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
                   >
                     <div
                       className={`h-11 rounded-lg bg-gradient-to-br from-zinc-700 to-zinc-900 p-2 flex flex-col gap-1 ${
@@ -1175,10 +1166,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
                         }`}
                       />
                     </div>
-                    <span className="text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+                    <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
                       {layout.label}
                     </span>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight -mt-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] leading-tight -mt-1">
                       {layout.sub}
                     </span>
                   </button>
@@ -1187,10 +1178,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             </div>
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Шрифт</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Шрифт</h3>
             <select
               aria-label="Выбор шрифта"
               value={settings.fontChoice}
@@ -1219,7 +1210,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   type="button"
                   onClick={onRemoveCustomFont}
                   aria-label="Удалить загруженный шрифт"
-                  className="min-h-[40px] min-w-[40px] rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-500 hover:text-rose-500"
+                  className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -1251,13 +1242,11 @@ export function CoverSidebar(props: CoverSidebarProps) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => onUpdateSettings({ textAlignChoice: al.id as CoverSettings['textAlignChoice'] })}
-                    className={`min-h-[36px] px-2 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors ${
+                    className={`min-h-[36px] px-2 text-xs font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap ${getOptionChipClass(
                       active
-                        ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                    }`}
+                    )}`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{al.label}</span>
                   </button>
                 );
@@ -1311,10 +1300,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             />
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Цвет и читаемость</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Цвет и читаемость</h3>
             <div className="grid grid-cols-4 gap-1.5">
               {[
                 { id: 'auto', label: 'Авто' },
@@ -1326,24 +1315,22 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   key={mode.id}
                   type="button"
                   onClick={() => onUpdateSettings({ textColorMode: mode.id as CoverSettings['textColorMode'] })}
-                  className={`min-h-[36px] px-1.5 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-[36px] px-1.5 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
                     settings.textColorMode === mode.id
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                  }`}
+                  )}`}
                 >
                   {mode.label}
                 </button>
               ))}
             </div>
             {settings.textColorMode === 'custom' && (
-              <label className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+              <label className="flex items-center justify-between text-xs text-[var(--cs-text-muted)]">
                 <span>Пользовательский цвет текста</span>
                 <input
                   type="color"
                   value={settings.customTextColor}
                   onChange={(e) => onUpdateSettings({ customTextColor: e.target.value })}
-                  className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                  className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                 />
               </label>
             )}
@@ -1387,9 +1374,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {activeTab === 'export' && (
         <div className="space-y-5">
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Параметры экспорта</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Параметры экспорта</h3>
             <div className="space-y-2">
-              <label htmlFor="export-res" className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label htmlFor="export-res" className="block text-xs font-medium text-[var(--cs-text-muted)]">
                 Нативное разрешение (векторный рендер текста)
               </label>
               <select
@@ -1409,11 +1396,9 @@ export function CoverSidebar(props: CoverSidebarProps) {
                   key={fmt}
                   type="button"
                   onClick={() => onChangeExportOptions({ format: fmt })}
-                  className={`min-h-[38px] rounded-xl border text-xs font-semibold uppercase transition-colors ${
+                  className={`min-h-[38px] text-xs font-semibold uppercase ${getOptionChipClass(
                     exportOptions.format === fmt
-                      ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
-                  }`}
+                  )}`}
                 >
                   {fmt}
                 </button>
@@ -1434,17 +1419,17 @@ export function CoverSidebar(props: CoverSidebarProps) {
               type="button"
               disabled={!items.length || isZipping}
               onClick={onDownloadZip}
-              className="w-full min-h-[46px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
+              className={`w-full min-h-[46px] text-sm ${BTN_PRIMARY}`}
             >
               <Download className="w-4 h-4" />
               <span>{isZipping ? 'Собираю ZIP…' : `Скачать все ZIP (${items.length})`}</span>
             </button>
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Пресеты настроек</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Пресеты настроек</h3>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={onSavePresetLocal} className={BTN_SECONDARY}>
                 <Save className="w-3.5 h-3.5" />
@@ -1464,19 +1449,19 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </button>
             </div>
             {showPresetCode && (
-              <div className="space-y-2 pt-1">
+              <div className={`${CARD_INSET} p-2.5 space-y-2`}>
                 <textarea
                   value={presetCodeValue}
                   onChange={(e) => setPresetCodeValue(e.target.value)}
                   placeholder="Вставьте Base64-код пресета…"
                   aria-label="Код пресета"
-                  className="w-full h-20 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 font-mono text-[11px] text-blue-700 dark:text-blue-300 resize-none focus:outline-none focus:border-blue-500"
+                  className={`${INPUT_CLASS} h-20 p-2.5 font-mono text-[11px] text-[var(--cs-accent-text)] resize-none`}
                 />
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="min-h-[38px] px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1"
+                    className={`min-h-[38px] px-2 ${BTN_PRIMARY}`}
                   >
                     {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCode ? 'Готово' : 'Копия'}</span>
@@ -1496,10 +1481,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             )}
           </section>
 
-          <hr className="border-zinc-200 dark:border-zinc-800" />
+          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Резервная копия проекта</h3>
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Резервная копия проекта</h3>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={onExportJson} className={BTN_SECONDARY}>
                 <FolderDown className="w-3.5 h-3.5" />
@@ -1525,24 +1510,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 e.target.value = '';
               }}
             />
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
               {autosaveLabel}. Формат файла резервной копии — .json (совместимо с прошлыми версиями).
             </p>
           </section>
-
-          {!isStandaloneOrAndroidApp() && (
-            <>
-              <hr className="border-zinc-200 dark:border-zinc-800" />
-
-              <section className="space-y-2">
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Установка приложения</h3>
-                <PwaInstallButton />
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Сохраните резервную копию проекта (.json) для переноса между устройствами.
-                </p>
-              </section>
-            </>
-          )}
         </div>
       )}
     </div>

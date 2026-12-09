@@ -33,6 +33,7 @@ import {
   DOCK_BLUR_PRESET,
   DOCK_CANVAS_H,
   DOCK_CANVAS_W,
+  DOCK_ICON_SHAPE_OPTIONS,
   DOCK_ICON_SIZE,
   DOCK_LIQUID_PRESET,
   DOCK_PANEL_GROUPS,
@@ -50,12 +51,14 @@ import {
 import {
   DEFAULT_ICON_SETTINGS,
   ICON_PLATE_PRESETS,
+  ICON_SHAPE_OPTIONS,
   applyOverlayRelief,
   clampIconSize,
   computeIconFit,
   formatIconFilename,
   getIconShapeClipPath,
 } from './iconRenderer';
+import { buildIconGeometrySvgPath } from './iconGeometry';
 import {
   DEFAULT_COVER_SETTINGS,
   DEFAULT_PHOTO_ADJUSTMENTS,
@@ -102,7 +105,12 @@ import {
   sanitizeLiquidLayerTransform,
   selectDownscaleMime,
 } from './storage';
-import { getCachedLiveThumb } from './uiConstants';
+import {
+  getCachedLiveThumb,
+  MOBILE_NAV_BAR,
+  MODAL_OVERLAY,
+  SIDEBAR_ASIDE,
+} from './uiConstants';
 import {
   buildLiquidLayerFilterString,
   cloneLiquidLayerEffects,
@@ -123,11 +131,19 @@ import {
 import {
   CANVAS_GESTURE_DEADZONE_PX,
   type CanvasGestureSnapshot,
+  TOUCH_SCROLL_DELTA_TOLERANCE_PX,
+  TOUCH_TAP_MAX_DIST_PX,
+  TOUCH_TAP_MAX_DURATION_MS,
   collectRevocableBlobUrls,
   exceedsDragDeadzone,
   exceedsPinchDeadzone,
   hasCanvasGestureChanged,
+  hasScrollOffsetsMoved,
   hasUncommittedCoverText,
+  isDeliberateTouchTap,
+  isTouchOrPenPointerType,
+  shouldSuppressCardClickAfterScroll,
+  shouldTreatCanvasTouchAsScrollBrowse,
 } from './coverHistoryHelpers';
 
 test('color helpers clamp, parse, adjust, and pick contrast tone', () => {
@@ -1393,11 +1409,30 @@ test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy ID
   assert.deepEqual(unsynced.iconStyle, base.iconStyle);
 });
 
+test('Dock Bar removes MagicOS 8 while preserving Dark Squircle and migrating legacy magicos settings safely', () => {
+  assert.ok(
+    !DOCK_ICON_SHAPE_OPTIONS.some(
+      (o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)
+    )
+  );
+  assert.deepEqual(
+    DOCK_ICON_SHAPE_OPTIONS.map((o) => o.id),
+    ['squircle', 'ios', 'circle', 'square']
+  );
+
+  // Legacy saved settings containing 'magicos' normalize safely to supported 'squircle'
+  const legacyDock = sanitizeDockSettings({
+    iconStyle: { shape: 'magicos', solidColor: '#1b1c1f' },
+  });
+  assert.equal(legacyDock.iconStyle.shape, 'squircle');
+  assert.equal(legacyDock.iconStyle.solidColor, '#1b1c1f');
+  assert.equal(capsuleRadiusToIconShape(20), 'ios');
+});
+
 test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters and is idempotent', () => {
-  // 1-to-1 shape <-> capsuleRadius preset round-trip
-  const pairs: [number, 'square' | 'magicos' | 'ios' | 'squircle' | 'circle'][] = [
+  // Active shape <-> capsuleRadius preset round-trip
+  const pairs: [number, 'square' | 'ios' | 'squircle' | 'circle'][] = [
     [0, 'square'],
-    [20, 'magicos'],
     [44, 'ios'],
     [78, 'squircle'],
     [112, 'circle'],
@@ -1969,4 +2004,81 @@ test('Stage 5.13 (COV-04): resolveLiquidGlassDims and SDF edge alpha mask enforc
   assert.equal(computeLiquidGlassEdgeMaskAlpha(0, 750, gw, gh, cornerR, true), 1);
   // Outside rounded corner (sdf > 0): opaque so final destination-in rounded mask cuts at full w x h
   assert.equal(computeLiquidGlassEdgeMaskAlpha(2, 2, gw, gh, cornerR, true), 1);
+});
+
+test('Covers scroll-safe touch helpers separate vertical page scroll from deliberate tap & armed editing', () => {
+  assert.equal(TOUCH_TAP_MAX_DIST_PX, 8);
+  assert.equal(TOUCH_TAP_MAX_DURATION_MS, 380);
+  assert.equal(TOUCH_SCROLL_DELTA_TOLERANCE_PX, 2);
+
+  // Pointer type detection
+  assert.equal(isTouchOrPenPointerType('touch'), true);
+  assert.equal(isTouchOrPenPointerType('pen'), true);
+  assert.equal(isTouchOrPenPointerType('mouse'), false);
+  assert.equal(isTouchOrPenPointerType(undefined), false);
+
+  // Touch browse mode keeps canvas scroll-safe until explicitly armed; mouse always drags directly
+  assert.equal(shouldTreatCanvasTouchAsScrollBrowse('touch', false), true);
+  assert.equal(shouldTreatCanvasTouchAsScrollBrowse('pen', false), true);
+  assert.equal(shouldTreatCanvasTouchAsScrollBrowse('touch', true), false);
+  assert.equal(shouldTreatCanvasTouchAsScrollBrowse('mouse', false), false);
+  assert.equal(shouldTreatCanvasTouchAsScrollBrowse('mouse', true), false);
+
+  // Deliberate quick tap selects cover cleanly
+  assert.equal(isDeliberateTouchTap(0, 0, 120, false), true);
+  assert.equal(isDeliberateTouchTap(5, 6, 200, false), true); // ~7.81 <= 8
+  // Vertical scroll / drag / long press / page scroll delta must NOT trigger tap selection
+  assert.equal(isDeliberateTouchTap(0, 12, 140, false), false);
+  assert.equal(isDeliberateTouchTap(0, 2, 140, true), false);
+  assert.equal(isDeliberateTouchTap(0, 0, 500, false), false);
+  assert.equal(isDeliberateTouchTap(0, 0, -1, false), false);
+
+  // Card-wide post-scroll click suppression
+  assert.equal(shouldSuppressCardClickAfterScroll(3, 4, false), false); // dist 5 <= 8
+  assert.equal(shouldSuppressCardClickAfterScroll(0, 15, false), true);
+  assert.equal(shouldSuppressCardClickAfterScroll(0, 2, true), true);
+
+  // Scroll snapshot delta tolerates sub-2px jitter and detects real element scroll
+  const container = { scrollTop: 120, scrollLeft: 0 } as unknown as Element;
+  const snapshots = [{ node: container, top: 120, left: 0 }];
+  assert.equal(hasScrollOffsetsMoved(snapshots), false);
+  (container as { scrollTop: number }).scrollTop = 121;
+  assert.equal(hasScrollOffsetsMoved(snapshots), false);
+  (container as { scrollTop: number }).scrollTop = 123;
+  assert.equal(hasScrollOffsetsMoved(snapshots), true);
+});
+
+test('Dock Bar mask shape options generate identical SVG thumbnail geometry to Icon Studio without geometry drift', () => {
+  for (const dockOpt of DOCK_ICON_SHAPE_OPTIONS) {
+    const iconOpt = ICON_SHAPE_OPTIONS.find((o) => o.id === dockOpt.id);
+    assert.ok(iconOpt, `Dock Bar shape "${dockOpt.id}" must exist in Icon Studio options`);
+    assert.equal(dockOpt.label, iconOpt.label);
+    const dockSvgPath = buildIconGeometrySvgPath(dockOpt.id, {
+      viewBoxSize: 100,
+      useOpticalBox: true,
+    });
+    const iconSvgPath = buildIconGeometrySvgPath(iconOpt.id, {
+      viewBoxSize: 100,
+      useOpticalBox: true,
+    });
+    assert.ok(dockSvgPath.length > 10);
+    assert.equal(dockSvgPath, iconSvgPath);
+  }
+});
+
+test('Edge-to-Edge UI constants include horizontal and vertical safe area insets', () => {
+  // Mobile navigation bar must include bottom, left, and right safe area insets
+  assert.ok(MOBILE_NAV_BAR.includes('safe-area-inset-bottom'));
+  assert.ok(MOBILE_NAV_BAR.includes('safe-area-inset-left'));
+  assert.ok(MOBILE_NAV_BAR.includes('safe-area-inset-right'));
+
+  // Modal overlay must protect all 4 screen edges from camera cutout & system bars
+  assert.ok(MODAL_OVERLAY.includes('safe-area-inset-top'));
+  assert.ok(MODAL_OVERLAY.includes('safe-area-inset-bottom'));
+  assert.ok(MODAL_OVERLAY.includes('safe-area-inset-left'));
+  assert.ok(MODAL_OVERLAY.includes('safe-area-inset-right'));
+
+  // Desktop sidebar aside must dynamically adapt to header height and bottom safe area
+  assert.ok(SIDEBAR_ASIDE.includes('--cs-header-h'));
+  assert.ok(SIDEBAR_ASIDE.includes('safe-area-inset-bottom'));
 });

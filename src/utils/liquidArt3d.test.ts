@@ -434,3 +434,4 @@ test('COV-09: LiquidArt3DEngine.dispose detaches environment, disposes envRender
     globalThis.cancelAnimationFrame = prevCancelRaf;
   }
 });
+

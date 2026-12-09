@@ -51,7 +51,7 @@ const RootRouter: React.FC = () => {
     return (
       <Suspense
         fallback={
-          <div className="min-h-dvh bg-[#f4f5f8] dark:bg-[#090a0d] text-zinc-600 dark:text-zinc-300 flex items-center justify-center text-xs">
+          <div className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text-muted)] flex items-center justify-center text-xs">
             Загрузка раздела «3D-элементы»…
           </div>
         }

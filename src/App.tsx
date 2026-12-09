@@ -21,9 +21,15 @@ import {
   CoverSidebar,
 } from './components/CoverSidebar';
 import { GridPreviewModal } from './components/GridPreviewModal';
+import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PinnedCoverPreview } from './components/PinnedCoverPreview';
 import { PromptDialog } from './components/PromptDialog';
 import { ToastContainer } from './components/ToastContainer';
+import {
+  CARD_SURFACE,
+  MOBILE_NAV_BAR,
+  SIDEBAR_ASIDE,
+} from './utils/uiConstants';
 
 let iconEditorPromise: Promise<{
   default: typeof import('./components/IconEditor').IconEditor;
@@ -61,32 +67,32 @@ function EditorModeSkeleton({ mode }: { mode: 'icons' | 'dock' }) {
       className="flex flex-col lg:flex-row lg:items-start gap-6"
     >
       <div className="flex-1 min-w-0 space-y-4">
-        <div className="h-7 w-44 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] p-5 sm:p-10 flex flex-col items-center justify-center gap-5 min-h-[320px] sm:min-h-[380px]">
+        <div className="h-7 w-44 rounded-lg bg-[var(--cs-surface-hover)] animate-pulse" />
+        <div className={`${CARD_SURFACE} p-5 sm:p-10 flex flex-col items-center justify-center gap-5 min-h-[320px] sm:min-h-[380px]`}>
           {mode === 'icons' ? (
-            <div className="w-[220px] sm:w-[280px] aspect-square rounded-[26%] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
+            <div className="w-[220px] sm:w-[280px] aspect-square rounded-[26%] bg-[var(--cs-surface-hover)] animate-pulse" />
           ) : (
             <>
-              <div className="w-[116px] h-[116px] rounded-[26%] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
-              <div className="w-full max-w-[520px] h-[72px] sm:h-[96px] rounded-[28px] bg-zinc-200/75 dark:bg-zinc-800/75 animate-pulse" />
+              <div className="w-[116px] h-[116px] rounded-[26%] bg-[var(--cs-surface-hover)] animate-pulse" />
+              <div className="w-full max-w-[520px] h-[72px] sm:h-[96px] rounded-[28px] bg-[var(--cs-surface-hover)] animate-pulse" />
             </>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <div className="h-[38px] w-28 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-          <div className="h-[38px] w-32 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-          <div className="h-[38px] w-24 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-[38px] w-28 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+          <div className="h-[38px] w-32 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+          <div className="h-[38px] w-24 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
         </div>
       </div>
-      <div className="hidden lg:block w-[368px] xl:w-[392px] shrink-0 rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4 space-y-4 min-h-[420px]">
+      <div className={`hidden lg:block w-[368px] xl:w-[392px] shrink-0 ${CARD_SURFACE} p-4 space-y-4 min-h-[420px]`}>
         <div className="grid grid-cols-4 gap-1.5">
-          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
-          <div className="h-9 rounded-xl bg-zinc-200/70 dark:bg-zinc-800/70 animate-pulse" />
+          <div className="h-9 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+          <div className="h-9 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+          <div className="h-9 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+          <div className="h-9 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
         </div>
-        <div className="h-24 rounded-xl bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
-        <div className="h-32 rounded-xl bg-zinc-200/60 dark:bg-zinc-800/60 animate-pulse" />
+        <div className="h-24 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
+        <div className="h-32 rounded-xl bg-[var(--cs-surface-hover)] animate-pulse" />
       </div>
     </div>
   );
@@ -324,7 +330,6 @@ export default function App() {
     icons: false,
     dock: false,
   });
-  const [iconExportSize, setIconExportSize] = useState(500);
 
   // Gentle sequential idle preload of editor chunks AFTER initial paint (never parallel, never 3D).
   useEffect(() => {
@@ -2103,7 +2108,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#f5f6fa] dark:bg-[#090a0d] text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col">
       <input
         ref={starterUploadRef}
         type="file"
@@ -2119,11 +2124,11 @@ export default function App() {
       {/* Sticky Header */}
       <header
         ref={headerRef}
-        className="fixed top-0 left-0 right-0 z-40 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-[#f5f6fa]/90 dark:bg-[#090a0d]/90 backdrop-blur-md pt-[env(safe-area-inset-top)]"
+        className="fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)]/92 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
         <div className="max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[46px] md:min-h-[56px] lg:min-h-[60px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 lg:gap-4 shrink-0">
-            <span className="text-[15px] md:text-base lg:text-lg font-bold tracking-tight text-zinc-900 dark:text-white whitespace-nowrap shrink-0">
+            <span className="text-[15px] md:text-base lg:text-lg font-bold tracking-tight text-[var(--cs-text)] whitespace-nowrap shrink-0">
               Cover Studio
             </span>
 
@@ -2131,7 +2136,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Режим студии"
-              className="hidden md:inline-flex items-center p-0.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100/90 dark:bg-zinc-900/90"
+              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-0.5"
             >
               {(
                 [
@@ -2151,12 +2156,10 @@ export default function App() {
                     onFocus={() => preloadStudioMode(m.id)}
                     onTouchStart={() => preloadStudioMode(m.id)}
                     onClick={() => switchStudioMode(m.id)}
-                    className={`min-h-[30px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? m.id === 'covers'
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                          : 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
+                        : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
                     {m.label}
@@ -2167,13 +2170,13 @@ export default function App() {
           </div>
 
           {/* Desktop Toolbar */}
-          <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-300" aria-label="Инструменты студии">
+          <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-xs font-medium text-[var(--cs-text-muted)]" aria-label="Инструменты студии">
             <button
               type="button"
               disabled={!activeHistoryStatus.canUndo}
               onClick={handleGlobalUndo}
               aria-label="Шаг назад"
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
             >
               <Undo2 className="w-4 h-4" />
               <span>Назад</span>
@@ -2183,7 +2186,7 @@ export default function App() {
               disabled={!activeHistoryStatus.canRedo}
               onClick={handleGlobalRedo}
               aria-label="Шаг вперёд"
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
             >
               <Redo2 className="w-4 h-4" />
               <span>Вперёд</span>
@@ -2193,7 +2196,7 @@ export default function App() {
                 type="button"
                 disabled={!items.length}
                 onClick={() => setGridOpen(true)}
-                className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
               >
                 <Grid className="w-4 h-4" />
                 <span>Сетка</span>
@@ -2206,7 +2209,7 @@ export default function App() {
               onClick={handleCycleTheme}
               aria-label={themeButtonMeta.ariaLabel}
               title={themeButtonMeta.title}
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors whitespace-nowrap shrink-0"
             >
               {themePreference === 'system' ? (
                 <Monitor className="w-4 h-4" />
@@ -2227,9 +2230,9 @@ export default function App() {
               aria-label="Справка по текущему режиму"
               aria-expanded={helpOpen}
               aria-haspopup="dialog"
-              className="md:hidden min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 transition-colors"
+              className="md:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] transition-colors"
             >
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[11px] font-bold leading-none">
+              <span className="w-5 h-5 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-[11px] font-bold leading-none">
                 ?
               </span>
             </button>
@@ -2240,7 +2243,7 @@ export default function App() {
               onClick={handleCycleTheme}
               aria-label={themeButtonMeta.ariaLabel}
               title={themeButtonMeta.title}
-              className="md:hidden min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+              className="md:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors"
             >
               {themePreference === 'system' ? (
                 <Monitor className="w-4 h-4" />
@@ -2256,7 +2259,7 @@ export default function App() {
                 type="button"
                 disabled={!items.length || isZipping}
                 onClick={handleDownloadZip}
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
+                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{isZipping ? 'ZIP…' : 'Скачать ZIP'}</span>
@@ -2266,7 +2269,7 @@ export default function App() {
                 type="button"
                 onClick={() => iconDownloadRef.current?.()}
                 aria-label="Скачать иконку PNG"
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Скачать PNG</span>
@@ -2275,7 +2278,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => dockDownloadRef.current?.()}
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Скачать ZIP</span>
@@ -2289,7 +2292,7 @@ export default function App() {
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
-            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100/90 dark:bg-zinc-900/90"
+            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
           >
             {(
               [
@@ -2309,12 +2312,10 @@ export default function App() {
                   onFocus={() => preloadStudioMode(m.id)}
                   onTouchStart={() => preloadStudioMode(m.id)}
                   onClick={() => switchStudioMode(m.id)}
-                  className={`min-h-[28px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[30px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? m.id === 'covers'
-                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                        : 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400'
+                      ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
+                      : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                   }`}
                 >
                   {m.label}
@@ -2329,7 +2330,7 @@ export default function App() {
               disabled={!activeHistoryStatus.canUndo}
               onClick={handleGlobalUndo}
               aria-label="Отменить действие"
-              className="flex-1 min-h-[30px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 disabled:opacity-35 transition-colors whitespace-nowrap"
+              className="flex-1 min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap"
             >
               <Undo2 className="w-3.5 h-3.5 shrink-0" />
               <span>Назад</span>
@@ -2339,7 +2340,7 @@ export default function App() {
               disabled={!activeHistoryStatus.canRedo}
               onClick={handleGlobalRedo}
               aria-label="Повторить действие"
-              className="flex-1 min-h-[30px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 disabled:opacity-35 transition-colors whitespace-nowrap"
+              className="flex-1 min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap"
             >
               <Redo2 className="w-3.5 h-3.5 shrink-0" />
               <span>Вперёд</span>
@@ -2350,7 +2351,7 @@ export default function App() {
                 disabled={!items.length}
                 onClick={() => setGridOpen(true)}
                 aria-label="Открыть сетку 3×3"
-                className="min-h-[30px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 disabled:opacity-35 transition-colors shrink-0"
+                className="min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors shrink-0"
               >
                 <Grid className="w-3.5 h-3.5" />
                 <span>Сетка</span>
@@ -2363,7 +2364,7 @@ export default function App() {
       {/* Mobile On-Demand Help Dialog */}
       {helpOpen && (
         <div
-          className="md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-black/40 px-3 pt-[calc(58px+env(safe-area-inset-top))] pb-6"
+          className="md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-[var(--cs-overlay)] backdrop-blur-xs px-3 pt-[calc(var(--cs-header-h,124px)+8px)] pb-[calc(24px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
           role="presentation"
           onClick={() => setHelpOpen(false)}
         >
@@ -2371,17 +2372,17 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="studio-help-title"
-            className="w-full max-w-md rounded-2xl border border-blue-200/90 dark:border-blue-900/70 bg-white dark:bg-[#151820] p-4 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/80 dark:border-zinc-800">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--cs-border-subtle)]">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-xs font-bold shrink-0">
                   ?
                 </span>
                 <h2
                   id="studio-help-title"
-                  className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate"
+                  className="text-sm font-semibold text-[var(--cs-text)] truncate"
                 >
                   {studioMode === 'covers'
                     ? 'Как создать обложки?'
@@ -2394,37 +2395,37 @@ export default function App() {
                 type="button"
                 onClick={() => setHelpOpen(false)}
                 aria-label="Закрыть справку"
-                className="min-h-[34px] min-w-[34px] rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {studioMode === 'covers' ? (
-              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200 list-decimal list-inside">
-                <li><strong>Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
-                <li><strong>Настройте дизайн:</strong> включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
-                <li><strong>Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
-                <li><strong>Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
+              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
+                <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
+                <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
+                <li><strong className="text-[var(--cs-text)]">Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
+                <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
               </ol>
             ) : studioMode === 'icons' ? (
-              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200 list-decimal list-inside">
-                <li><strong>Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
-                <li><strong>Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
-                <li><strong>Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
+              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
+                <li><strong className="text-[var(--cs-text)]">Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
+                <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
+                <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
               </ol>
             ) : (
-              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200 list-decimal list-inside">
-                <li><strong>Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
-                <li><strong>Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
-                <li><strong>Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
+              <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
+                <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
+                <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
+                <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
               </ol>
             )}
 
             <button
               type="button"
               onClick={() => setHelpOpen(false)}
-              className="mt-4 w-full min-h-[38px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+              className="mt-4 w-full min-h-[40px] rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold transition-colors shadow-xs"
             >
               Понятно
             </button>
@@ -2433,33 +2434,33 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(132px+env(safe-area-inset-top))] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-24 lg:pb-10">
-        <details className="hidden md:block mb-4 group rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/20">
-          <summary className="min-h-11 px-3.5 flex items-center gap-2 cursor-pointer list-none text-sm font-semibold text-blue-900 dark:text-blue-200 [&::-webkit-details-marker]:hidden">
-            <span className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shrink-0">?</span>
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(132px+env(safe-area-inset-top))] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-[calc(40px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
+        <details className="hidden md:block mb-4 group rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] transition-colors">
+          <summary className="min-h-11 px-4 flex items-center gap-2.5 cursor-pointer list-none text-sm font-semibold text-[var(--cs-text)] [&::-webkit-details-marker]:hidden">
+            <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-xs">?</span>
             <span className="flex-1">
               {studioMode === 'covers' ? 'Как создать обложки?' : studioMode === 'icons' ? 'Как сделать иконку?' : 'Как оформить док-бар?'}
             </span>
-            <ChevronDown className="w-4 h-4 text-blue-700/70 dark:text-blue-300/70 transition-transform group-open:rotate-180" />
+            <ChevronDown className="w-4 h-4 text-[var(--cs-text-muted)] transition-transform group-open:rotate-180" />
           </summary>
           {studioMode === 'covers' ? (
-            <ol className="px-4 pb-3.5 pt-1 space-y-2 text-xs leading-relaxed text-blue-950/80 dark:text-blue-100/80 list-decimal list-inside">
-              <li><strong>Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
-              <li><strong>Настройте дизайн:</strong> выберите быстрый стиль, включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
-              <li><strong>Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
-              <li><strong>Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
+            <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
+              <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
+              <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> выберите быстрый стиль, включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
+              <li><strong className="text-[var(--cs-text)]">Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
+              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
             </ol>
           ) : studioMode === 'icons' ? (
-            <ol className="px-4 pb-3.5 pt-1 space-y-2 text-xs leading-relaxed text-blue-950/80 dark:text-blue-100/80 list-decimal list-inside">
-              <li><strong>Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
-              <li><strong>Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
-              <li><strong>Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
+            <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
+              <li><strong className="text-[var(--cs-text)]">Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
+              <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
+              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
             </ol>
           ) : (
-            <ol className="px-4 pb-3.5 pt-1 space-y-2 text-xs leading-relaxed text-blue-950/80 dark:text-blue-100/80 list-decimal list-inside">
-              <li><strong>Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
-              <li><strong>Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
-              <li><strong>Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
+            <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
+              <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
+              <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
+              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
             </ol>
           )}
         </details>
@@ -2475,7 +2476,6 @@ export default function App() {
                 onRegisterDownload={registerIconDownload}
                 onRegisterHistory={registerIconHistory}
                 onHistoryChange={setIconHistoryStatus}
-                onSizeChange={setIconExportSize}
               />
             </Suspense>
           </div>
@@ -2506,25 +2506,25 @@ export default function App() {
             {/* Left Covers Workspace */}
             <div className="flex-1 min-w-0 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums whitespace-nowrap">
+                  <span className="font-semibold text-[var(--cs-text)]">
                     Обложки: {items.length}/{MAX_COVERS}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{exportOptions.resolution} px {exportOptions.format.toUpperCase()}</span>
                 </div>
-                <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <span className="hidden sm:inline text-[11px] text-[var(--cs-text-muted)] truncate">
                   {autosaveLabel}
                 </span>
               </div>
 
               {items.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#14161c] px-6 py-14 flex flex-col items-center justify-center text-center gap-4">
+                <div className="rounded-2xl border border-dashed border-[var(--cs-border-strong)] bg-[var(--cs-surface)] px-6 py-14 flex flex-col items-center justify-center text-center gap-4">
                   <div className="space-y-1 max-w-sm">
-                    <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                    <h2 className="text-base font-semibold text-[var(--cs-text)]">
                       Пока нет обложек
                     </h2>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    <p className="text-sm text-[var(--cs-text-muted)] leading-relaxed">
                       Загрузите до 9 фотографий или создайте обложку с живым градиентом и эффектом жидкого стекла.
                     </p>
                   </div>
@@ -2540,7 +2540,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => starterUploadRef.current?.click()}
-                      className="w-full min-h-[46px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-[0.98] transition-all whitespace-nowrap"
+                      className="w-full min-h-[46px] px-4 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--cs-surface-hover)] active:scale-[0.98] transition-all whitespace-nowrap"
                     >
                       <ImagePlus className="w-4 h-4 shrink-0" />
                       <span>Выбрать фото</span>
@@ -2655,7 +2655,7 @@ export default function App() {
             {/* Desktop Covers Sidebar */}
             <aside
               aria-label="Панель настроек"
-              className="hidden lg:block w-[360px] xl:w-[384px] shrink-0 sticky top-[76px] max-h-[calc(100dvh-96px)] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#14161c] p-4"
+              className={SIDEBAR_ASIDE}
             >
               <CoverSidebar
                 activeTab={activeTab}
@@ -2673,7 +2673,7 @@ export default function App() {
         aria-label="Наверх"
         title="Наверх"
         tabIndex={showScrollTop && !mobileSheetTab && !gridOpen ? 0 : -1}
-        className={`fixed right-4 lg:right-6 bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-6 z-30 w-11 h-11 rounded-full border border-zinc-200/90 dark:border-zinc-700/90 bg-white/92 dark:bg-[#1a1d26]/92 backdrop-blur-md text-zinc-800 dark:text-zinc-100 shadow-lg hover:bg-blue-600 hover:border-blue-600 hover:text-white dark:hover:bg-blue-600 dark:hover:border-blue-600 active:scale-95 flex items-center justify-center transition-all duration-200 ${
+        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)]/92 backdrop-blur-md text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-white active:scale-95 flex items-center justify-center transition-all duration-200 ${
           showScrollTop && !mobileSheetTab && !gridOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-3 pointer-events-none'
@@ -2686,7 +2686,7 @@ export default function App() {
       {studioMode === 'covers' && (
         <nav
           aria-label="Мобильная навигация"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-50 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] border-t border-zinc-200/90 dark:border-zinc-800/90 bg-white/94 dark:bg-[#12141a]/94 backdrop-blur-md grid grid-cols-6 items-center gap-0.5 px-1"
+          className={`${MOBILE_NAV_BAR} grid-cols-6`}
         >
           {COVER_SIDEBAR_TABS.map((t) => {
             const Icon = t.icon;
@@ -2706,8 +2706,8 @@ export default function App() {
                 aria-expanded={active}
                 className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                   active
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    ? 'text-[var(--cs-accent-text)]'
+                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                 }`}
               >
                 <span className="h-5 flex items-center justify-center shrink-0">
@@ -2727,9 +2727,9 @@ export default function App() {
               void handleAddGradient();
             }}
             aria-label="Добавить новую обложку"
-            className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 active:scale-95 transition-all disabled:opacity-35"
+            className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
           >
-            <span className="w-7 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-white flex items-center justify-center shrink-0 shadow-xs">
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             </span>
             <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
@@ -2740,20 +2740,14 @@ export default function App() {
       )}
 
       {/* Mobile Covers Split-Screen Sheet with Pinned Live Cover Preview */}
-      {studioMode === 'covers' && mobileSheetTab && (
-        <div
-          className={`lg:hidden fixed left-0 right-0 z-40 flex flex-col ${
-            selectedCover ? 'bg-[#f5f6fa] dark:bg-[#090a0d]' : ''
-          }`}
-          style={{
-            top: 'var(--cs-header-h, calc(124px + env(safe-area-inset-top)))',
-            bottom: 'calc(58px + env(safe-area-inset-bottom))',
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mobile-sheet-title"
-        >
-          {selectedCover ? (
+      <MobileBottomSheet
+        open={studioMode === 'covers' && Boolean(mobileSheetTab)}
+        title={mobileSheetTab ? COVER_MOBILE_SHEET_TITLES[mobileSheetTab] : ''}
+        titleId="mobile-sheet-title"
+        onClose={() => setMobileSheetTab(null)}
+        scrollTestId="mobile-cover-sheet-scroll"
+        pinnedPreview={
+          selectedCover ? (
             <PinnedCoverPreview
               item={selectedCover}
               index={Math.max(0, items.findIndex((x) => x.id === selectedCover.id))}
@@ -2763,47 +2757,21 @@ export default function App() {
               customFontFamily={customFont?.family ?? null}
               onDismiss={() => setMobileSheetTab(null)}
             />
-          ) : (
-            <div className="flex-1 min-h-0 bg-black/20" onClick={() => setMobileSheetTab(null)} />
-          )}
-          <section
-            className={`${
-              selectedCover ? 'flex-1 min-h-0' : 'max-h-[68%]'
-            } flex flex-col rounded-t-2xl border-t border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#15171f] shadow-2xl overflow-hidden`}
-          >
-            <div className="pt-2 pb-1 flex justify-center shrink-0 touch-none">
-              <span className="w-9 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700" />
-            </div>
-            <div className="px-4 pb-2.5 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 shrink-0 touch-none">
-              <h2 id="mobile-sheet-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {COVER_MOBILE_SHEET_TITLES[mobileSheetTab]}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setMobileSheetTab(null)}
-                aria-label="Закрыть панель настроек"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div
-              data-testid="mobile-cover-sheet-scroll"
-              className="flex-1 min-h-0 p-4 overflow-y-auto overscroll-contain"
-            >
-              <CoverSidebar
-                activeTab={mobileSheetTab}
-                onChangeTab={(t) => {
-                  setActiveTab(t);
-                  setMobileSheetTab(t);
-                }}
-                hideTabs
-                {...sidebarSharedProps}
-              />
-            </div>
-          </section>
-        </div>
-      )}
+          ) : undefined
+        }
+      >
+        {mobileSheetTab && (
+          <CoverSidebar
+            activeTab={mobileSheetTab}
+            onChangeTab={(t) => {
+              setActiveTab(t);
+              setMobileSheetTab(t);
+            }}
+            hideTabs
+            {...sidebarSharedProps}
+          />
+        )}
+      </MobileBottomSheet>
 
       <GridPreviewModal
         open={gridOpen}
@@ -2837,10 +2805,10 @@ export default function App() {
       />
 
       {liquid3DOpen && (
-        <div className="fixed inset-0 z-50 bg-[#f4f5f8] dark:bg-[#090a0d] cs-overlay-enter">
+        <div className="fixed inset-0 z-50 bg-[var(--cs-bg)] cs-overlay-enter">
           <Suspense
             fallback={
-              <div className="h-dvh w-full bg-[#f4f5f8] dark:bg-[#090a0d] text-zinc-600 dark:text-zinc-300 flex items-center justify-center text-xs">
+              <div className="h-dvh w-full bg-[var(--cs-bg)] text-[var(--cs-text-muted)] flex items-center justify-center text-xs">
                 Загрузка раздела «3D-элементы»…
               </div>
             }

@@ -24,7 +24,15 @@ import {
   ICON_SHAPE_OPTIONS,
   ICON_STYLE_OPTIONS,
 } from '../utils/iconRenderer';
-import { BTN_SECONDARY, CHECKERBOARD_STYLE, SELECT_CLASS } from '../utils/uiConstants';
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CARD_INSET,
+  CHECKERBOARD_STYLE,
+  INPUT_CLASS,
+  SELECT_CLASS,
+  getOptionChipClass,
+} from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
 interface DraftRangeSliderProps {
@@ -177,7 +185,7 @@ export function IconLayersPanel({
             type="button"
             disabled={!canAddMore}
             onClick={onAddLayerClick}
-            className="min-h-[44px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className={`min-h-[44px] ${BTN_PRIMARY}`}
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>Добавить слой</span>
@@ -193,7 +201,7 @@ export function IconLayersPanel({
           </button>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+        <div className="flex items-center justify-between text-[11px] text-[var(--cs-text-muted)] tabular-nums">
           <span>
             Слоёв: {layers.length} из {maxLayers}
           </span>
@@ -203,14 +211,14 @@ export function IconLayersPanel({
 
       {/* Layer Stack */}
       {orderedTopFirst.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-900/40 p-4 text-center space-y-2">
-          <div className="w-9 h-9 mx-auto rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+        <div className="rounded-xl border border-dashed border-[var(--cs-border-strong)] bg-[var(--cs-surface-elevated)] p-4 text-center space-y-2">
+          <div className="w-9 h-9 mx-auto rounded-xl bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] flex items-center justify-center">
             <Layers className="w-4 h-4" />
           </div>
-          <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+          <p className="text-xs font-medium text-[var(--cs-text)]">
             Пока нет добавленных слоёв
           </p>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
             Загрузите PNG, SVG или WebP или вырежьте объект из готовой иконки, чтобы составить композицию из нескольких слоёв.
           </p>
         </div>
@@ -240,8 +248,8 @@ export function IconLayersPanel({
                 data-testid={`icon-layer-row-${layer.id}`}
                 className={`rounded-xl border p-2 transition-colors ${
                   selected
-                    ? 'border-blue-500 bg-blue-500/6 dark:bg-blue-500/10'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50'
+                    ? 'border-[var(--cs-accent)] bg-[var(--cs-accent-soft)]'
+                    : 'border-[var(--cs-border)] bg-[var(--cs-surface)]'
                 }`}
               >
                 <div className="flex items-center gap-2">
@@ -253,7 +261,7 @@ export function IconLayersPanel({
                     className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2.5 text-left"
                   >
                     <span
-                      className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 shrink-0 overflow-hidden flex items-center justify-center"
+                      className="w-9 h-9 rounded-lg border border-[var(--cs-border)] shrink-0 overflow-hidden flex items-center justify-center"
                       style={CHECKERBOARD_STYLE}
                     >
                       {thumbUrl ? (
@@ -263,7 +271,7 @@ export function IconLayersPanel({
                           className={`w-full h-full object-contain ${layer.visible ? '' : 'opacity-35'}`}
                         />
                       ) : (
-                        <ImageIcon className="w-4 h-4 text-zinc-400" />
+                        <ImageIcon className="w-4 h-4 text-[var(--cs-text-muted)]" />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -271,19 +279,19 @@ export function IconLayersPanel({
                         <span
                           className={`text-xs font-semibold truncate ${
                             layer.visible
-                              ? 'text-zinc-900 dark:text-zinc-100'
-                              : 'text-zinc-400 dark:text-zinc-500 line-through'
+                              ? 'text-[var(--cs-text)]'
+                              : 'text-[var(--cs-text-muted)] line-through'
                           }`}
                         >
                           {layer.name}
                         </span>
                         {layer.kind === 'cutout3d' && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-blue-600/12 text-blue-600 dark:text-blue-400 text-[9.5px] font-bold uppercase shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[9.5px] font-bold uppercase shrink-0">
                             3D
                           </span>
                         )}
                       </span>
-                      <span className="block text-[10.5px] text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+                      <span className="block text-[10.5px] text-[var(--cs-text-muted)] truncate tabular-nums">
                         {metaParts.join(' · ')}
                       </span>
                     </span>
@@ -300,12 +308,12 @@ export function IconLayersPanel({
                           : `Показать слой «${layer.name}»`
                       }
                       title={layer.visible ? 'Скрыть слой' : 'Показать слой'}
-                      className="min-h-[40px] min-w-[38px] rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      className="min-h-[40px] min-w-[38px] rounded-lg flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]"
                     >
                       {layer.visible ? (
                         <Eye className="w-4 h-4" />
                       ) : (
-                        <EyeOff className="w-4 h-4 text-zinc-400" />
+                        <EyeOff className="w-4 h-4 opacity-50" />
                       )}
                     </button>
                     <button
@@ -317,10 +325,10 @@ export function IconLayersPanel({
                           : `Заблокировать слой «${layer.name}»`
                       }
                       title={layer.locked ? 'Разблокировать' : 'Заблокировать'}
-                      className={`min-h-[40px] min-w-[38px] rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
+                      className={`min-h-[40px] min-w-[38px] rounded-lg flex items-center justify-center hover:bg-[var(--cs-surface-hover)] ${
                         layer.locked
                           ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-zinc-500 dark:text-zinc-400'
+                          : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                       }`}
                     >
                       {layer.locked ? (
@@ -334,13 +342,13 @@ export function IconLayersPanel({
 
                 {/* Compact Layer Action Strip for selected layer (prevents accidental mis-taps on Android) */}
                 {selected && (
-                  <div className="mt-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800 grid grid-cols-4 gap-1">
+                  <div className="mt-2 pt-2 border-t border-[var(--cs-border-subtle)] grid grid-cols-4 gap-1">
                     <button
                       type="button"
                       disabled={isTopmost}
                       onClick={() => onMoveLayer(layer.id, 'up')}
                       aria-label={`Поднять слой «${layer.name}» выше`}
-                      className="min-h-[38px] px-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
+                      className="min-h-[38px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
                       <span>Выше</span>
@@ -350,7 +358,7 @@ export function IconLayersPanel({
                       disabled={isBottommost}
                       onClick={() => onMoveLayer(layer.id, 'down')}
                       aria-label={`Опустить слой «${layer.name}» ниже`}
-                      className="min-h-[38px] px-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
+                      className="min-h-[38px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
                       <span>Ниже</span>
@@ -360,7 +368,7 @@ export function IconLayersPanel({
                       disabled={!canAddMore}
                       onClick={() => onDuplicateLayer(layer.id)}
                       aria-label={`Дублировать слой «${layer.name}»`}
-                      className="min-h-[38px] px-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
+                      className="min-h-[38px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>Копия</span>
@@ -370,7 +378,7 @@ export function IconLayersPanel({
                       disabled={layer.locked}
                       onClick={() => onDeleteLayer(layer.id)}
                       aria-label={`Удалить слой «${layer.name}»`}
-                      className="min-h-[38px] px-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-rose-600 dark:text-rose-400 inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
+                      className="min-h-[38px] px-1.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] hover:bg-[var(--cs-danger-soft)] text-[11px] font-medium text-[var(--cs-danger)] inline-flex items-center justify-center gap-1 disabled:opacity-35 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Удалить</span>
@@ -385,7 +393,7 @@ export function IconLayersPanel({
 
       {/* Active Layer Inspector */}
       {activeLayer && (
-        <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-3.5">
+        <div className="pt-2 border-t border-[var(--cs-border)] space-y-3.5">
           <div className="flex items-center gap-2">
             <label htmlFor="active-layer-name" className="sr-only">
               Название активного слоя
@@ -409,14 +417,14 @@ export function IconLayersPanel({
                   (e.currentTarget as HTMLInputElement).blur();
                 }
               }}
-              className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-semibold text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
+              className={`flex-1 min-w-0 !min-h-[38px] font-semibold disabled:opacity-60 ${INPUT_CLASS}`}
             />
             <button
               type="button"
               disabled={activeLayer.locked}
               onClick={onReplaceLayerImageClick}
               aria-label="Заменить изображение активного слоя"
-              className="min-h-[38px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap shrink-0"
+              className={`!min-h-[38px] shrink-0 ${BTN_SECONDARY}`}
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Заменить</span>
@@ -433,7 +441,7 @@ export function IconLayersPanel({
                   : !canAddMore
               }
               onClick={() => onConvertLayerTo3D(activeLayer.id)}
-              className="w-full min-h-[40px] px-3 rounded-xl border border-blue-500/35 bg-blue-500/8 hover:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
+              className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] hover:opacity-90 text-[var(--cs-accent-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
             >
               <Box className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -462,8 +470,8 @@ export function IconLayersPanel({
           <div className={`space-y-3 ${activeLayer.locked ? 'opacity-45 pointer-events-none' : ''}`}>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-600 dark:text-zinc-400">Подгонка под форму</span>
-                <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-medium text-[var(--cs-text-muted)]">Подгонка под форму</span>
+                <span className="text-[10px] text-[var(--cs-text-muted)]">
                   {activeLayer.fit === 'manual'
                     ? 'Вручную'
                     : ICON_SHAPE_OPTIONS.find((s) => s.id === iconShape)?.label}
@@ -479,11 +487,7 @@ export function IconLayersPanel({
                       title={opt.hint}
                       aria-pressed={active}
                       onClick={() => onApplyFit(activeLayer.id, opt.id)}
-                      className={`min-h-[36px] px-2 rounded-xl border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      className={`min-h-[36px] px-2 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(active)}`}
                     >
                       {opt.label}
                     </button>
@@ -494,8 +498,8 @@ export function IconLayersPanel({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-600 dark:text-zinc-400">Стиль объекта</span>
-                <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span className="font-medium text-[var(--cs-text-muted)]">Стиль объекта</span>
+                <span className="text-[10px] text-[var(--cs-text-muted)]">
                   {ICON_STYLE_OPTIONS.find((s) => s.id === activeLayer.overlayStyle)?.label ?? 'Оригинал'}
                 </span>
               </div>
@@ -517,11 +521,7 @@ export function IconLayersPanel({
                           overlayStyle: st.id as IconOverlayStyle,
                         })
                       }
-                      className={`min-h-[36px] px-2 rounded-xl border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                        active
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      }`}
+                      className={`min-h-[36px] px-2 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(active)}`}
                     >
                       {st.label}
                     </button>
@@ -529,7 +529,7 @@ export function IconLayersPanel({
                 })}
               </div>
               {activeLayer.overlayStyle !== 'none' && (
-                <div className="pt-1.5 space-y-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-2.5">
+                <div className={`pt-1.5 space-y-2.5 p-2.5 ${CARD_INSET}`}>
                   <DraftRangeSlider
                     id="icon-ov-style-depth"
                     label="Глубина объёма"
@@ -627,7 +627,7 @@ export function IconLayersPanel({
             />
 
             <div className="space-y-1">
-              <label htmlFor="icon-ov-blend" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              <label htmlFor="icon-ov-blend" className="text-xs font-medium text-[var(--cs-text-muted)]">
                 Режим наложения
               </label>
               <select
@@ -647,14 +647,14 @@ export function IconLayersPanel({
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[36px]">
+              <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer min-h-[36px]">
                 <input
                   type="checkbox"
                   checked={activeLayer.tintEnabled}
                   onChange={(e) =>
                     onCommitLayerPatch(activeLayer.id, { tintEnabled: e.target.checked })
                   }
-                  className="w-4 h-4 accent-blue-600"
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
                 />
                 <span>Перекрасить слой в цвет</span>
               </label>
@@ -666,19 +666,19 @@ export function IconLayersPanel({
                   onChange={(e) =>
                     onCommitLayerPatch(activeLayer.id, { tintColor: e.target.value })
                   }
-                  className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-transparent p-0.5 cursor-pointer"
+                  className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                 />
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-zinc-800 dark:text-zinc-200 cursor-pointer min-h-[36px]">
+            <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer min-h-[36px]">
               <input
                 type="checkbox"
                 checked={activeLayer.clipToMask}
                 onChange={(e) =>
                   onCommitLayerPatch(activeLayer.id, { clipToMask: e.target.checked })
                 }
-                className="w-4 h-4 accent-blue-600"
+                className="w-4 h-4 accent-[var(--cs-accent)]"
               />
               <span>Обрезать по контуру иконки</span>
             </label>

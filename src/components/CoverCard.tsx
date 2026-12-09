@@ -7,6 +7,7 @@ import {
   Download,
   Image as ImageIcon,
   Maximize2,
+  Move,
   Palette,
   RotateCcw,
   Share2,
@@ -31,10 +32,20 @@ import {
 } from '../utils/liquidLayerEffects';
 import {
   type CanvasGestureSnapshot,
+  type ScrollOffsetSnapshot,
+  TOUCH_TAP_MAX_DIST_PX,
+  captureElementScrollOffsets,
   exceedsDragDeadzone,
   exceedsPinchDeadzone,
   hasCanvasGestureChanged,
+  hasScrollOffsetsMoved,
+  isDeliberateTouchTap,
+  isTouchOrPenPointerType,
+  shouldSuppressCardClickAfterScroll,
+  shouldTreatCanvasTouchAsScrollBrowse,
 } from '../utils/coverHistoryHelpers';
+import { BTN_PRIMARY, BTN_SECONDARY, CARD_SURFACE } from '../utils/uiConstants';
+import { RangeSlider } from './RangeSlider';
 
 interface CoverCardProps {
   item: CoverItem;
@@ -118,9 +129,27 @@ export function CoverCard({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [dragTarget, setDragTarget] = useState<'bg' | 'liquid' | 'text'>('bg');
   const [showFrameControls, setShowFrameControls] = useState(false);
+  const [touchDragArmed, setTouchDragArmed] = useState(false);
   const [snapGuide, setSnapGuide] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
   const prevHasLiquidRef = useRef(Boolean(item.liquidLayer));
+  const touchCanvasEdit = showFrameControls || (isSelected && touchDragArmed);
   const pointersRef = useRef<Map<number, PointerPos>>(new Map());
+  const pendingTouchTapRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    scrollSnapshots: ScrollOffsetSnapshot[];
+  } | null>(null);
+  const lastCanvasTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const cardGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    scrolledOrDragged: boolean;
+    scrollSnapshots: ScrollOffsetSnapshot[];
+  } | null>(null);
+  const suppressCardClickUntilRef = useRef(0);
   const gestureRef = useRef<InteractionState>({
     mode: 'none',
     moved: false,
@@ -181,10 +210,78 @@ export function CoverCard({
     return 1000 / Math.max(200, rect.width);
   };
 
+  const handleCardPointerDownCapture = (e: React.PointerEvent<HTMLElement>) => {
+    if (!isTouchOrPenPointerType(e.pointerType)) {
+      cardGestureRef.current = null;
+      return;
+    }
+    cardGestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrolledOrDragged: false,
+      scrollSnapshots: captureElementScrollOffsets(e.currentTarget),
+    };
+  };
+
+  const handleCardPointerMoveCapture = (e: React.PointerEvent<HTMLElement>) => {
+    const g = cardGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId || g.scrolledOrDragged) return;
+    if (
+      shouldSuppressCardClickAfterScroll(
+        e.clientX - g.startX,
+        e.clientY - g.startY,
+        hasScrollOffsetsMoved(g.scrollSnapshots)
+      )
+    ) {
+      g.scrolledOrDragged = true;
+    }
+  };
+
+  const handleCardPointerEndCapture = (e: React.PointerEvent<HTMLElement>) => {
+    const g = cardGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const scrolledOrDragged =
+      g.scrolledOrDragged ||
+      shouldSuppressCardClickAfterScroll(
+        e.clientX - g.startX,
+        e.clientY - g.startY,
+        hasScrollOffsetsMoved(g.scrollSnapshots)
+      );
+    if (scrolledOrDragged) {
+      suppressCardClickUntilRef.current = performance.now() + 450;
+    }
+    cardGestureRef.current = null;
+  };
+
+  const handleCardClickCapture = (e: React.MouseEvent<HTMLElement>) => {
+    if (performance.now() < suppressCardClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressCardClickUntilRef.current = 0;
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (shouldTreatCanvasTouchAsScrollBrowse(e.pointerType, touchCanvasEdit)) {
+      pendingTouchTapRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: e.timeStamp || performance.now(),
+        scrollSnapshots: captureElementScrollOffsets(e.currentTarget),
+      };
+      return;
+    }
+
+    pendingTouchTapRef.current = null;
     onSelect();
     const canvas = e.currentTarget;
-    canvas.setPointerCapture(e.pointerId);
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointers or detached elements may reject capture
+    }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointersRef.current.size === 2) {
@@ -244,6 +341,18 @@ export function CoverCard({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pendingTap = pendingTouchTapRef.current;
+    if (pendingTap && pendingTap.pointerId === e.pointerId) {
+      if (
+        Math.hypot(e.clientX - pendingTap.startX, e.clientY - pendingTap.startY) >
+          TOUCH_TAP_MAX_DIST_PX ||
+        hasScrollOffsetsMoved(pendingTap.scrollSnapshots)
+      ) {
+        pendingTouchTapRef.current = null;
+      }
+      return;
+    }
+
     if (!pointersRef.current.has(e.pointerId)) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -320,6 +429,35 @@ export function CoverCard({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pendingTap = pendingTouchTapRef.current;
+    if (pendingTap && pendingTap.pointerId === e.pointerId) {
+      pendingTouchTapRef.current = null;
+      if (e.type === 'pointerup') {
+        const now = e.timeStamp || performance.now();
+        const deliberateTap = isDeliberateTouchTap(
+          e.clientX - pendingTap.startX,
+          e.clientY - pendingTap.startY,
+          now - pendingTap.startTime,
+          hasScrollOffsetsMoved(pendingTap.scrollSnapshots)
+        );
+        if (deliberateTap) {
+          onSelect();
+          const prevTap = lastCanvasTapRef.current;
+          if (
+            prevTap &&
+            now - prevTap.time <= 320 &&
+            Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) <= 24
+          ) {
+            setTouchDragArmed(true);
+            lastCanvasTapRef.current = null;
+          } else {
+            lastCanvasTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+          }
+        }
+      }
+      return;
+    }
+
     if (!pointersRef.current.has(e.pointerId)) return;
     pointersRef.current.delete(e.pointerId);
     const g = gestureRef.current;
@@ -395,26 +533,32 @@ export function CoverCard({
 
   return (
     <article
+      data-testid={`cover-card-${index}`}
+      onPointerDownCapture={handleCardPointerDownCapture}
+      onPointerMoveCapture={handleCardPointerMoveCapture}
+      onPointerUpCapture={handleCardPointerEndCapture}
+      onPointerCancelCapture={handleCardPointerEndCapture}
+      onClickCapture={handleCardClickCapture}
       onClick={onSelect}
-      className={`rounded-2xl border p-3.5 transition-all bg-white dark:bg-[#14161c] flex flex-col gap-3 ${
+      className={`${CARD_SURFACE} p-3.5 transition-all flex flex-col gap-3 ${
         isSelected
-          ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-md shadow-blue-950/5'
-          : 'border-zinc-200 dark:border-zinc-800/90 hover:border-zinc-300 dark:hover:border-zinc-700'
+          ? '!border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)] shadow-md'
+          : 'hover:border-[var(--cs-border-strong)]'
       }`}
     >
       {/* Card Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-xs font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+          <span className="text-xs font-bold tabular-nums text-[var(--cs-text)]">
             {String(index + 1).padStart(2, '0')}
           </span>
           {item.zoom > 1.01 && (
-            <span className="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+            <span className="px-1.5 py-0.5 rounded-md bg-[var(--cs-surface-elevated)] border border-[var(--cs-border-subtle)] text-[10px] font-medium tabular-nums text-[var(--cs-text-muted)]">
               {item.zoom.toFixed(1)}×
             </span>
           )}
           {hasOverrides && (
-            <span className="px-1.5 py-0.5 rounded-md bg-blue-500/10 text-[10px] font-medium text-blue-600 dark:text-blue-400 truncate">
+            <span className="px-1.5 py-0.5 rounded-md bg-[var(--cs-accent-soft)] text-[10px] font-medium text-[var(--cs-accent-text)] truncate">
               Свой стиль
             </span>
           )}
@@ -424,15 +568,15 @@ export function CoverCard({
           role="group"
           aria-label="Режим перетаскивания"
           onClick={(e) => e.stopPropagation()}
-          className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0"
+          className="inline-flex items-center p-0.5 rounded-lg bg-[var(--cs-surface-elevated)] border border-[var(--cs-border)] shrink-0"
         >
           <button
             type="button"
             onClick={() => setDragTarget('bg')}
             className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
               dragTarget === 'bg'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                ? 'bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-xs'
+                : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
             }`}
           >
             Фон
@@ -443,8 +587,8 @@ export function CoverCard({
               onClick={() => setDragTarget('liquid')}
               className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
                 dragTarget === 'liquid'
-                  ? 'bg-white dark:bg-zinc-800 text-violet-600 dark:text-violet-400 shadow-xs'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  ? 'bg-[var(--cs-surface)] text-violet-600 dark:text-violet-400 shadow-xs'
+                  : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >
               3D
@@ -455,8 +599,8 @@ export function CoverCard({
             onClick={() => setDragTarget('text')}
             className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
               dragTarget === 'text'
-                ? 'bg-white dark:bg-zinc-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
+                : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
             }`}
           >
             Текст
@@ -470,19 +614,20 @@ export function CoverCard({
         data-testid={`cover-preview-wrap-${index}`}
         className={`relative ${
           showFrameControls
-            ? 'max-lg:sticky max-lg:top-[var(--cs-header-h,124px)] max-lg:z-20 max-lg:-mx-2 max-lg:-mt-px max-lg:px-2 max-lg:pt-2 max-lg:pb-2 max-lg:rounded-b-xl max-lg:bg-white max-lg:dark:bg-[#14161c] max-lg:border-b max-lg:border-zinc-200/80 max-lg:dark:border-zinc-800/80 max-lg:shadow-sm max-lg:shadow-black/10'
+            ? 'max-lg:sticky max-lg:top-[var(--cs-header-h,124px)] max-lg:z-20 max-lg:-mx-2 max-lg:-mt-px max-lg:px-2 max-lg:pt-2 max-lg:pb-2 max-lg:rounded-b-xl max-lg:bg-[var(--cs-surface)] max-lg:border-b max-lg:border-[var(--cs-border)] max-lg:shadow-sm max-lg:shadow-black/10'
             : ''
         }`}
       >
         <canvas
           ref={canvasRef}
           data-testid={`cover-canvas-${index}`}
+          data-touch-edit={touchCanvasEdit ? 'active' : 'scroll-safe'}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
-          className={`block touch-none select-none cursor-grab active:cursor-grabbing ${
+          className={`block ${touchCanvasEdit ? 'touch-none ring-2 ring-[var(--cs-accent-ring)]' : 'touch-pan-y'} select-none cursor-grab active:cursor-grabbing transition-shadow ${
             effectiveSettings.aspectRatio === '9:16' ? 'aspect-[9/16]' : 'aspect-square'
           } ${
             showFrameControls
@@ -495,13 +640,52 @@ export function CoverCard({
           }`}
         />
       </div>
-      <p className="-mt-1 text-[10px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-        {dragTarget === 'text'
-          ? 'Перетаскивайте текст пальцем · двумя пальцами изменяйте масштаб фона'
-          : dragTarget === 'liquid' && item.liquidLayer
-            ? 'Перетаскивайте 3D-фигуру пальцем · двумя пальцами изменяйте размер'
-            : 'Перетаскивайте фон пальцем · двумя пальцами изменяйте масштаб'}
-      </p>
+      <div
+        className="-mt-1 flex items-center justify-between gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)] min-w-0">
+          <span className="hidden lg:inline">
+            {dragTarget === 'text'
+              ? 'Перетаскивайте текст по обложке · внизу «Кадр / Зум» для точной настройки'
+              : dragTarget === 'liquid' && item.liquidLayer
+                ? 'Перетаскивайте 3D-фигуру по обложке · «Настроить» для размера и эффектов'
+                : 'Перетаскивайте фон по обложке · для масштаба нажмите «Кадр / Зум»'}
+          </span>
+          <span className="lg:hidden">
+            {dragTarget === 'text'
+              ? touchCanvasEdit
+                ? 'Перетаскивайте текст пальцем · двумя пальцами изменяйте масштаб фона'
+                : 'Нажмите «Двигать» или дважды по обложке, чтобы сдвинуть текст'
+              : dragTarget === 'liquid' && item.liquidLayer
+                ? touchCanvasEdit
+                  ? 'Перетаскивайте 3D-фигуру пальцем · двумя пальцами изменяйте размер'
+                  : 'Нажмите «Двигать» или «Настроить», чтобы сдвинуть 3D-фигуру'
+                : touchCanvasEdit
+                  ? 'Перетаскивайте фон пальцем · двумя пальцами изменяйте масштаб'
+                  : 'Прокрутка безопасна · нажмите «Двигать» для настройки кадра'}
+          </span>
+        </p>
+        {!showFrameControls && (
+          <button
+            type="button"
+            data-testid={`cover-touch-edit-btn-${index}`}
+            aria-pressed={touchCanvasEdit}
+            onClick={() => {
+              onSelect();
+              setTouchDragArmed((prev) => !(isSelected && prev));
+            }}
+            className={`lg:hidden shrink-0 min-h-[28px] px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+              touchCanvasEdit
+                ? 'border-[var(--cs-accent)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
+            }`}
+          >
+            <Move className="w-3 h-3 shrink-0" />
+            <span>{touchCanvasEdit ? 'Готово' : 'Двигать'}</span>
+          </button>
+        )}
+      </div>
 
       {item.liquidLayer && (
         <div
@@ -521,7 +705,7 @@ export function CoverCard({
                 setDragTarget('liquid');
                 setShowFrameControls((prev) => !prev);
               }}
-              className="px-2 py-1 rounded-lg bg-white/80 dark:bg-zinc-900/90 border border-violet-500/25 text-violet-700 dark:text-violet-300 font-medium hover:bg-white dark:hover:bg-zinc-800"
+              className="px-2 py-1 rounded-lg bg-[var(--cs-surface)] border border-violet-500/25 text-violet-700 dark:text-violet-300 font-medium hover:bg-[var(--cs-surface-hover)]"
             >
               Настроить
             </button>
@@ -530,7 +714,7 @@ export function CoverCard({
               onClick={onRemoveLiquidLayer}
               aria-label="Удалить 3D-слой"
               title="Удалить 3D-слой"
-              className="p-1 rounded-lg text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-rose-500/10"
+              className="p-1 rounded-lg text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)]"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -541,7 +725,7 @@ export function CoverCard({
       {/* Context-aware Frame / 3D Layer drawer */}
       {showFrameControls && (
         <div
-          className="pt-2.5 pb-1.5 border-t border-b border-zinc-200 dark:border-zinc-800 space-y-2.5"
+          className="pt-2.5 pb-1.5 border-t border-b border-[var(--cs-border)] space-y-2.5"
           onClick={(e) => e.stopPropagation()}
         >
           {dragTarget === 'liquid' && item.liquidLayer && liquidEffects ? (
@@ -550,92 +734,64 @@ export function CoverCard({
                 <div className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
                   Параметры 3D-слоя
                 </div>
-                <span className="text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                <span className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
                   X: {item.liquidLayer.offsetX} · Y: {item.liquidLayer.offsetY}
                 </span>
               </div>
 
-              <div data-cs-slider-group className="space-y-1">
-                <div data-cs-slider-header className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-                  <label htmlFor={`l3d-scale-${item.id}`}>Размер 3D</label>
-                  <span>{Math.round(item.liquidLayer.scale * 100)}%</span>
-                </div>
-                <input
-                  id={`l3d-scale-${item.id}`}
-                  type="range"
-                  min={25}
-                  max={220}
-                  value={Math.round(item.liquidLayer.scale * 100)}
-                  onChange={(e) => onUpdateLiquidLayer({ scale: Number(e.target.value) / 100 }, false)}
-                  onPointerUp={() =>
-                    item.liquidLayer && onUpdateLiquidLayer({ scale: item.liquidLayer.scale }, true)
-                  }
-                  className="w-full h-5 accent-violet-600 cursor-pointer"
-                />
-              </div>
+              <RangeSlider
+                id={`l3d-scale-${item.id}`}
+                label="Размер 3D"
+                accent="violet"
+                value={Math.round(item.liquidLayer.scale * 100)}
+                min={25}
+                max={220}
+                unit="%"
+                onChange={(v) => onUpdateLiquidLayer({ scale: v / 100 }, false)}
+                onCommit={(v) => onUpdateLiquidLayer({ scale: v / 100 }, true)}
+              />
 
-              <div data-cs-slider-group className="space-y-1">
-                <div data-cs-slider-header className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-                  <label htmlFor={`l3d-rot-${item.id}`}>Поворот 3D</label>
-                  <span>{item.liquidLayer.rotation}°</span>
-                </div>
-                <input
-                  id={`l3d-rot-${item.id}`}
-                  type="range"
-                  min={-180}
-                  max={180}
-                  value={item.liquidLayer.rotation}
-                  onChange={(e) => onUpdateLiquidLayer({ rotation: Number(e.target.value) }, false)}
-                  onPointerUp={() =>
-                    item.liquidLayer && onUpdateLiquidLayer({ rotation: item.liquidLayer.rotation }, true)
-                  }
-                  className="w-full h-5 accent-violet-600 cursor-pointer"
-                />
-              </div>
+              <RangeSlider
+                id={`l3d-rot-${item.id}`}
+                label="Поворот 3D"
+                accent="violet"
+                value={item.liquidLayer.rotation}
+                min={-180}
+                max={180}
+                unit="°"
+                onChange={(v) => onUpdateLiquidLayer({ rotation: v }, false)}
+                onCommit={(v) => onUpdateLiquidLayer({ rotation: v }, true)}
+              />
 
               <div className="grid grid-cols-2 gap-2">
-                <div data-cs-slider-group className="space-y-0.5">
-                  <div data-cs-slider-header className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                    <label htmlFor={`l3d-ox-${item.id}`}>Смещение X</label>
-                    <span>{item.liquidLayer.offsetX}</span>
-                  </div>
-                  <input
-                    id={`l3d-ox-${item.id}`}
-                    type="range"
-                    min={-500}
-                    max={500}
-                    value={item.liquidLayer.offsetX}
-                    onChange={(e) => onUpdateLiquidLayer({ offsetX: Number(e.target.value) }, false)}
-                    onPointerUp={() =>
-                      item.liquidLayer && onUpdateLiquidLayer({ offsetX: item.liquidLayer.offsetX }, true)
-                    }
-                    className="w-full h-4 accent-violet-600 cursor-pointer"
-                  />
-                </div>
-                <div data-cs-slider-group className="space-y-0.5">
-                  <div data-cs-slider-header className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                    <label htmlFor={`l3d-oy-${item.id}`}>Смещение Y</label>
-                    <span>{item.liquidLayer.offsetY}</span>
-                  </div>
-                  <input
-                    id={`l3d-oy-${item.id}`}
-                    type="range"
-                    min={-500}
-                    max={500}
-                    value={item.liquidLayer.offsetY}
-                    onChange={(e) => onUpdateLiquidLayer({ offsetY: Number(e.target.value) }, false)}
-                    onPointerUp={() =>
-                      item.liquidLayer && onUpdateLiquidLayer({ offsetY: item.liquidLayer.offsetY }, true)
-                    }
-                    className="w-full h-4 accent-violet-600 cursor-pointer"
-                  />
-                </div>
+                <RangeSlider
+                  id={`l3d-ox-${item.id}`}
+                  label="Смещение X"
+                  compact
+                  accent="violet"
+                  value={item.liquidLayer.offsetX}
+                  min={-500}
+                  max={500}
+                  onChange={(v) => onUpdateLiquidLayer({ offsetX: v }, false)}
+                  onCommit={(v) => onUpdateLiquidLayer({ offsetX: v }, true)}
+                />
+                <RangeSlider
+                  id={`l3d-oy-${item.id}`}
+                  label="Смещение Y"
+                  compact
+                  accent="violet"
+                  value={item.liquidLayer.offsetY}
+                  min={-500}
+                  max={500}
+                  onChange={(v) => onUpdateLiquidLayer({ offsetY: v }, false)}
+                  onCommit={(v) => onUpdateLiquidLayer({ offsetY: v }, true)}
+                />
               </div>
 
               {/* Эффекты 3D-слоя */}
-              <div className="pt-2.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
+              <div className="pt-2.5 border-t border-[var(--cs-border)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                  <span className="text-[11px] font-semibold text-[var(--cs-text)]">
                     Эффекты 3D-слоя
                   </span>
                   {hasCustomLiquidEffectsModified(liquidEffects) && (
@@ -661,7 +817,7 @@ export function CoverCard({
                 <div
                   role="radiogroup"
                   aria-label="Режим эффектов 3D-слоя"
-                  className="grid grid-cols-3 p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 gap-0.5"
+                  className="grid grid-cols-3 p-0.5 rounded-lg bg-[var(--cs-surface-elevated)] border border-[var(--cs-border)] gap-0.5"
                 >
                   {(
                     [
@@ -681,8 +837,8 @@ export function CoverCard({
                       }
                       className={`min-h-[30px] px-1.5 rounded-md text-[11px] font-medium transition-colors ${
                         liquidEffects.mode === opt.id
-                          ? 'bg-white dark:bg-zinc-800 text-violet-700 dark:text-violet-300 shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          ? 'bg-[var(--cs-surface)] text-violet-700 dark:text-violet-300 shadow-xs'
+                          : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                       }`}
                     >
                       {opt.label}
@@ -690,7 +846,7 @@ export function CoverCard({
                   ))}
                 </div>
 
-                <p className="text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
+                <p className="text-[10px] leading-snug text-[var(--cs-text-muted)]">
                   {liquidEffects.mode === 'inherit'
                     ? 'Фигура наследует выбранные общие эффекты обложки.'
                     : liquidEffects.mode === 'custom'
@@ -700,7 +856,7 @@ export function CoverCard({
 
                 {(liquidEffects.mode === 'inherit' || liquidEffects.mode === 'combined') && (
                   <div className="space-y-1.5">
-                    <div className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                    <div className="text-[10px] font-medium text-[var(--cs-text-muted)]">
                       Наследовать от обложки:
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -735,7 +891,7 @@ export function CoverCard({
                             className={`px-2 py-1 rounded-md border text-[10px] font-medium transition-colors ${
                               active
                                 ? 'border-violet-500/45 bg-violet-500/12 text-violet-700 dark:text-violet-300'
-                                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                                : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                             }`}
                           >
                             {flag.label}
@@ -762,33 +918,23 @@ export function CoverCard({
                         { key: 'blur', label: 'Размытие', min: 0, max: 16, unit: ' px' },
                       ] as const
                     ).map((s) => (
-                      <div key={s.key} data-cs-slider-group className="space-y-0.5">
-                        <div
-                          data-cs-slider-header
-                          className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 tabular-nums"
-                        >
-                          <label htmlFor={`l3d-${s.key}-${item.id}`}>{s.label}</label>
-                          <span>
-                            {liquidEffects[s.key]}
-                            {s.unit}
-                          </span>
-                        </div>
-                        <input
-                          id={`l3d-${s.key}-${item.id}`}
-                          type="range"
-                          min={s.min}
-                          max={s.max}
-                          value={liquidEffects[s.key]}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            updateLiquidEffects((cur) => ({ ...cur, [s.key]: val }), false);
-                          }}
-                          onPointerUp={() =>
-                            updateLiquidEffects((cur) => ({ ...cur }), true)
-                          }
-                          className="w-full h-4 accent-violet-600 cursor-pointer"
-                        />
-                      </div>
+                      <RangeSlider
+                        key={s.key}
+                        id={`l3d-${s.key}-${item.id}`}
+                        label={s.label}
+                        compact
+                        accent="violet"
+                        value={liquidEffects[s.key]}
+                        min={s.min}
+                        max={s.max}
+                        unit={s.unit}
+                        onChange={(val) =>
+                          updateLiquidEffects((cur) => ({ ...cur, [s.key]: val }), false)
+                        }
+                        onCommit={(val) =>
+                          updateLiquidEffects((cur) => ({ ...cur, [s.key]: val }), true)
+                        }
+                      />
                     ))}
                   </div>
                 )}
@@ -816,14 +962,14 @@ export function CoverCard({
                       true
                     )
                   }
-                  className="min-h-[34px] px-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className={`!min-h-[34px] !px-2 !rounded-lg text-[11px] ${BTN_SECONDARY}`}
                 >
                   Сбросить
                 </button>
                 <button
                   type="button"
                   onClick={onRemoveLiquidLayer}
-                  className="min-h-[34px] px-2 rounded-lg border border-rose-500/30 bg-rose-500/10 text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/20"
+                  className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-danger)]/30 bg-[var(--cs-danger-soft)] text-[11px] font-medium text-[var(--cs-danger)] hover:opacity-90"
                 >
                   Удалить
                 </button>
@@ -831,42 +977,30 @@ export function CoverCard({
             </div>
           ) : (
             <div className="space-y-2.5" data-testid={`bg-frame-panel-${index}`}>
-              <div data-cs-slider-group className="space-y-1">
-                <div data-cs-slider-header className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-                  <label htmlFor={`zoom-${item.id}`}>Масштаб фона</label>
-                  <span>{Math.round(item.zoom * 100)}%</span>
-                </div>
-                <input
-                  id={`zoom-${item.id}`}
-                  type="range"
-                  min={100}
-                  max={300}
-                  value={Math.round(item.zoom * 100)}
-                  onChange={(e) => onUpdateTransform({ zoom: Number(e.target.value) / 100 }, false)}
-                  onPointerUp={() => onUpdateTransform({ zoom: item.zoom }, true)}
-                  className="w-full h-5 accent-blue-600 cursor-pointer"
-                />
-              </div>
-              <div data-cs-slider-group className="space-y-1">
-                <div data-cs-slider-header className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
-                  <label htmlFor={`rot-${item.id}`}>Поворот фона</label>
-                  <span>{item.rotation}°</span>
-                </div>
-                <input
-                  id={`rot-${item.id}`}
-                  type="range"
-                  min={-180}
-                  max={180}
-                  value={item.rotation}
-                  onChange={(e) => onUpdateTransform({ rotation: Number(e.target.value) }, false)}
-                  onPointerUp={() => onUpdateTransform({ rotation: item.rotation }, true)}
-                  className="w-full h-5 accent-blue-600 cursor-pointer"
-                />
-              </div>
+              <RangeSlider
+                id={`zoom-${item.id}`}
+                label="Масштаб фона"
+                value={Math.round(item.zoom * 100)}
+                min={100}
+                max={300}
+                unit="%"
+                onChange={(v) => onUpdateTransform({ zoom: v / 100 }, false)}
+                onCommit={(v) => onUpdateTransform({ zoom: v / 100 }, true)}
+              />
+              <RangeSlider
+                id={`rot-${item.id}`}
+                label="Поворот фона"
+                value={item.rotation}
+                min={-180}
+                max={180}
+                unit="°"
+                onChange={(v) => onUpdateTransform({ rotation: v }, false)}
+                onCommit={(v) => onUpdateTransform({ rotation: v }, true)}
+              />
               <button
                 type="button"
                 onClick={() => onUpdateTransform({ offsetX: 0, offsetY: 0, zoom: 1, rotation: 0 }, true)}
-                className="w-full min-h-[36px] px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 inline-flex items-center justify-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className={`w-full !min-h-[36px] !rounded-lg ${BTN_SECONDARY}`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Сбросить кадр</span>
@@ -885,7 +1019,7 @@ export function CoverCard({
           onBlur={() => onCommitText?.()}
           placeholder="Название — Enter для переноса"
           aria-label={`Название обложки ${index + 1}`}
-          className="w-full min-h-[46px] max-h-28 resize-none px-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/90 text-sm font-medium text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 leading-snug"
+          className="w-full min-h-[46px] max-h-28 resize-none px-3 py-2.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-sm font-medium text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)]/60 focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)] leading-snug"
         />
         <input
           type="text"
@@ -895,7 +1029,7 @@ export function CoverCard({
           placeholder="Подзаголовок (жанр, год, автор)"
           aria-label={`Подзаголовок обложки ${index + 1}`}
           maxLength={120}
-          className="w-full min-h-[40px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/90 text-xs text-zinc-800 dark:text-zinc-200 placeholder:text-zinc-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)]/60 focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)]"
         />
       </div>
 
@@ -905,7 +1039,7 @@ export function CoverCard({
           type="button"
           onClick={onDownload}
           aria-label={`Скачать «${labelText}»`}
-          className="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+          className={`min-h-[42px] ${BTN_PRIMARY}`}
         >
           <Download className="w-3.5 h-3.5" />
           <span>Скачать</span>
@@ -915,7 +1049,7 @@ export function CoverCard({
           onClick={onShare}
           aria-label={`Поделиться «${labelText}»`}
           title="Поделиться / Сохранить в Фото"
-          className="min-h-[42px] min-w-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/90 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 inline-flex items-center justify-center transition-colors"
+          className={`min-h-[42px] min-w-[44px] ${BTN_SECONDARY}`}
         >
           <Share2 className="w-4 h-4" />
         </button>
@@ -926,19 +1060,24 @@ export function CoverCard({
         <button
           type="button"
           onClick={onCycleTextContrast}
-          className="min-h-[38px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+          className={`!min-h-[38px] !px-2.5 ${BTN_SECONDARY}`}
         >
           <Type className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">Текст: {contrastLabel}</span>
         </button>
         <button
           type="button"
-          onClick={() => setShowFrameControls((prev) => !prev)}
+          onClick={() => {
+            setShowFrameControls((prev) => {
+              if (prev) setTouchDragArmed(false);
+              return !prev;
+            });
+          }}
           aria-expanded={showFrameControls}
           className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
             showFrameControls
-              ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-              : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              ? 'border-[var(--cs-accent)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+              : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)]'
           }`}
         >
           <Maximize2 className="w-3.5 h-3.5 shrink-0" />
@@ -947,7 +1086,7 @@ export function CoverCard({
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="min-h-[38px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+          className={`!min-h-[38px] !px-2.5 ${BTN_SECONDARY}`}
         >
           <ImageIcon className="w-3.5 h-3.5 shrink-0" />
           <span>Фото</span>
@@ -955,7 +1094,7 @@ export function CoverCard({
         <button
           type="button"
           onClick={onRandomGradient}
-          className="min-h-[38px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+          className={`!min-h-[38px] !px-2.5 ${BTN_SECONDARY}`}
         >
           <Shuffle className="w-3.5 h-3.5 shrink-0" />
           <span>Градиент</span>
@@ -964,7 +1103,7 @@ export function CoverCard({
 
       {/* Card footer */}
       <div
-        className="flex items-center justify-between gap-1 pt-2 border-t border-zinc-100 dark:border-zinc-800/80"
+        className="flex items-center justify-between gap-1 pt-2 border-t border-[var(--cs-border-subtle)]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -972,7 +1111,7 @@ export function CoverCard({
           onClick={onExtractPalette}
           title="Взять 3 цвета из этой обложки для палитры"
           aria-label={`Извлечь палитру из «${labelText}»`}
-          className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <Palette className="w-3.5 h-3.5" />
           <span>Палитра</span>
@@ -983,7 +1122,7 @@ export function CoverCard({
             disabled={index === 0}
             onClick={() => onMove(-1)}
             aria-label={`Переместить «${labelText}» назад`}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-30"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-30"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
@@ -992,7 +1131,7 @@ export function CoverCard({
             disabled={index === total - 1}
             onClick={() => onMove(1)}
             aria-label={`Переместить «${labelText}» вперёд`}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-30"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-30"
           >
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
@@ -1001,7 +1140,7 @@ export function CoverCard({
             disabled={total >= 9}
             onClick={onDuplicate}
             aria-label={`Дублировать «${labelText}»`}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-30"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-30"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
@@ -1009,7 +1148,7 @@ export function CoverCard({
             type="button"
             onClick={onDelete}
             aria-label={`Удалить «${labelText}»`}
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-danger-soft)] hover:text-[var(--cs-danger)]"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

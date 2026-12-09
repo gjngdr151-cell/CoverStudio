@@ -12,7 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import type { IconProjectRecord } from '../types/iconStudio';
-import { BTN_SECONDARY, CHECKERBOARD_STYLE, useEscapeKey } from '../utils/uiConstants';
+import {
+  BTN_GHOST_ICON,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  CHECKERBOARD_STYLE,
+  INPUT_CLASS,
+  MODAL_PANEL,
+  useEscapeKey,
+} from '../utils/uiConstants';
 
 interface IconProjectsModalProps {
   open: boolean;
@@ -90,7 +98,7 @@ export function IconProjectsModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-0 sm:p-4 pt-[env(safe-area-inset-top)] sm:pt-4 pl-[env(safe-area-inset-left)] sm:pl-4 pr-[env(safe-area-inset-right)] sm:pr-4"
       role="presentation"
       onClick={onClose}
     >
@@ -99,7 +107,7 @@ export function IconProjectsModal({
         aria-modal="true"
         aria-labelledby="icon-projects-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-2xl max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14161c] shadow-2xl overflow-hidden"
+        className={`${MODAL_PANEL} sm:max-w-2xl max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top)-16px))] flex flex-col !rounded-b-none sm:!rounded-2xl pb-[env(safe-area-inset-bottom)] sm:pb-0`}
       >
         <input
           ref={importInputRef}
@@ -114,15 +122,15 @@ export function IconProjectsModal({
         />
 
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--cs-border)] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2
               id="icon-projects-modal-title"
-              className="text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate"
+              className="text-sm sm:text-base font-semibold text-[var(--cs-text)] truncate"
             >
               Проекты иконок
             </h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+            <p className="text-[11px] text-[var(--cs-text-muted)] truncate">
               Текущий: {currentProjectName}
             </p>
           </div>
@@ -130,14 +138,14 @@ export function IconProjectsModal({
             type="button"
             onClick={onClose}
             aria-label="Закрыть менеджер проектов"
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className={`!min-h-[40px] !min-w-[40px] !rounded-xl ${BTN_GHOST_ICON}`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Top Actions */}
-        <div className="p-4 border-b border-zinc-200/80 dark:border-zinc-800/80 space-y-3 shrink-0 bg-zinc-50/70 dark:bg-zinc-900/35">
+        <div className="p-4 border-b border-[var(--cs-border-subtle)] space-y-3 shrink-0 bg-[var(--cs-surface-elevated)]">
           {!storageAvailable && (
             <div className="p-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
               Локальная база IndexedDB недоступна в этом режиме — проекты хранятся в памяти сессии. Используйте экспорт JSON для сохранения копии.
@@ -151,41 +159,41 @@ export function IconProjectsModal({
               onChange={(e) => setNewName(e.target.value)}
               placeholder={`Название нового проекта (например, Иконка ${projects.length + 1})`}
               aria-label="Название нового проекта"
-              className="flex-1 min-h-[42px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-blue-500"
+              className={`flex-1 !min-h-[42px] bg-[var(--cs-surface)] ${INPUT_CLASS}`}
             />
             <button
               type="submit"
-              className="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className={`!min-h-[42px] shrink-0 ${BTN_PRIMARY}`}
             >
               <Plus className="w-4 h-4" />
               <span>Новый проект</span>
             </button>
           </form>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onSaveCurrent}
-              className={`min-h-[40px] ${BTN_SECONDARY}`}
+              className={`min-w-0 !px-1.5 sm:!px-3 text-[11px] sm:text-xs ${BTN_SECONDARY}`}
             >
-              <Save className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>Сохранить</span>
+              <Save className="w-3.5 h-3.5 text-[var(--cs-accent-text)] shrink-0" />
+              <span className="truncate">Сохранить</span>
             </button>
             <button
               type="button"
               onClick={() => onExportJson()}
-              className={`min-h-[40px] ${BTN_SECONDARY}`}
+              className={`min-w-0 !px-1.5 sm:!px-3 text-[11px] sm:text-xs ${BTN_SECONDARY}`}
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>Экспорт JSON</span>
+              <span className="truncate">Экспорт JSON</span>
             </button>
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className={`min-h-[40px] ${BTN_SECONDARY}`}
+              className={`min-w-0 !px-1.5 sm:!px-3 text-[11px] sm:text-xs ${BTN_SECONDARY}`}
             >
               <FileUp className="w-3.5 h-3.5 shrink-0" />
-              <span>Импорт JSON</span>
+              <span className="truncate">Импорт JSON</span>
             </button>
           </div>
         </div>
@@ -193,16 +201,16 @@ export function IconProjectsModal({
         {/* Project List */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
           {isLoading ? (
-            <p className="py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="py-10 text-center text-xs text-[var(--cs-text-muted)]">
               Загружаю локальные проекты…
             </p>
           ) : projects.length === 0 ? (
             <div className="py-10 text-center space-y-2">
-              <FolderOpen className="w-8 h-8 mx-auto text-zinc-400" />
-              <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <FolderOpen className="w-8 h-8 mx-auto text-[var(--cs-text-muted)]" />
+              <p className="text-xs font-medium text-[var(--cs-text)]">
                 Сохранённых проектов пока нет
               </p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-[var(--cs-text-muted)]">
                 Нажмите «Сохранить» или внесите изменения в иконку — проект появится в списке автоматически.
               </p>
             </div>
@@ -218,13 +226,13 @@ export function IconProjectsModal({
                   data-testid={`icon-project-card-${proj.id}`}
                   className={`rounded-xl border p-3 transition-colors space-y-2.5 ${
                     isCurrent
-                      ? 'border-blue-500 bg-blue-500/5 dark:bg-blue-500/10'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50'
+                      ? 'border-[var(--cs-accent)] bg-[var(--cs-accent-soft)]'
+                      : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <div
-                      className="w-14 h-14 rounded-xl border border-zinc-200 dark:border-zinc-700 shrink-0 overflow-hidden flex items-center justify-center"
+                      className="w-14 h-14 rounded-xl border border-[var(--cs-border)] shrink-0 overflow-hidden flex items-center justify-center"
                       style={CHECKERBOARD_STYLE}
                     >
                       {proj.thumbnailDataUrl ? (
@@ -234,7 +242,7 @@ export function IconProjectsModal({
                           className="w-full h-full object-contain"
                         />
                       ) : (
-                        <FolderOpen className="w-5 h-5 text-zinc-400" />
+                        <FolderOpen className="w-5 h-5 text-[var(--cs-text-muted)]" />
                       )}
                     </div>
 
@@ -255,7 +263,7 @@ export function IconProjectsModal({
                                 setRenamingId(null);
                               }
                             }}
-                            className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg border border-blue-500 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-900 dark:text-zinc-100"
+                            className={`flex-1 min-w-0 !min-h-[34px] !rounded-lg font-semibold ${INPUT_CLASS}`}
                           />
                           <button
                             type="button"
@@ -266,25 +274,25 @@ export function IconProjectsModal({
                               }
                               setRenamingId(null);
                             }}
-                            className="min-h-[34px] min-w-[34px] rounded-lg bg-blue-600 text-white flex items-center justify-center"
+                            className="min-h-[34px] min-w-[34px] rounded-lg bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white flex items-center justify-center shrink-0"
                           >
                             <Check className="w-4 h-4" />
                           </button>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          <span className="text-xs sm:text-sm font-semibold text-[var(--cs-text)] truncate">
                             {proj.name}
                           </span>
                           {isCurrent && (
-                            <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0">
+                            <span className="text-[11px] font-semibold text-[var(--cs-accent-text)] shrink-0">
                               Открыт
                             </span>
                           )}
                         </div>
                       )}
 
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums flex flex-wrap items-center gap-1.5">
+                      <div className="text-[11px] text-[var(--cs-text-muted)] tabular-nums flex flex-wrap items-center gap-1.5">
                         <span>{proj.layerCount} сл.</span>
                         <span aria-hidden="true">·</span>
                         <span>{proj.document.base.size}×{proj.document.base.size} px</span>
@@ -303,7 +311,7 @@ export function IconProjectsModal({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[34px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200"
+                          className={`!min-h-[34px] !px-2.5 !rounded-lg text-[11px] ${BTN_SECONDARY}`}
                         >
                           Отмена
                         </button>
@@ -328,7 +336,7 @@ export function IconProjectsModal({
                             onOpenProject(proj.id);
                             onClose();
                           }}
-                          className="min-h-[36px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                          className={`!min-h-[36px] !px-3 !rounded-lg text-[11px] ${BTN_PRIMARY}`}
                         >
                           <FolderOpen className="w-3.5 h-3.5" />
                           <span>Открыть</span>
@@ -341,7 +349,7 @@ export function IconProjectsModal({
                           setRenameValue(proj.name);
                         }}
                         aria-label={`Переименовать «${proj.name}»`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         <span>Имя</span>
@@ -350,7 +358,7 @@ export function IconProjectsModal({
                         type="button"
                         onClick={() => onDuplicateProject(proj.id)}
                         aria-label={`Дублировать «${proj.name}»`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         <span>Копия</span>
@@ -359,7 +367,7 @@ export function IconProjectsModal({
                         type="button"
                         onClick={() => onExportJson(proj.id)}
                         aria-label={`Экспортировать «${proj.name}» в JSON`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[11px] font-medium text-[var(--cs-text)] inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>JSON</span>
@@ -368,7 +376,7 @@ export function IconProjectsModal({
                         type="button"
                         onClick={() => setConfirmDeleteId(proj.id)}
                         aria-label={`Удалить «${proj.name}»`}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-900 text-[11px] font-medium text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 ml-auto whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-danger-soft)] text-[11px] font-medium text-[var(--cs-danger)] inline-flex items-center gap-1 ml-auto whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Удалить</span>
