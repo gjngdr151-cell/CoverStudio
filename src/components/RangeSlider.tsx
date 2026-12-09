@@ -10,7 +10,7 @@ interface RangeSliderProps {
   unit?: string;
   hints?: [string, string];
   compact?: boolean;
-  accent?: 'default' | 'violet';
+  accent?: 'default' | 'secondary' | 'violet';
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
 }
@@ -46,8 +46,12 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   }, [Boolean(onCommit)]);
 
   const groupStyle =
-    accent === 'violet'
-      ? ({ '--cs-accent': '#7c3aed' } as React.CSSProperties)
+    accent === 'secondary' || accent === 'violet'
+      ? ({
+          '--cs-accent': 'var(--cs-accent2)',
+          '--cs-accent-text': 'var(--cs-accent2-text)',
+          '--cs-accent-ring': 'var(--cs-accent2-border)',
+        } as React.CSSProperties)
       : undefined;
 
   return (

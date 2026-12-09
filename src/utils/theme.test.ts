@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeMonetCssVars,
   detectSystemDarkTheme,
+  detectSystemPalette,
+  getContrastRatio,
   getThemeButtonMeta,
   nextThemePreference,
+  parseSystemPaletteJson,
   parseThemePreference,
   resolveIsDarkTheme,
+  subscribeSystemPalette,
   syncAndroidThemeBridge,
+  type AndroidSystemPalette,
 } from './theme';
 
 test('parseThemePreference defaults unknown or empty values to system', () => {
@@ -111,4 +117,189 @@ test('getThemeButtonMeta provides clear Russian labels for all modes', () => {
   assert.match(getThemeButtonMeta('system', false).ariaLabel, /системная.*светлая/i);
   assert.equal(getThemeButtonMeta('light', false).label, 'Светлая');
   assert.equal(getThemeButtonMeta('dark', true).label, 'Тёмная');
+});
+
+const SAMPLE_MONET_EMERALD: AndroidSystemPalette = {
+  isMonet: true,
+  source: 'android-monet',
+  sdk: 34,
+  accent1: {
+    '100': '#a6f4c5',
+    '200': '#6ce9a6',
+    '300': '#32d583',
+    '500': '#12b76a',
+    '600': '#039855',
+    '700': '#027a48',
+    '900': '#054f31',
+  },
+  accent2: {
+    '100': '#ccebe0',
+    '200': '#99d7c2',
+    '300': '#66c2a3',
+    '500': '#359c7b',
+    '600': '#287e62',
+    '700': '#1f644d',
+  },
+  accent3: {
+    '100': '#d0ebff',
+    '200': '#a5d8ff',
+    '300': '#74c0fc',
+    '500': '#339af0',
+    '600': '#1c7ed6',
+    '700': '#1864ab',
+  },
+  neutral1: {
+    '0': '#ffffff',
+    '10': '#fbfdfc',
+    '50': '#f2f6f4',
+    '100': '#e4ebe7',
+    '800': '#212925',
+    '900': '#131815',
+  },
+  neutral2: {
+    '100': '#dfe8e3',
+    '200': '#c2d1c9',
+    '300': '#98aba1',
+    '700': '#46544d',
+    '800': '#2f3a34',
+  },
+};
+
+test('parseSystemPaletteJson parses valid Android 12+ JSON, normalizes 8-digit ARGB hex, and rejects malformed inputs', () => {
+  assert.equal(parseSystemPaletteJson(null), null);
+  assert.equal(parseSystemPaletteJson(''), null);
+  assert.equal(parseSystemPaletteJson('{bad json'), null);
+  assert.equal(parseSystemPaletteJson(JSON.stringify({ isMonet: false })), null);
+  assert.equal(parseSystemPaletteJson(JSON.stringify({ isMonet: true, accent1: {}, neutral1: {} })), null);
+
+  const rawWithArgb = JSON.stringify({
+    isMonet: true,
+    source: 'android-monet',
+    sdk: 34,
+    accent1: { '600': '#FF039855', '300': '32D583' },
+    neutral1: { '50': '#fff2f6f4', '900': '#ff131815' },
+  });
+  const parsed = parseSystemPaletteJson(rawWithArgb);
+  assert.ok(parsed);
+  assert.equal(parsed.accent1['600'], '#039855');
+  assert.equal(parsed.accent1['300'], '#32d583');
+  assert.equal(parsed.neutral1['50'], '#f2f6f4');
+  // Missing accent2/neutral2 gracefully inherit primary/neutral1 ramps
+  assert.equal(parsed.accent2['600'], '#039855');
+  assert.equal(parsed.neutral2['50'], '#f2f6f4');
+});
+
+test('computeMonetCssVars maps accent1/2/3 and neutral1/2 in both light and dark modes with WCAG AA button contrast', () => {
+  const lightVars = computeMonetCssVars(SAMPLE_MONET_EMERALD, false);
+  assert.equal(lightVars['--cs-bg'], '#f2f6f4');
+  assert.equal(lightVars['--cs-accent'], '#027a48');
+  assert.equal(lightVars['--cs-accent-fg'], '#ffffff');
+  assert.equal(lightVars['--cs-accent2'], '#287e62');
+  assert.equal(lightVars['--cs-accent3-text'], '#1864ab');
+  assert.ok(
+    getContrastRatio(lightVars['--cs-accent'], lightVars['--cs-accent-fg']) >= 4.5,
+    'Light mode Monet primary button contrast should stay >= 4.5:1'
+  );
+
+  const darkVars = computeMonetCssVars(SAMPLE_MONET_EMERALD, true);
+  assert.equal(darkVars['--cs-surface'], '#131815');
+  assert.equal(darkVars['--cs-accent'], '#32d583');
+  assert.equal(darkVars['--cs-accent2'], '#66c2a3');
+  assert.equal(darkVars['--cs-accent3-text'], '#a5d8ff');
+  // Bright pastel dark-mode accent MUST pick dark ink (#054f31) rather than white
+  assert.equal(darkVars['--cs-accent-fg'], '#054f31');
+  assert.ok(
+    getContrastRatio(darkVars['--cs-accent'], darkVars['--cs-accent-fg']) >= 4.5,
+    'Dark mode Monet pastel button contrast should stay >= 4.5:1'
+  );
+
+  // Extreme bright yellow wallpaper Monet accent
+  const yellowPalette: AndroidSystemPalette = {
+    ...SAMPLE_MONET_EMERALD,
+    accent1: {
+      '100': '#fef9c3',
+      '200': '#fef08a',
+      '300': '#fde047',
+      '500': '#eab308',
+      '600': '#ca8a04',
+      '700': '#a16207',
+      '900': '#422006',
+    },
+  };
+  const yellowDarkVars = computeMonetCssVars(yellowPalette, true);
+  assert.equal(yellowDarkVars['--cs-accent-fg'], '#422006');
+  assert.ok(getContrastRatio(yellowDarkVars['--cs-accent'], yellowDarkVars['--cs-accent-fg']) >= 7);
+});
+
+test('detectSystemPalette reads AndroidTheme.getSystemPaletteJson safely', () => {
+  assert.equal(detectSystemPalette({}), null);
+  assert.equal(
+    detectSystemPalette({
+      androidBridge: {
+        getSystemPaletteJson: () => {
+          throw new Error('boom');
+        },
+      },
+    }),
+    null
+  );
+  const detected = detectSystemPalette({
+    androidBridge: {
+      getSystemPaletteJson: () => JSON.stringify(SAMPLE_MONET_EMERALD),
+    },
+  });
+  assert.equal(detected?.accent1['600'], '#039855');
+});
+
+test('subscribeSystemPalette reacts to native push hook and deduplicates identical palettes', () => {
+  const listeners = new Map<string, Set<(ev: unknown) => void>>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  const mockWindow: Record<string, unknown> = {
+    addEventListener: (type: string, fn: (ev: unknown) => void) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(fn);
+    },
+    removeEventListener: (type: string, fn: (ev: unknown) => void) => {
+      listeners.get(type)?.delete(fn);
+    },
+  };
+  const mockDocument = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  (globalThis as { window: unknown }).window = mockWindow;
+  (globalThis as { document: unknown }).document = mockDocument;
+
+  try {
+    const received: Array<string | null> = [];
+    const unsub = subscribeSystemPalette(
+      (palette) => {
+        received.push(palette?.accent1['600'] ?? null);
+      },
+      { androidBridge: { getSystemPaletteJson: () => '' } }
+    );
+
+    const hook = mockWindow.__csOnSystemPaletteChange as (raw: string | null) => void;
+    assert.equal(typeof hook, 'function');
+
+    hook(JSON.stringify(SAMPLE_MONET_EMERALD));
+    hook(JSON.stringify(SAMPLE_MONET_EMERALD)); // duplicate ignored
+
+    const coralPalette = {
+      ...SAMPLE_MONET_EMERALD,
+      accent1: { ...SAMPLE_MONET_EMERALD.accent1, '600': '#e11d48', '300': '#fb7185' },
+    };
+    hook(JSON.stringify(coralPalette));
+    hook(''); // cleared back to null
+
+    assert.deepEqual(received, ['#039855', '#e11d48', null]);
+    unsub();
+  } finally {
+    (globalThis as { window: unknown }).window = prevWindow;
+    (globalThis as { document: unknown }).document = prevDocument;
+  }
 });

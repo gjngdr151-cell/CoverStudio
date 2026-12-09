@@ -3,6 +3,8 @@ package com.coverstudio.offline
 import android.Manifest
 import android.annotation.TargetApi
 import android.app.Activity
+import android.app.WallpaperColors
+import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
@@ -15,6 +17,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
@@ -30,6 +34,7 @@ import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
@@ -37,6 +42,10 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingLegacyBytes: ByteArray? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastPushedPaletteJson: String? = null
+    private var colorsChangedListener: WallpaperManager.OnColorsChangedListener? = null
+    private var pageLoaded: Boolean = false
 
     private val filePickerRequest = 4102
     private val createDocumentRequest = 4103
@@ -46,6 +55,7 @@ class MainActivity : Activity() {
         setupEdgeToEdgeWindow()
         val initialDark = resolveInitialDarkTheme()
         applySystemBarTheme(isDark = initialDark)
+        lastPushedPaletteJson = readMonetPaletteJson()
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -71,6 +81,12 @@ class MainActivity : Activity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 request.url.host != "appassets.androidplatform.net"
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageLoaded = true
+                pushSystemPaletteIfChanged(force = false)
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -107,21 +123,42 @@ class MainActivity : Activity() {
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        val systemDark = isSystemDarkConfiguration(newConfig)
-        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val savedMode = prefs.getString(KEY_THEME_MODE, MODE_SYSTEM) ?: MODE_SYSTEM
-        if (savedMode == MODE_SYSTEM) {
-            applySystemBarTheme(isDark = systemDark)
-        }
-        if (::webView.isInitialized) {
-            val js = "window.__csOnSystemThemeChange && window.__csOnSystemThemeChange($systemDark);"
-            webView.post { webView.evaluateJavascript(js, null) }
+    override fun onStart() {
+        super.onStart()
+        registerWallpaperColorsListener()
+    }
+
+    override fun onStop() {
+        unregisterWallpaperColorsListener()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncAllSystemThemeState()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            syncAllSystemThemeState()
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val systemDark = isSystemDarkConfiguration(newConfig)
+        val effectiveDark = resolveEffectiveDarkTheme(systemDark)
+        applySystemBarTheme(isDark = effectiveDark)
+        if (::webView.isInitialized && pageLoaded) {
+            val js = "window.__csOnSystemThemeChange && window.__csOnSystemThemeChange($systemDark);"
+            webView.post { webView.evaluateJavascript(js, null) }
+        }
+        pushSystemPaletteIfChanged(force = true)
+    }
+
     override fun onDestroy() {
+        unregisterWallpaperColorsListener()
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         pendingLegacyBytes = null
@@ -206,17 +243,212 @@ class MainActivity : Activity() {
         return nightMode == Configuration.UI_MODE_NIGHT_YES
     }
 
-    private fun resolveInitialDarkTheme(): Boolean {
+    private fun resolveEffectiveDarkTheme(systemDark: Boolean = isSystemDarkConfiguration()): Boolean {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         return when (prefs.getString(KEY_THEME_MODE, MODE_SYSTEM)) {
             "dark" -> true
             "light" -> false
-            else -> isSystemDarkConfiguration()
+            else -> systemDark
         }
     }
 
-    private fun backgroundColorForTheme(isDark: Boolean): Int =
-        if (isDark) Color.rgb(11, 12, 16) else Color.rgb(244, 245, 248)
+    private fun resolveInitialDarkTheme(): Boolean = resolveEffectiveDarkTheme()
+
+    private fun mixColor(a: Int, b: Int, ratioB: Float): Int {
+        val t = ratioB.coerceIn(0f, 1f)
+        val inv = 1f - t
+        val r = (Color.red(a) * inv + Color.red(b) * t).toInt().coerceIn(0, 255)
+        val g = (Color.green(a) * inv + Color.green(b) * t).toInt().coerceIn(0, 255)
+        val bl = (Color.blue(a) * inv + Color.blue(b) * t).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, bl)
+    }
+
+    private fun colorToHex(colorInt: Int): String =
+        String.format("#%06x", 0xFFFFFF and colorInt)
+
+    private fun readSystemColorHex(resId: Int): String? {
+        return try {
+            val c = resources.getColor(resId, theme)
+            colorToHex(c)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun readMonetBackgroundColor(isDark: Boolean): Int {
+        return try {
+            if (isDark) {
+                val n900 = resources.getColor(android.R.color.system_neutral1_900, theme)
+                mixColor(n900, Color.BLACK, 0.45f)
+            } else {
+                resources.getColor(android.R.color.system_neutral1_50, theme)
+            }
+        } catch (_: Throwable) {
+            if (isDark) Color.rgb(11, 12, 16) else Color.rgb(244, 245, 248)
+        }
+    }
+
+    private fun readMonetPaletteJson(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return ""
+        }
+        return readMonetPaletteJsonApi31()
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun readMonetPaletteJsonApi31(): String {
+        return try {
+            val accent1 = JSONObject().apply {
+                readSystemColorHex(android.R.color.system_accent1_0)?.let { put("0", it) }
+                readSystemColorHex(android.R.color.system_accent1_10)?.let { put("10", it) }
+                readSystemColorHex(android.R.color.system_accent1_50)?.let { put("50", it) }
+                readSystemColorHex(android.R.color.system_accent1_100)?.let { put("100", it) }
+                readSystemColorHex(android.R.color.system_accent1_200)?.let { put("200", it) }
+                readSystemColorHex(android.R.color.system_accent1_300)?.let { put("300", it) }
+                readSystemColorHex(android.R.color.system_accent1_400)?.let { put("400", it) }
+                readSystemColorHex(android.R.color.system_accent1_500)?.let { put("500", it) }
+                readSystemColorHex(android.R.color.system_accent1_600)?.let { put("600", it) }
+                readSystemColorHex(android.R.color.system_accent1_700)?.let { put("700", it) }
+                readSystemColorHex(android.R.color.system_accent1_800)?.let { put("800", it) }
+                readSystemColorHex(android.R.color.system_accent1_900)?.let { put("900", it) }
+                readSystemColorHex(android.R.color.system_accent1_1000)?.let { put("1000", it) }
+            }
+            val accent2 = JSONObject().apply {
+                readSystemColorHex(android.R.color.system_accent2_0)?.let { put("0", it) }
+                readSystemColorHex(android.R.color.system_accent2_10)?.let { put("10", it) }
+                readSystemColorHex(android.R.color.system_accent2_50)?.let { put("50", it) }
+                readSystemColorHex(android.R.color.system_accent2_100)?.let { put("100", it) }
+                readSystemColorHex(android.R.color.system_accent2_200)?.let { put("200", it) }
+                readSystemColorHex(android.R.color.system_accent2_300)?.let { put("300", it) }
+                readSystemColorHex(android.R.color.system_accent2_400)?.let { put("400", it) }
+                readSystemColorHex(android.R.color.system_accent2_500)?.let { put("500", it) }
+                readSystemColorHex(android.R.color.system_accent2_600)?.let { put("600", it) }
+                readSystemColorHex(android.R.color.system_accent2_700)?.let { put("700", it) }
+                readSystemColorHex(android.R.color.system_accent2_800)?.let { put("800", it) }
+                readSystemColorHex(android.R.color.system_accent2_900)?.let { put("900", it) }
+                readSystemColorHex(android.R.color.system_accent2_1000)?.let { put("1000", it) }
+            }
+            val accent3 = JSONObject().apply {
+                readSystemColorHex(android.R.color.system_accent3_0)?.let { put("0", it) }
+                readSystemColorHex(android.R.color.system_accent3_10)?.let { put("10", it) }
+                readSystemColorHex(android.R.color.system_accent3_50)?.let { put("50", it) }
+                readSystemColorHex(android.R.color.system_accent3_100)?.let { put("100", it) }
+                readSystemColorHex(android.R.color.system_accent3_200)?.let { put("200", it) }
+                readSystemColorHex(android.R.color.system_accent3_300)?.let { put("300", it) }
+                readSystemColorHex(android.R.color.system_accent3_400)?.let { put("400", it) }
+                readSystemColorHex(android.R.color.system_accent3_500)?.let { put("500", it) }
+                readSystemColorHex(android.R.color.system_accent3_600)?.let { put("600", it) }
+                readSystemColorHex(android.R.color.system_accent3_700)?.let { put("700", it) }
+                readSystemColorHex(android.R.color.system_accent3_800)?.let { put("800", it) }
+                readSystemColorHex(android.R.color.system_accent3_900)?.let { put("900", it) }
+                readSystemColorHex(android.R.color.system_accent3_1000)?.let { put("1000", it) }
+            }
+            val neutral1 = JSONObject().apply {
+                readSystemColorHex(android.R.color.system_neutral1_0)?.let { put("0", it) }
+                readSystemColorHex(android.R.color.system_neutral1_10)?.let { put("10", it) }
+                readSystemColorHex(android.R.color.system_neutral1_50)?.let { put("50", it) }
+                readSystemColorHex(android.R.color.system_neutral1_100)?.let { put("100", it) }
+                readSystemColorHex(android.R.color.system_neutral1_200)?.let { put("200", it) }
+                readSystemColorHex(android.R.color.system_neutral1_300)?.let { put("300", it) }
+                readSystemColorHex(android.R.color.system_neutral1_400)?.let { put("400", it) }
+                readSystemColorHex(android.R.color.system_neutral1_500)?.let { put("500", it) }
+                readSystemColorHex(android.R.color.system_neutral1_600)?.let { put("600", it) }
+                readSystemColorHex(android.R.color.system_neutral1_700)?.let { put("700", it) }
+                readSystemColorHex(android.R.color.system_neutral1_800)?.let { put("800", it) }
+                readSystemColorHex(android.R.color.system_neutral1_900)?.let { put("900", it) }
+                readSystemColorHex(android.R.color.system_neutral1_1000)?.let { put("1000", it) }
+            }
+            val neutral2 = JSONObject().apply {
+                readSystemColorHex(android.R.color.system_neutral2_0)?.let { put("0", it) }
+                readSystemColorHex(android.R.color.system_neutral2_10)?.let { put("10", it) }
+                readSystemColorHex(android.R.color.system_neutral2_50)?.let { put("50", it) }
+                readSystemColorHex(android.R.color.system_neutral2_100)?.let { put("100", it) }
+                readSystemColorHex(android.R.color.system_neutral2_200)?.let { put("200", it) }
+                readSystemColorHex(android.R.color.system_neutral2_300)?.let { put("300", it) }
+                readSystemColorHex(android.R.color.system_neutral2_400)?.let { put("400", it) }
+                readSystemColorHex(android.R.color.system_neutral2_500)?.let { put("500", it) }
+                readSystemColorHex(android.R.color.system_neutral2_600)?.let { put("600", it) }
+                readSystemColorHex(android.R.color.system_neutral2_700)?.let { put("700", it) }
+                readSystemColorHex(android.R.color.system_neutral2_800)?.let { put("800", it) }
+                readSystemColorHex(android.R.color.system_neutral2_900)?.let { put("900", it) }
+                readSystemColorHex(android.R.color.system_neutral2_1000)?.let { put("1000", it) }
+            }
+
+            if (accent1.length() == 0 || neutral1.length() == 0) {
+                return ""
+            }
+
+            JSONObject().apply {
+                put("isMonet", true)
+                put("source", "android-monet")
+                put("sdk", Build.VERSION.SDK_INT)
+                put("accent1", accent1)
+                put("accent2", accent2)
+                put("accent3", accent3)
+                put("neutral1", neutral1)
+                put("neutral2", neutral2)
+            }.toString()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun registerWallpaperColorsListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (colorsChangedListener != null) return
+        try {
+            val wm = getSystemService(WallpaperManager::class.java) ?: return
+            val listener = WallpaperManager.OnColorsChangedListener { _: WallpaperColors?, _: Int ->
+                syncAllSystemThemeState()
+            }
+            wm.addOnColorsChangedListener(listener, mainHandler)
+            colorsChangedListener = listener
+        } catch (_: Throwable) {
+            colorsChangedListener = null
+        }
+    }
+
+    private fun unregisterWallpaperColorsListener() {
+        val listener = colorsChangedListener ?: return
+        colorsChangedListener = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        try {
+            val wm = getSystemService(WallpaperManager::class.java)
+            wm?.removeOnColorsChangedListener(listener)
+        } catch (_: Throwable) {
+            // Non-fatal
+        }
+    }
+
+    private fun syncAllSystemThemeState() {
+        val systemDark = isSystemDarkConfiguration()
+        val effectiveDark = resolveEffectiveDarkTheme(systemDark)
+        applySystemBarTheme(isDark = effectiveDark)
+        if (::webView.isInitialized && pageLoaded) {
+            val themeJs = "window.__csOnSystemThemeChange && window.__csOnSystemThemeChange($systemDark);"
+            webView.post { webView.evaluateJavascript(themeJs, null) }
+        }
+        pushSystemPaletteIfChanged(force = false)
+    }
+
+    private fun pushSystemPaletteIfChanged(force: Boolean) {
+        if (!::webView.isInitialized || !pageLoaded) return
+        val json = readMonetPaletteJson()
+        if (!force && json == lastPushedPaletteJson) return
+        lastPushedPaletteJson = json
+        applySystemBarTheme(resolveEffectiveDarkTheme())
+        val quoted = JSONObject.quote(json)
+        val js = "window.__csOnSystemPaletteChange && window.__csOnSystemPaletteChange($quoted);"
+        webView.post { webView.evaluateJavascript(js, null) }
+    }
+
+    private fun backgroundColorForTheme(isDark: Boolean): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return readMonetBackgroundColor(isDark)
+        }
+        return if (isDark) Color.rgb(11, 12, 16) else Color.rgb(244, 245, 248)
+    }
 
     private fun setupEdgeToEdgeWindow() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -278,6 +510,9 @@ class MainActivity : Activity() {
     inner class ThemeBridge {
         @JavascriptInterface
         fun isSystemDark(): Boolean = isSystemDarkConfiguration()
+
+        @JavascriptInterface
+        fun getSystemPaletteJson(): String = readMonetPaletteJson()
 
         @JavascriptInterface
         fun setThemeMode(mode: String?, isDark: Boolean) {

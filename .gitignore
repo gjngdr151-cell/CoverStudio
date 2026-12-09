@@ -6,10 +6,3 @@ coverage/
 *.log
 .env*
 !.env.example
-*.jks
-*.keystore
-keystore.properties
-*.b64
-*.b64.txt
-
-.aistudio/

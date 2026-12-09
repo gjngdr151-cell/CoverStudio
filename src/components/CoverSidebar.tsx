@@ -11,7 +11,6 @@ import {
   Download,
   FileUp,
   FolderDown,
-  LayoutGrid,
   Palette,
   RotateCcw,
   Save,
@@ -57,8 +56,7 @@ import {
 } from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
-export const COVER_SIDEBAR_TABS: { id: SidebarTabId; label: string; icon: typeof LayoutGrid }[] = [
-  { id: 'covers', label: 'Обложки', icon: LayoutGrid },
+export const COVER_SIDEBAR_TABS: { id: SidebarTabId; label: string; icon: typeof Palette }[] = [
   { id: 'background', label: 'Фон', icon: Palette },
   { id: 'effects', label: 'Эффекты', icon: Sliders },
   { id: 'text', label: 'Текст', icon: Type },
@@ -66,10 +64,9 @@ export const COVER_SIDEBAR_TABS: { id: SidebarTabId; label: string; icon: typeof
 ];
 
 export const COVER_MOBILE_SHEET_TITLES: Record<SidebarTabId, string> = {
-  covers: 'Обложки и макет',
   background: 'Фон и градиенты',
+  effects: 'Эффекты и макет',
   text: 'Типографика',
-  effects: 'Эффекты и цвет',
   export: 'Экспорт и проект',
 };
 
@@ -191,7 +188,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
     <div className="flex flex-col gap-4">
       {!hideTabs && (
         <nav
-          className={`${DESKTOP_TAB_TRACK} grid-cols-5`}
+          className={`${DESKTOP_TAB_TRACK} grid-cols-4`}
           role="tablist"
           aria-label="Разделы настроек"
         >
@@ -261,15 +258,14 @@ export function CoverSidebar(props: CoverSidebarProps) {
         </div>
       )}
 
-      {/* TAB 1: COVERS / LAYOUT */}
-      {activeTab === 'covers' && (
+      {/* TAB 2: EFFECTS & LAYOUT */}
+      {activeTab === 'effects' && (
         <div className="space-y-5">
           <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Обложки и 3D-слой</h3>
             <button
               type="button"
               onClick={onOpenLiquid3D}
-              className="w-full min-h-[42px] px-3.5 rounded-xl border border-violet-500/35 bg-violet-500/10 hover:bg-violet-500/15 dark:bg-violet-500/15 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-300 text-xs font-semibold inline-flex items-center justify-between gap-2 transition-colors"
+              className="w-full min-h-[42px] px-3.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] hover:brightness-95 dark:hover:brightness-110 text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-between gap-2 transition-all"
             >
               <span className="inline-flex items-center gap-2">
                 <Box className="w-4 h-4 shrink-0" />
@@ -277,228 +273,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </span>
               <span aria-hidden="true">→</span>
             </button>
-            {items.length > MAX_COVERS ? (
-              <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300/90 tabular-nums">
-                В проекте {items.length} обложек (лимит — {MAX_COVERS}). Все данные сохранены; добавление и дублирование заблокированы до удаления лишних.
-              </p>
-            ) : (
-              <p className="text-[11px] text-[var(--cs-text-muted)] tabular-nums">
-                Используется {items.length} из {MAX_COVERS} слотов.
-              </p>
-            )}
           </section>
 
           <hr className="border-[var(--cs-border)]" />
 
-          <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Форма обложки</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'rounded', label: 'Скруглённый' },
-                { id: 'square', label: 'Ровный квадрат' },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ shapeMode: item.id as CoverSettings['shapeMode'] })}
-                  className={`min-h-[38px] px-3 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
-                    settings.shapeMode === item.id
-                  )}`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <hr className="border-[var(--cs-border)]" />
-
-          <section className="space-y-2.5">
-            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Элементы макета</h3>
-            <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
-              <input
-                type="checkbox"
-                checked={settings.showNum}
-                onChange={(e) => onUpdateSettings({ showNum: e.target.checked })}
-                className="w-4 h-4 accent-[var(--cs-accent)]"
-              />
-              <span>Показывать номера (01, 02…)</span>
-            </label>
-            <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
-              <input
-                type="checkbox"
-                checked={settings.showSubtitle}
-                onChange={(e) => onUpdateSettings({ showSubtitle: e.target.checked })}
-                className="w-4 h-4 accent-[var(--cs-accent)]"
-              />
-              <span>Показывать подзаголовок</span>
-            </label>
-            {settings.layoutStyle === 'center' && (
-              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
-                <input
-                  type="checkbox"
-                  checked={settings.showSideLines}
-                  onChange={(e) => onUpdateSettings({ showSideLines: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--cs-accent)]"
-                />
-                <span>Тонкие линии по бокам</span>
-              </label>
-            )}
-            {settings.layoutStyle === 'editorial' && (
-              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
-                <input
-                  type="checkbox"
-                  checked={settings.showDash}
-                  onChange={(e) => onUpdateSettings({ showDash: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--cs-accent)]"
-                />
-                <span>Акцентная плашка-тире</span>
-              </label>
-            )}
-            {settings.layoutStyle === 'bottom' && (
-              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
-                <input
-                  type="checkbox"
-                  checked={settings.showDot}
-                  onChange={(e) => onUpdateSettings({ showDot: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--cs-accent)]"
-                />
-                <span>Точка перед названием (•)</span>
-              </label>
-            )}
-          </section>
-
-          <hr className="border-[var(--cs-border)]" />
-
-          <button
-            type="button"
-            onClick={() => onChangeTab('effects')}
-            className={`w-full ${BTN_SECONDARY} justify-between`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Настроить эффекты и слои</span>
-            </span>
-            <span aria-hidden="true">→</span>
-          </button>
-
-          <hr className="border-[var(--cs-border)]" />
-
-          <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Логотип / стикер</h3>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'none', label: 'Нет' },
-                { id: 'wave', label: 'Волна' },
-                { id: 'custom', label: 'Свой PNG' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    onUpdateSettings({ logoMode: opt.id as CoverSettings['logoMode'] });
-                    if (opt.id === 'custom' && !customLogoDataUrl) logoInputRef.current?.click();
-                  }}
-                  className={`min-h-[38px] px-2 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
-                    settings.logoMode === opt.id
-                  )}`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/png,image/svg+xml,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onUploadCustomLogo(f);
-                e.target.value = '';
-              }}
-            />
-            {settings.logoMode === 'custom' && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => logoInputRef.current?.click()}
-                  className={`flex-1 ${BTN_SECONDARY}`}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{customLogoDataUrl ? 'Заменить файл' : 'Выбрать PNG / SVG'}</span>
-                </button>
-                {customLogoDataUrl && (
-                  <button
-                    type="button"
-                    onClick={onRemoveCustomLogo}
-                    aria-label="Удалить свой логотип"
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            )}
-            {settings.logoMode !== 'none' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    aria-label="Позиция логотипа"
-                    value={settings.wavePos}
-                    onChange={(e) => onUpdateSettings({ wavePos: e.target.value as CoverSettings['wavePos'] })}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="top-left">Слева сверху</option>
-                    <option value="top-right">Справа сверху</option>
-                    <option value="bottom-left">Слева снизу</option>
-                    <option value="bottom-right">Справа снизу</option>
-                  </select>
-                  {settings.logoMode === 'wave' && (
-                    <select
-                      aria-label="Цвет волны"
-                      value={settings.waveStyle}
-                      onChange={(e) => onUpdateSettings({ waveStyle: e.target.value as CoverSettings['waveStyle'] })}
-                      className={SELECT_CLASS}
-                    >
-                      <option value="auto">Авто-контраст</option>
-                      <option value="white">Белый</option>
-                      <option value="black">Чёрный</option>
-                    </select>
-                  )}
-                </div>
-                <RangeSlider
-                  id="logo-scale"
-                  label="Размер значка"
-                  value={settings.logoScale}
-                  min={50}
-                  max={200}
-                  unit="%"
-                  onChange={(v) => onUpdateSettings({ logoScale: v })}
-                />
-                <RangeSlider
-                  id="logo-opacity"
-                  label="Прозрачность значка"
-                  value={settings.logoOpacity}
-                  min={20}
-                  max={100}
-                  unit="%"
-                  onChange={(v) => onUpdateSettings({ logoOpacity: v })}
-                />
-              </div>
-            )}
-          </section>
-
-          <button type="button" onClick={() => onResetSection('covers')} className={`w-full ${BTN_SECONDARY}`}>
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Сбросить раздел</span>
-          </button>
-        </div>
-      )}
-
-      {/* TAB 2: EFFECTS */}
-      {activeTab === 'effects' && (
-        <div className="space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Стекло и преломление</h3>
             <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer">
@@ -532,6 +310,82 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 />
               </div>
             )}
+          </section>
+
+          <hr className="border-[var(--cs-border)]" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Форма и элементы макета</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'rounded', label: 'Скруглённый' },
+                { id: 'square', label: 'Ровный квадрат' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ shapeMode: item.id as CoverSettings['shapeMode'] })}
+                  className={`min-h-[38px] px-3 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
+                    settings.shapeMode === item.id
+                  )}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1 pt-0.5">
+              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
+                <input
+                  type="checkbox"
+                  checked={settings.showNum}
+                  onChange={(e) => onUpdateSettings({ showNum: e.target.checked })}
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
+                />
+                <span>Показывать номера (01, 02…)</span>
+              </label>
+              <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
+                <input
+                  type="checkbox"
+                  checked={settings.showSubtitle}
+                  onChange={(e) => onUpdateSettings({ showSubtitle: e.target.checked })}
+                  className="w-4 h-4 accent-[var(--cs-accent)]"
+                />
+                <span>Показывать подзаголовок</span>
+              </label>
+              {settings.layoutStyle === 'center' && (
+                <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
+                  <input
+                    type="checkbox"
+                    checked={settings.showSideLines}
+                    onChange={(e) => onUpdateSettings({ showSideLines: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
+                  />
+                  <span>Тонкие линии по бокам</span>
+                </label>
+              )}
+              {settings.layoutStyle === 'editorial' && (
+                <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
+                  <input
+                    type="checkbox"
+                    checked={settings.showDash}
+                    onChange={(e) => onUpdateSettings({ showDash: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
+                  />
+                  <span>Акцентная плашка-тире</span>
+                </label>
+              )}
+              {settings.layoutStyle === 'bottom' && (
+                <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer min-h-[32px]">
+                  <input
+                    type="checkbox"
+                    checked={settings.showDot}
+                    onChange={(e) => onUpdateSettings({ showDot: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--cs-accent)]"
+                  />
+                  <span>Точка перед названием (•)</span>
+                </label>
+              )}
+            </div>
           </section>
 
           <hr className="border-[var(--cs-border)]" />
@@ -752,6 +606,127 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 onChange={(v) => onUpdateSettings({ geometryGlow: v })}
                 hints={['Чёткий контур', 'Мягкое свечение']}
               />
+            )}
+          </section>
+
+          <hr className="border-[var(--cs-border)]" />
+
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold text-[var(--cs-text)]">Логотип / стикер</h3>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'none', label: 'Нет' },
+                { id: 'wave', label: 'Волна' },
+                { id: 'custom', label: 'Свой PNG' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings({ logoMode: opt.id as CoverSettings['logoMode'] });
+                    if (opt.id === 'custom' && !customLogoDataUrl) logoInputRef.current?.click();
+                  }}
+                  className={`min-h-[38px] px-2 text-xs font-medium whitespace-nowrap ${getOptionChipClass(
+                    settings.logoMode === opt.id
+                  )}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/svg+xml,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onUploadCustomLogo(f);
+                e.target.value = '';
+              }}
+            />
+            {settings.logoMode === 'custom' && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  className={`flex-1 ${BTN_SECONDARY}`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{customLogoDataUrl ? 'Заменить файл' : 'Выбрать PNG / SVG'}</span>
+                </button>
+                {customLogoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={onRemoveCustomLogo}
+                    aria-label="Удалить свой логотип"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)] transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
+            {settings.logoMode !== 'none' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    aria-label="Позиция логотипа"
+                    value={settings.wavePos}
+                    onChange={(e) => onUpdateSettings({ wavePos: e.target.value as CoverSettings['wavePos'] })}
+                    className={SELECT_CLASS}
+                  >
+                    <option value="top-left">Слева сверху</option>
+                    <option value="top-right">Справа сверху</option>
+                    <option value="bottom-left">Слева снизу</option>
+                    <option value="bottom-right">Справа снизу</option>
+                  </select>
+                  {settings.logoMode === 'wave' && (
+                    <select
+                      aria-label="Цвет волны"
+                      value={settings.waveStyle}
+                      onChange={(e) => onUpdateSettings({ waveStyle: e.target.value as CoverSettings['waveStyle'] })}
+                      className={SELECT_CLASS}
+                    >
+                      <option value="auto">Авто-контраст</option>
+                      <option value="white">Белый</option>
+                      <option value="black">Чёрный</option>
+                    </select>
+                  )}
+                </div>
+                <RangeSlider
+                  id="logo-scale"
+                  label="Размер значка"
+                  value={settings.logoScale}
+                  min={50}
+                  max={200}
+                  unit="%"
+                  onChange={(v) => onUpdateSettings({ logoScale: v })}
+                />
+                <RangeSlider
+                  id="logo-opacity"
+                  label="Прозрачность значка"
+                  value={settings.logoOpacity}
+                  min={20}
+                  max={100}
+                  unit="%"
+                  onChange={(v) => onUpdateSettings({ logoOpacity: v })}
+                />
+              </div>
+            )}
+          </section>
+
+          <hr className="border-[var(--cs-border)]" />
+
+          <section className="space-y-2">
+            {items.length > MAX_COVERS ? (
+              <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300/90 tabular-nums">
+                В проекте {items.length} обложек (лимит — {MAX_COVERS}). Все данные сохранены; добавление и дублирование заблокированы до удаления лишних.
+              </p>
+            ) : (
+              <p className="text-[11px] text-[var(--cs-text-muted)] tabular-nums">
+                Используется {items.length} из {MAX_COVERS} слотов.
+              </p>
             )}
           </section>
 

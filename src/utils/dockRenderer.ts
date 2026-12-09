@@ -56,7 +56,8 @@ export const DOCK_ICON_RADIUS_REFERENCE_SIZE = 192;
 export const DEFAULT_DOCK_ICON_STYLE: DockIconStyleSettings = {
   shape: 'ios',
   padding: 0,
-  bgMode: 'glass',
+  bgMode: 'solid',
+  iconOpacity: 100,
   backgroundOpacity: DEFAULT_ICON_SETTINGS.backgroundOpacity,
   solidColor: DEFAULT_ICON_SETTINGS.solidColor,
   solidDepth: DEFAULT_ICON_SETTINGS.solidDepth,
@@ -789,7 +790,8 @@ export const DOCK_CAPSULE_RADIUS_PRESETS: { radius: number; label: string }[] = 
 ];
 
 export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
-  bgMode: 'glass',
+  bgMode: 'solid',
+  barOpacity: 100,
   panelId: 'crystal',
   panelOpacity: 100,
   panelTintEnabled: false,
@@ -823,7 +825,7 @@ export const DEFAULT_DOCK_SETTINGS: DockSettings = {
   highlight: 88,
   borderWidth: 2,
   iconSize: DOCK_ICON_SIZE,
-  bgPreset: 'neon',
+  bgPreset: 'checker',
   barStyle: {
     ...DEFAULT_DOCK_BAR_STYLE,
     referenceGradient: {
@@ -946,6 +948,7 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
       typeof obj.bgMode === 'string' && VALID_BG_MODES.has(obj.bgMode as DockIconBgMode)
         ? (obj.bgMode as DockIconBgMode)
         : DEFAULT_DOCK_ICON_STYLE.bgMode,
+    iconOpacity: clampInt(obj.iconOpacity, 0, 100, DEFAULT_DOCK_ICON_STYLE.iconOpacity),
     backgroundOpacity: clampInt(obj.backgroundOpacity, 0, 100, DEFAULT_DOCK_ICON_STYLE.backgroundOpacity),
     solidColor:
       typeof obj.solidColor === 'string' && HEX_COLOR_RE.test(obj.solidColor)
@@ -1072,6 +1075,7 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
       typeof obj.bgMode === 'string' && VALID_BAR_BG_MODES.has(obj.bgMode as DockBarBgMode)
         ? (obj.bgMode as DockBarBgMode)
         : DEFAULT_DOCK_BAR_STYLE.bgMode,
+    barOpacity: clampInt(obj.barOpacity, 0, 100, DEFAULT_DOCK_BAR_STYLE.barOpacity),
     panelId:
       typeof obj.panelId === 'string' && VALID_PANEL_IDS.has(obj.panelId as DockPanelPresetId)
         ? (obj.panelId as DockPanelPresetId)
@@ -1274,6 +1278,15 @@ export function renderDockIconCanvas(params: {
   } = params;
   const fullSize = clampIconSize(size);
   const iconStyle = settings.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
+  const iconAlpha = clamp(
+    Number.isFinite(iconStyle.iconOpacity) ? iconStyle.iconOpacity : DEFAULT_DOCK_ICON_STYLE.iconOpacity,
+    0,
+    100
+  ) / 100;
+
+  ctx.save();
+  ctx.clearRect(0, 0, fullSize, fullSize);
+
   const padPx = Math.round((fullSize * iconStyle.padding) / 100);
   const innerSize = Math.max(20, fullSize - padPx * 2);
 
@@ -1286,8 +1299,6 @@ export function renderDockIconCanvas(params: {
   const rimWidth = rawBorder / safeScale;
   const hi = clamp(settings.highlight / 100, 0, 1);
 
-  ctx.save();
-  ctx.clearRect(0, 0, fullSize, fullSize);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
@@ -1295,35 +1306,86 @@ export function renderDockIconCanvas(params: {
   traceIconShapePath(ctx, iconStyle.shape, padPx, padPx, innerSize, innerSize);
   ctx.clip();
 
-  if (iconStyle.bgMode === 'glass') {
-    if (!glassBackdropRenderedByCss) {
-      const t = clamp(settings.density / 100, 0, 1);
-      const rgb = hexToRgb(settings.colorHex);
-      const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
-      ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
-      ctx.fillRect(padPx, padPx, innerSize, innerSize);
+  if (iconAlpha > 0) {
+    let bgWorkCanvas: HTMLCanvasElement | null = null;
+    let bgCtx: CanvasRenderingContext2D = ctx;
+    if (iconAlpha < 1 && typeof document !== 'undefined') {
+      const candidate = document.createElement('canvas');
+      candidate.width = fullSize;
+      candidate.height = fullSize;
+      const candidateCtx = candidate.getContext('2d');
+      if (candidateCtx) {
+        bgWorkCanvas = candidate;
+        bgCtx = candidateCtx;
+        bgCtx.imageSmoothingEnabled = true;
+        bgCtx.imageSmoothingQuality = 'high';
+        bgCtx.save();
+        traceIconShapePath(bgCtx, iconStyle.shape, padPx, padPx, innerSize, innerSize);
+        bgCtx.clip();
+      } else {
+        ctx.save();
+        ctx.globalAlpha = iconAlpha;
+      }
     }
 
-    if (hi > 0) {
-      const gradTop = ctx.createLinearGradient(padPx, padPx, padPx, padPx + innerSize * 0.55);
-      gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
-      gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
-      gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = gradTop;
-      ctx.fillRect(padPx, padPx, innerSize, innerSize * 0.55);
+    if (iconStyle.bgMode === 'glass') {
+      if (!glassBackdropRenderedByCss) {
+        const t = clamp(settings.density / 100, 0, 1);
+        const rgb = hexToRgb(settings.colorHex);
+        const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
+        bgCtx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
+        bgCtx.fillRect(padPx, padPx, innerSize, innerSize);
+      }
 
-      const gradBot = ctx.createLinearGradient(padPx, padPx + innerSize, padPx, padPx + innerSize * 0.72);
-      gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.3).toFixed(3)})`);
-      gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = gradBot;
-      ctx.fillRect(padPx, padPx + innerSize * 0.72, innerSize, innerSize * 0.28);
+      if (hi > 0) {
+        const gradTop = bgCtx.createLinearGradient(padPx, padPx, padPx, padPx + innerSize * 0.55);
+        gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
+        gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
+        gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        bgCtx.fillStyle = gradTop;
+        bgCtx.fillRect(padPx, padPx, innerSize, innerSize * 0.55);
+
+        const gradBot = bgCtx.createLinearGradient(padPx, padPx + innerSize, padPx, padPx + innerSize * 0.72);
+        gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.3).toFixed(3)})`);
+        gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        bgCtx.fillStyle = gradBot;
+        bgCtx.fillRect(padPx, padPx + innerSize * 0.72, innerSize, innerSize * 0.28);
+      }
+    } else {
+      const bgCanvas = createIconBackdropCanvas(innerSize, iconStyle, bgPhotoImg, highQuality);
+      if (bgCanvas) {
+        bgCtx.globalAlpha = clamp(iconStyle.backgroundOpacity ?? 100, 0, 100) / 100;
+        bgCtx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+        bgCtx.globalAlpha = 1;
+      }
     }
-  } else {
-    const bgCanvas = createIconBackdropCanvas(innerSize, iconStyle, bgPhotoImg, highQuality);
-    if (bgCanvas) {
-      ctx.globalAlpha = clamp(iconStyle.backgroundOpacity ?? 100, 0, 100) / 100;
-      ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
-      ctx.globalAlpha = 1;
+
+    drawIconRimGloss(bgCtx, fullSize, padPx, innerSize, iconStyle.shape, iconStyle.rimGloss);
+
+    strokeInnerGlassBorder(
+      bgCtx,
+      padPx,
+      padPx,
+      innerSize,
+      innerSize,
+      rimWidth,
+      hi,
+      (x, y, w, h) => traceIconShapePath(bgCtx, iconStyle.shape, x, y, w, h)
+    );
+
+    if (bgWorkCanvas) {
+      bgCtx.restore();
+      try {
+        ctx.save();
+        ctx.globalAlpha = iconAlpha;
+        ctx.drawImage(bgWorkCanvas, 0, 0, fullSize, fullSize);
+        ctx.restore();
+      } finally {
+        bgWorkCanvas.width = 0;
+        bgWorkCanvas.height = 0;
+      }
+    } else if (iconAlpha < 1) {
+      ctx.restore();
     }
   }
 
@@ -1334,28 +1396,16 @@ export function renderDockIconCanvas(params: {
     ctx.restore();
   }
 
-  drawIconRimGloss(ctx, fullSize, padPx, innerSize, iconStyle.shape, iconStyle.rimGloss);
-
   if (iconStyle.clipOverlayToMask) {
     drawIconOverlayLayer(ctx, fullSize, innerSize, iconStyle, overlayImg, highQuality);
   }
-
-  strokeInnerGlassBorder(
-    ctx,
-    padPx,
-    padPx,
-    innerSize,
-    innerSize,
-    rimWidth,
-    hi,
-    (x, y, w, h) => traceIconShapePath(ctx, iconStyle.shape, x, y, w, h)
-  );
 
   ctx.restore();
 
   if (!iconStyle.clipOverlayToMask) {
     drawIconOverlayLayer(ctx, fullSize, innerSize, iconStyle, overlayImg, highQuality);
   }
+
   ctx.restore();
 }
 
@@ -1977,6 +2027,11 @@ export function renderDockBarCanvas(params: {
 }): void {
   const { ctx, settings, barBgPhotoImg = null, highQuality = true } = params;
   const barStyle = settings.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
+  const barAlpha = clamp(
+    Number.isFinite(barStyle.barOpacity) ? barStyle.barOpacity : DEFAULT_DOCK_BAR_STYLE.barOpacity,
+    0,
+    100
+  ) / 100;
   // Keep the dock's inner reflections softer than the standalone icon so both
   // elements have a balanced, consistent glow in the preview and export.
   const hi = clamp(settings.highlight / 100, 0, 1) * 0.72;
@@ -1988,12 +2043,33 @@ export function renderDockBarCanvas(params: {
 
   ctx.save();
   ctx.clearRect(0, 0, DOCK_CANVAS_W, DOCK_CANVAS_H);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  if (barAlpha <= 0) {
+    ctx.restore();
+    return;
+  }
+
+  let workCanvas: HTMLCanvasElement | null = null;
+  let drawCtx: CanvasRenderingContext2D = ctx;
+  if (barAlpha < 1 && typeof document !== 'undefined') {
+    const candidate = document.createElement('canvas');
+    candidate.width = DOCK_CANVAS_W;
+    candidate.height = DOCK_CANVAS_H;
+    const candidateCtx = candidate.getContext('2d');
+    if (candidateCtx) {
+      workCanvas = candidate;
+      drawCtx = candidateCtx;
+    } else {
+      ctx.globalAlpha = barAlpha;
+    }
+  }
+
+  drawCtx.save();
+  drawCtx.imageSmoothingEnabled = true;
+  drawCtx.imageSmoothingQuality = 'high';
 
   if (barStyle.bgMode === 'panel') {
     renderProceduralDockPanel({
-      ctx,
+      ctx: drawCtx,
       boxX: DOCK_CAPSULE_X,
       boxY: DOCK_CAPSULE_Y,
       boxW: DOCK_CAPSULE_W,
@@ -2008,69 +2084,80 @@ export function renderDockBarCanvas(params: {
       extraBorder: barStyle.panelExtraBorder,
       highQuality,
     });
-    ctx.restore();
-    return;
+    drawCtx.restore();
+  } else {
+    const boxX = DOCK_CAPSULE_X;
+    const boxY = DOCK_CAPSULE_Y;
+    const boxW = DOCK_CAPSULE_W;
+    const boxH = DOCK_CAPSULE_H;
+    const radius = clamp(barStyle.capsuleRadius, 0, 112);
+
+    // Clip strictly to capsule silhouette so edges & rounded corners stay sharp with zero outer shadow artifacts
+    drawCtx.save();
+    traceDockRoundRectPath(drawCtx, boxX, boxY, boxW, boxH, radius);
+    drawCtx.clip();
+
+    if (barStyle.bgMode === 'glass') {
+      const t = clamp(settings.density / 100, 0, 1);
+      const rgb = hexToRgb(settings.colorHex);
+      const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
+
+      drawCtx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
+      drawCtx.fillRect(boxX, boxY, boxW, boxH);
+    } else {
+      const bgCanvas = createDockBackdropCanvas(boxW, boxH, barStyle, barBgPhotoImg, highQuality);
+      if (bgCanvas) {
+        try {
+          drawCtx.drawImage(bgCanvas, boxX, boxY, boxW, boxH);
+        } finally {
+          bgCanvas.width = 0;
+          bgCanvas.height = 0;
+        }
+      }
+    }
+
+    if (hi > 0 && barStyle.bgMode === 'glass') {
+      const gradTop = drawCtx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.55);
+      gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
+      gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
+      gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      drawCtx.fillStyle = gradTop;
+      drawCtx.fillRect(boxX, boxY, boxW, boxH * 0.55);
+
+      const gradBot = drawCtx.createLinearGradient(boxX, boxY + boxH, boxX, boxY + boxH * 0.72);
+      gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.3).toFixed(3)})`);
+      gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      drawCtx.fillStyle = gradBot;
+      drawCtx.fillRect(boxX, boxY + boxH * 0.72, boxW, boxH * 0.28);
+    }
+
+    drawDockRimGloss(drawCtx, boxX, boxY, boxW, boxH, radius, barStyle.rimGloss);
+
+    strokeInnerGlassBorder(
+      drawCtx,
+      boxX,
+      boxY,
+      boxW,
+      boxH,
+      rimWidth,
+      hi,
+      (x, y, w, h) => traceDockRoundRectPath(drawCtx, x, y, w, h, Math.max(1, radius - rimWidth / 2))
+    );
+
+    drawCtx.restore();
+    drawCtx.restore();
   }
 
-  const boxX = DOCK_CAPSULE_X;
-  const boxY = DOCK_CAPSULE_Y;
-  const boxW = DOCK_CAPSULE_W;
-  const boxH = DOCK_CAPSULE_H;
-  const radius = clamp(barStyle.capsuleRadius, 0, 112);
-
-  // Clip strictly to capsule silhouette so edges & rounded corners stay sharp with zero outer shadow artifacts
-  ctx.save();
-  traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
-  ctx.clip();
-
-  if (barStyle.bgMode === 'glass') {
-    const t = clamp(settings.density / 100, 0, 1);
-    const rgb = hexToRgb(settings.colorHex);
-    const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
-
-    ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-  } else {
-    const bgCanvas = createDockBackdropCanvas(boxW, boxH, barStyle, barBgPhotoImg, highQuality);
-    if (bgCanvas) {
-      try {
-        ctx.drawImage(bgCanvas, boxX, boxY, boxW, boxH);
-      } finally {
-        bgCanvas.width = 0;
-        bgCanvas.height = 0;
-      }
+  if (workCanvas) {
+    try {
+      ctx.globalAlpha = barAlpha;
+      ctx.drawImage(workCanvas, 0, 0, DOCK_CANVAS_W, DOCK_CANVAS_H);
+    } finally {
+      workCanvas.width = 0;
+      workCanvas.height = 0;
     }
   }
 
-  if (hi > 0 && barStyle.bgMode === 'glass') {
-    const gradTop = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.55);
-    gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
-    gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
-    gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = gradTop;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.55);
-
-    const gradBot = ctx.createLinearGradient(boxX, boxY + boxH, boxX, boxY + boxH * 0.72);
-    gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.3).toFixed(3)})`);
-    gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = gradBot;
-    ctx.fillRect(boxX, boxY + boxH * 0.72, boxW, boxH * 0.28);
-  }
-
-  drawDockRimGloss(ctx, boxX, boxY, boxW, boxH, radius, barStyle.rimGloss);
-
-  strokeInnerGlassBorder(
-    ctx,
-    boxX,
-    boxY,
-    boxW,
-    boxH,
-    rimWidth,
-    hi,
-    (x, y, w, h) => traceDockRoundRectPath(ctx, x, y, w, h, Math.max(1, radius - rimWidth / 2))
-  );
-
-  ctx.restore();
   ctx.restore();
 }
 

@@ -4,14 +4,12 @@ import {
   Crosshair,
   Download,
   FileUp,
-  FolderOpen,
   Image as ImageIcon,
   Layers,
   Palette,
   RotateCcw,
   Scissors,
   Shapes,
-  Shield,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -42,12 +40,10 @@ import {
   createDefaultIconDocument,
   createInitialIconHistory,
   dataUrlToBlob,
-  deleteIconProjectFromDb,
   duplicateIconLayer,
   getActiveIconLayer,
   hydrateDocumentAssets,
   importIconProjectFromJson,
-  listIconProjectsFromDb,
   loadActiveOrLatestIconProject,
   loadIconAssetRecordFromDb,
   loadIconProjectFromDb,
@@ -64,15 +60,9 @@ import {
   toggleIconLayerVisibility,
   updateIconLayer,
 } from '../utils/iconProjects';
-import { buildIconPlateGeometrySvgPath } from '../utils/iconGeometry';
 import {
   DEFAULT_ICON_SETTINGS,
   ICON_EXPORT_SIZES,
-  ICON_PLATE_COLOR_SWATCHES,
-  ICON_PLATE_GRADIENT_PRESETS,
-  ICON_PLATE_MATERIAL_OPTIONS,
-  ICON_PLATE_PRESETS,
-  ICON_PLATE_SHAPE_OPTIONS,
   ICON_PREVIEW_SIZES,
   ICON_SHAPE_OPTIONS,
   ICON_SOLID_SWATCHES,
@@ -95,6 +85,7 @@ import { clamp } from '../utils/color';
 import {
   BTN_PRIMARY,
   BTN_SECONDARY,
+  BTN_STAGE_ACCENT_SOFT,
   BTN_STAGE_PRIMARY,
   BTN_STAGE_SECONDARY,
   CARD_INSET,
@@ -126,7 +117,6 @@ const Cutout3DModal = lazy(() =>
   import('./Cutout3DModal').then((m) => ({ default: m.Cutout3DModal }))
 );
 import { IconLayersPanel } from './IconLayersPanel';
-import { IconProjectsModal } from './IconProjectsModal';
 import { IconShapeSelector } from './IconShapeSelector';
 import { IconSizeControl } from './IconSizeControl';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -135,7 +125,6 @@ import { RangeSlider } from './RangeSlider';
 
 const ICON_TABS: { id: IconTabId; label: string; icon: typeof Palette }[] = [
   { id: 'bg', label: 'Фон', icon: Palette },
-  { id: 'plate', label: 'Подложка', icon: Shield },
   { id: 'overlay', label: 'Картинка', icon: Layers },
   { id: 'shape', label: 'Форма', icon: Shapes },
   { id: 'export', label: 'Сохранить', icon: Download },
@@ -143,7 +132,6 @@ const ICON_TABS: { id: IconTabId; label: string; icon: typeof Palette }[] = [
 
 const ICON_TAB_TITLES: Record<IconTabId, string> = {
   bg: 'Фон и градиент',
-  plate: 'Подложка и рамка',
   overlay: 'Слои и объекты',
   shape: 'Форма и стекло',
   export: 'Сохранить иконку',
@@ -236,14 +224,12 @@ function BaseDraftSlider({
 
 interface IconEditorProps {
   onToast: (text: string, tone?: ToastItem['tone']) => void;
-  onRegisterDownload?: (fn: (() => void) | null) => void;
   onRegisterHistory?: (handler: HistoryHandler | null) => void;
   onHistoryChange?: (status: HistoryStatus) => void;
 }
 
 export function IconEditor({
   onToast,
-  onRegisterDownload,
   onRegisterHistory,
   onHistoryChange,
 }: IconEditorProps) {
@@ -266,9 +252,6 @@ export function IconEditor({
   const [isZipping, setIsZipping] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const [projectsOpen, setProjectsOpen] = useState(false);
-  const [projects, setProjects] = useState<IconProjectRecord[]>([]);
-  const [projectsLoading, setProjectsLoading] = useState(true);
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [autosaveStatus, setAutosaveStatus] = useState<string>('Готово');
 
@@ -305,7 +288,6 @@ export function IconEditor({
   const replaceLayerInputRef = useRef<HTMLInputElement | null>(null);
   const cutoutInputRef = useRef<HTMLInputElement | null>(null);
   const bgPhotoInputRef = useRef<HTMLInputElement | null>(null);
-  const plateFileInputRef = useRef<HTMLInputElement | null>(null);
   const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const dragRef = useRef<{
@@ -524,12 +506,8 @@ export function IconEditor({
     let alive = true;
     (async () => {
       try {
-        const [activeProject, list] = await Promise.all([
-          loadActiveOrLatestIconProject(registry),
-          listIconProjectsFromDb(),
-        ]);
+        const activeProject = await loadActiveOrLatestIconProject(registry);
         if (!alive) return;
-        setProjects(list);
         setStorageAvailable(true);
         if (activeProject && !hasUserMutatedRef.current) {
           let clean = sanitizeIconDocument(activeProject.document);
@@ -557,13 +535,12 @@ export function IconEditor({
         setStorageAvailable(false);
         setAutosaveStatus('Сессионный режим');
         onToast(
-          'Локальное хранилище проектов иконок недоступно — изменения сохранятся в текущей сессии и через JSON',
+          'Локальное хранилище иконок недоступно — изменения сохранятся в текущей сессии и через JSON',
           'info'
         );
       } finally {
         if (alive) {
           isHydratingRef.current = false;
-          setProjectsLoading(false);
         }
       }
     })();
@@ -604,11 +581,7 @@ export function IconEditor({
       if (isMountedRef.current) {
         storageErrorNotifiedRef.current = false;
         setStorageAvailable(true);
-        const list = await listIconProjectsFromDb();
-        if (isMountedRef.current) {
-          setProjects(list);
-          setAutosaveStatus('Сохранено');
-        }
+        setAutosaveStatus('Сохранено');
       }
       return record;
     },
@@ -858,34 +831,6 @@ export function IconEditor({
       }
     },
     [activeLayer, bumpAssets, commitDocument, isDesktop, onToast, registry]
-  );
-
-  const handleLoadPlateFile = useCallback(
-    async (file: File) => {
-      try {
-        const asset = await registry.registerFile(file, { retain: false });
-        const previewUrl = registry.getPreviewUrl(asset.id);
-        if (previewUrl) {
-          await ensureIconPlateImage(previewUrl);
-          commitDocument((prev) => ({
-            ...prev,
-            customPlateAssetId: asset.id,
-            base: {
-              ...prev.base,
-              plateEnabled: true,
-              platePreset: 'custom',
-              customPlateUrl: previewUrl,
-            },
-            updatedAt: Date.now(),
-          }));
-          bumpAssets();
-          onToast('Собственная подложка загружена', 'success');
-        }
-      } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Не удалось загрузить подложку', 'error');
-      }
-    },
-    [bumpAssets, commitDocument, onToast, registry]
   );
 
   const openCutoutModal = () => {
@@ -1149,13 +1094,6 @@ export function IconEditor({
     [onToast, registry]
   );
 
-  useEffect(() => {
-    onRegisterDownload?.(() => {
-      void handleDownloadPng();
-    });
-    return () => onRegisterDownload?.(null);
-  }, [handleDownloadPng, onRegisterDownload]);
-
   const handleDownloadZip = async () => {
     if (isZipping) return;
     setIsZipping(true);
@@ -1220,173 +1158,8 @@ export function IconEditor({
   };
 
   // =========================================================================
-  // Project Manager & JSON Import/Export Actions
+  // JSON Import/Export Actions
   // =========================================================================
-
-  const handleOpenProjectsModal = async () => {
-    setProjectsOpen(true);
-    setProjectsLoading(true);
-    try {
-      const list = await listIconProjectsFromDb();
-      setProjects(list);
-    } catch {
-      setStorageAvailable(false);
-    } finally {
-      setProjectsLoading(false);
-    }
-  };
-
-  const handleCreateNewProject = async (name: string) => {
-    await flushIconAutosave();
-    const fresh = createDefaultIconDocument(undefined, name);
-    fresh.base.name = sanitizeFilename(name, 'app-icon');
-    docRef.current = fresh;
-    setDoc(fresh);
-    historyStateRef.current = createInitialIconHistory(fresh);
-    syncRegistryWithDocumentAndHistory(fresh, historyStateRef.current);
-    syncHistoryStatus();
-    bumpAssets();
-    await persistDocumentRecord(fresh, false);
-    onToast(`Создан проект «${fresh.name}»`, 'success');
-  };
-
-  const handleSaveCurrentProject = async () => {
-    const res = await persistDocumentRecord(docRef.current, false);
-    if (res) {
-      onToast(`Проект «${res.name}» сохранён`, 'success');
-    }
-  };
-
-  const handleOpenSavedProject = async (projectId: string) => {
-    try {
-      if (projectId !== docRef.current.id) {
-        await flushIconAutosave();
-      }
-      const loaded = await loadIconProjectFromDb(projectId);
-      if (!loaded) {
-        onToast('Проект не найден в базе данных', 'error');
-        return;
-      }
-      await hydrateDocumentAssets(loaded.document, registry);
-      let hydratedDoc = loaded.document;
-      if (hydratedDoc.customPlateAssetId) {
-        const plateUrl = registry.getPreviewUrl(hydratedDoc.customPlateAssetId);
-        if (plateUrl) {
-          await ensureIconPlateImage(plateUrl).catch(() => {});
-          hydratedDoc = { ...hydratedDoc, base: { ...hydratedDoc.base, customPlateUrl: plateUrl } };
-        }
-      }
-      docRef.current = hydratedDoc;
-      setDoc(hydratedDoc);
-      historyStateRef.current = createInitialIconHistory(hydratedDoc);
-      syncRegistryWithDocumentAndHistory(hydratedDoc, historyStateRef.current);
-      syncHistoryStatus();
-      bumpAssets();
-      saveRunnerRef.current?.markSynced();
-      setAutosaveStatus('Открыт проект');
-      onToast(`Открыт проект «${loaded.name}»`, 'success');
-    } catch {
-      onToast('Не удалось открыть проект', 'error');
-    }
-  };
-
-  const handleRenameSavedProject = async (projectId: string, nextName: string) => {
-    if (projectId === docRef.current.id) {
-      const updated: IconDocument = {
-        ...docRef.current,
-        name: nextName,
-        updatedAt: Date.now(),
-      };
-      docRef.current = updated;
-      setDoc(updated);
-      await persistDocumentRecord(updated, false);
-      onToast('Проект переименован', 'success');
-      return;
-    }
-    const existing = await loadIconProjectFromDb(projectId);
-    if (!existing) return;
-    const updatedDoc: IconDocument = {
-      ...existing.document,
-      name: nextName,
-      updatedAt: Date.now(),
-    };
-    await saveIconProjectToDb(
-      { ...existing, name: nextName, document: updatedDoc, updatedAt: Date.now() },
-      registry
-    );
-    setProjects(await listIconProjectsFromDb());
-    onToast('Проект переименован', 'success');
-  };
-
-  const handleDuplicateSavedProject = async (projectId: string) => {
-    const sourceRecord =
-      projectId === docRef.current.id
-        ? {
-            id: docRef.current.id,
-            name: docRef.current.name,
-            document: docRef.current,
-            thumbnailDataUrl: renderIconDocumentThumbnail(
-              docRef.current,
-              registry.getImage(docRef.current.bgPhotoAssetId),
-              (l) => registry.getImage(l.assetId)
-            ),
-            layerCount: docRef.current.layers.length,
-            createdAt: docRef.current.createdAt,
-            updatedAt: docRef.current.updatedAt,
-          }
-        : await loadIconProjectFromDb(projectId);
-    if (!sourceRecord) return;
-    const now = Date.now();
-    const copyId = `icon_proj_${now}_${Math.random().toString(36).slice(2, 7)}`;
-    const copyName = `${sourceRecord.name} (копия)`;
-    const copyDoc: IconDocument = {
-      ...cloneIconDocument(sourceRecord.document),
-      id: copyId,
-      name: copyName,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await hydrateDocumentAssets(copyDoc, registry);
-    await saveIconProjectToDb(
-      {
-        id: copyId,
-        name: copyName,
-        document: copyDoc,
-        thumbnailDataUrl: sourceRecord.thumbnailDataUrl,
-        layerCount: copyDoc.layers.length,
-        createdAt: now,
-        updatedAt: now,
-      },
-      registry
-    );
-    setProjects(await listIconProjectsFromDb());
-    onToast(`Создана копия «${copyName}»`, 'success');
-  };
-
-  const handleDeleteSavedProject = async (projectId: string) => {
-    try {
-      const keepIds = registry.listRetainedAssetIds();
-      await deleteIconProjectFromDb(projectId, keepIds);
-      const list = await listIconProjectsFromDb();
-      setProjects(list);
-      if (projectId === docRef.current.id) {
-        if (list.length > 0) {
-          await handleOpenSavedProject(list[0].id);
-        } else {
-          const fresh = createDefaultIconDocument();
-          docRef.current = fresh;
-          setDoc(fresh);
-          historyStateRef.current = createInitialIconHistory(fresh);
-          syncRegistryWithDocumentAndHistory(fresh, historyStateRef.current);
-          syncHistoryStatus();
-          bumpAssets();
-        }
-      }
-      onToast('Проект удалён', 'info');
-    } catch {
-      onToast('Не удалось удалить проект', 'error');
-    }
-  };
 
   const handleExportProjectJson = async (projectId?: string) => {
     try {
@@ -1551,59 +1324,39 @@ export function IconEditor({
               onCommitDraft={commitCurrentDraft}
             />
             <p className="text-[10px] text-[var(--cs-text-muted)]">
-              Управляет общей прозрачностью выбранного фона: подложки, цвета, фото или градиента
+              Управляет общей прозрачностью выбранного фона: градиента, цвета или фото
             </p>
           </div>
 
-          <div className={`${DESKTOP_TAB_TRACK} grid-cols-4`}>
+          <label
+            title="Вспомогательная разметка предпросмотра (не экспортируется)"
+            className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${CARD_INSET} text-xs font-medium text-[var(--cs-text)] cursor-pointer`}
+          >
+            <span>Показать разметку</span>
+            <input
+              type="checkbox"
+              checked={showGuide}
+              onChange={(e) => setShowGuide(e.target.checked)}
+              className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
+            />
+          </label>
+
+          <div className={`${DESKTOP_TAB_TRACK} grid-cols-3`}>
             {[
               { id: 'live', label: 'Градиент' },
-              { id: 'plate', label: 'Подложка' },
               { id: 'solid', label: 'Цвет' },
               { id: 'photo', label: 'Фото' },
             ].map((m) => (
               <button
                 key={m.id}
                 type="button"
-                onClick={() => {
-                  if (m.id === 'plate') {
-                    commitBaseSettings({ bgMode: 'plate', plateEnabled: true });
-                  } else {
-                    commitBaseSettings({ bgMode: m.id as IconSettings['bgMode'] });
-                  }
-                }}
+                onClick={() => commitBaseSettings({ bgMode: m.id as IconSettings['bgMode'] })}
                 className={`${getSubTabClass(settings.bgMode === m.id)} px-1`}
               >
                 {m.label}
               </button>
             ))}
           </div>
-
-          {settings.bgMode === 'plate' && (
-            <div className="p-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] space-y-2.5">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[var(--cs-accent-text)] shrink-0" />
-                <span className="text-xs font-semibold text-[var(--cs-text)]">
-                  Рамка-подложка
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
-                Выбран пресет:{' '}
-                {ICON_PLATE_PRESETS.find((p) => p.id === settings.platePreset)?.label ?? 'Акриловая'}.
-                Пресеты, прозрачность и оттенок подложки настраиваются во вкладке «Подложка».
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('plate');
-                  if (!isDesktop) setMobileSheetTab('plate');
-                }}
-                className={`w-full ${BTN_PRIMARY}`}
-              >
-                <span>Перейти к разделу «Подложка»</span>
-              </button>
-            </div>
-          )}
 
           {settings.bgMode === 'live' && (
             <div className="space-y-3">
@@ -1817,496 +1570,6 @@ export function IconEditor({
         </>
       )}
 
-      {tab === 'plate' && (
-        <>
-          <div className={`p-3.5 ${CARD_INSET} space-y-3`}>
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-[var(--cs-text)]">
-                  Подложка под иконку
-                </span>
-                <p className="text-[11px] text-[var(--cs-text-muted)]">
-                  {settings.plateEnabled ? 'Программная генерация активна' : 'Отключена'}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.plateEnabled}
-                onClick={() => commitBaseSettings({ plateEnabled: !settings.plateEnabled })}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${
-                  settings.plateEnabled ? 'bg-[var(--cs-accent)]' : 'bg-[var(--cs-track)]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.plateEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-[var(--cs-text-muted)]">
-                Режим применения
-              </span>
-              <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
-                <button
-                  type="button"
-                  onClick={() => commitBaseSettings({ plateMode: 'background', plateEnabled: true })}
-                  className={getSubTabClass(settings.plateMode === 'background')}
-                >
-                  Как основа (фон)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => commitBaseSettings({ plateMode: 'frame', plateEnabled: true })}
-                  className={getSubTabClass(settings.plateMode === 'frame')}
-                >
-                  Рамка поверх фона
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 1. Форма и 2. Скругление */}
-          <label
-            title="Вспомогательная разметка предпросмотра (не экспортируется)"
-            className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${CARD_INSET} text-xs font-medium text-[var(--cs-text)] cursor-pointer`}
-          >
-            <span>Показать разметку</span>
-            <input
-              type="checkbox"
-              checked={showGuide}
-              onChange={(e) => setShowGuide(e.target.checked)}
-              className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
-            />
-          </label>
-
-          <div className={`space-y-2.5 p-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)]`}>
-            <span className="text-xs font-semibold text-[var(--cs-text)]">
-              1. Форма подложки
-            </span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {ICON_PLATE_SHAPE_OPTIONS.map((opt) => {
-                const active = (settings.plateShape ?? 'match') === opt.id;
-                const thumbPath = buildIconPlateGeometrySvgPath(
-                  opt.id,
-                  settings.shape,
-                  settings.plateRadius ?? 28,
-                  100,
-                  true
-                );
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      commitBaseSettings({ plateShape: opt.id, plateEnabled: true })
-                    }
-                    className={`min-h-[54px] px-1.5 py-1.5 !rounded-lg text-[11px] font-semibold flex flex-col items-center justify-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
-                  >
-                    <svg
-                      viewBox="0 0 100 100"
-                      className="w-6 h-6 shrink-0"
-                      aria-hidden="true"
-                      data-testid={`plate-shape-thumb-${opt.id}`}
-                    >
-                      <path
-                        d={thumbPath}
-                        fill="currentColor"
-                        fillOpacity={active ? 0.2 : 0.08}
-                        stroke="currentColor"
-                        strokeWidth={5.5}
-                      />
-                    </svg>
-                    <span className="leading-tight truncate max-w-full">{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {(settings.plateShape ?? 'match') === 'rounded' && (
-              <div className="pt-1">
-                <BaseDraftSlider
-                  id="icon-plate-radius"
-                  label="Скругление углов"
-                  value={settings.plateRadius ?? 28}
-                  min={0}
-                  max={50}
-                  unit="%"
-                  onDraft={(v) =>
-                    draftBaseSettings({ plateShape: 'rounded', plateRadius: v, plateEnabled: true })
-                  }
-                  onCommitDraft={commitCurrentDraft}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 3. Цвет / 4. Градиент */}
-          <div className="space-y-3 p-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--cs-text)]">
-                2. Цвет и градиент
-              </span>
-              <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    commitBaseSettings({
-                      plateFillMode: 'solid',
-                      plateTintEnabled: false,
-                      plateEnabled: true,
-                    })
-                  }
-                  className={`!min-h-[28px] !px-2.5 !text-[11px] ${getSubTabClass((settings.plateFillMode ?? 'gradient') === 'solid')}`}
-                >
-                  Цвет
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    commitBaseSettings({
-                      plateFillMode: 'gradient',
-                      plateTintEnabled: false,
-                      plateEnabled: true,
-                    })
-                  }
-                  className={`!min-h-[28px] !px-2.5 !text-[11px] ${getSubTabClass((settings.plateFillMode ?? 'gradient') === 'gradient')}`}
-                >
-                  Градиент
-                </button>
-              </div>
-            </div>
-
-            {(settings.plateFillMode ?? 'gradient') === 'solid' ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Цвет подложки"
-                    value={settings.plateColor ?? '#2563eb'}
-                    onChange={(e) =>
-                      commitBaseSettings({
-                        plateColor: e.target.value,
-                        plateFillMode: 'solid',
-                        plateTintEnabled: false,
-                        plateEnabled: true,
-                      })
-                    }
-                    className="w-9 h-9 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
-                  />
-                  <input
-                    type="text"
-                    aria-label="HEX цвет подложки"
-                    value={settings.plateColor ?? '#2563eb'}
-                    onChange={(e) =>
-                      commitBaseSettings({
-                        plateColor: e.target.value,
-                        plateFillMode: 'solid',
-                        plateTintEnabled: false,
-                        plateEnabled: true,
-                      })
-                    }
-                    className={`flex-1 min-w-0 !min-h-[34px] !rounded-lg font-mono uppercase ${INPUT_CLASS}`}
-                  />
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {ICON_PLATE_COLOR_SWATCHES.map((sw) => {
-                    const active =
-                      (settings.plateColor ?? '#2563eb').toLowerCase() === sw.hex.toLowerCase();
-                    return (
-                      <button
-                        key={sw.hex}
-                        type="button"
-                        onClick={() =>
-                          commitBaseSettings({
-                            plateColor: sw.hex,
-                            plateFillMode: 'solid',
-                            plateTintEnabled: false,
-                            plateEnabled: true,
-                          })
-                        }
-                        className={`px-1.5 py-1.5 !rounded-lg text-[10px] font-medium flex items-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full border border-black/15 shrink-0"
-                          style={{ backgroundColor: sw.hex }}
-                        />
-                        <span className="truncate">{sw.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {ICON_PLATE_GRADIENT_PRESETS.map((gp) => {
-                    const active =
-                      (settings.plateGradientFrom ?? '').toLowerCase() === gp.from.toLowerCase() &&
-                      (settings.plateGradientTo ?? '').toLowerCase() === gp.to.toLowerCase();
-                    return (
-                      <button
-                        key={gp.id}
-                        type="button"
-                        onClick={() =>
-                          commitBaseSettings({
-                            plateFillMode: 'gradient',
-                            plateGradientFrom: gp.from,
-                            plateGradientTo: gp.to,
-                            plateGradientAngle: gp.angle,
-                            plateTintEnabled: false,
-                            plateEnabled: true,
-                          })
-                        }
-                        className={`p-1.5 !rounded-lg text-left flex items-center gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
-                      >
-                        <span
-                          className="w-5 h-5 rounded-md border border-black/10 shrink-0"
-                          style={{
-                            backgroundImage: `linear-gradient(${gp.angle}deg, ${gp.from}, ${gp.to})`,
-                          }}
-                        />
-                        <span className="text-[10px] font-semibold truncate text-[var(--cs-text)]">
-                          {gp.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex items-center gap-2 text-[11px] text-[var(--cs-text-muted)]">
-                    <input
-                      type="color"
-                      value={settings.plateGradientFrom ?? '#38bdf8'}
-                      onChange={(e) =>
-                        commitBaseSettings({
-                          plateFillMode: 'gradient',
-                          plateGradientFrom: e.target.value,
-                          plateTintEnabled: false,
-                          plateEnabled: true,
-                        })
-                      }
-                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
-                    />
-                    <span>Цвет 1</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-[11px] text-[var(--cs-text-muted)]">
-                    <input
-                      type="color"
-                      value={settings.plateGradientTo ?? '#1d4ed8'}
-                      onChange={(e) =>
-                        commitBaseSettings({
-                          plateFillMode: 'gradient',
-                          plateGradientTo: e.target.value,
-                          plateTintEnabled: false,
-                          plateEnabled: true,
-                        })
-                      }
-                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] cursor-pointer p-0.5 bg-transparent shrink-0"
-                    />
-                    <span>Цвет 2</span>
-                  </label>
-                </div>
-                <div className={`grid-cols-2 ${DESKTOP_TAB_TRACK}`}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      commitBaseSettings({ plateGradientType: 'linear', plateEnabled: true })
-                    }
-                    className={`!min-h-[30px] !text-[11px] ${getSubTabClass((settings.plateGradientType ?? 'linear') === 'linear')}`}
-                  >
-                    Линейный
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      commitBaseSettings({ plateGradientType: 'radial', plateEnabled: true })
-                    }
-                    className={`!min-h-[30px] !text-[11px] ${getSubTabClass((settings.plateGradientType ?? 'linear') === 'radial')}`}
-                  >
-                    Радиальный
-                  </button>
-                </div>
-                {(settings.plateGradientType ?? 'linear') === 'linear' && (
-                  <BaseDraftSlider
-                    id="icon-plate-angle"
-                    label="Угол градиента"
-                    value={settings.plateGradientAngle ?? 145}
-                    min={0}
-                    max={360}
-                    unit="°"
-                    onDraft={(v) =>
-                      draftBaseSettings({
-                        plateFillMode: 'gradient',
-                        plateGradientAngle: v,
-                        plateEnabled: true,
-                      })
-                    }
-                    onCommitDraft={commitCurrentDraft}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 5. Материал */}
-          <div className="space-y-2">
-            <span className="text-xs font-semibold text-[var(--cs-text)]">
-              3. Материал поверхности
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {ICON_PLATE_MATERIAL_OPTIONS.map((mat) => {
-                const active = (settings.plateMaterial ?? 'volume') === mat.id && settings.plateEnabled;
-                const c1 =
-                  (settings.plateFillMode ?? 'gradient') === 'solid'
-                    ? (settings.plateColor ?? '#2563eb')
-                    : (settings.plateGradientFrom ?? '#38bdf8');
-                const c2 =
-                  (settings.plateFillMode ?? 'gradient') === 'solid'
-                    ? (settings.plateColor ?? '#2563eb')
-                    : (settings.plateGradientTo ?? '#1d4ed8');
-                const previewStyle: React.CSSProperties =
-                  mat.id === 'matte'
-                    ? { background: `linear-gradient(180deg, ${c1}, ${c2})` }
-                    : mat.id === 'glossy'
-                      ? {
-                          background: `radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0.12) 48%, transparent 52%), linear-gradient(160deg, ${c1}, ${c2})`,
-                          boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.75)',
-                        }
-                      : mat.id === 'volume'
-                        ? {
-                            background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.48), transparent 60%), linear-gradient(155deg, ${c1}, ${c2})`,
-                            boxShadow:
-                              'inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -3px 5px rgba(0,0,0,0.45)',
-                          }
-                        : mat.id === 'glass'
-                          ? {
-                              background: `linear-gradient(135deg, rgba(255,255,255,0.65), rgba(255,255,255,0.12) 45%, rgba(255,255,255,0.32)), linear-gradient(135deg, ${c1}55, ${c2}55)`,
-                              boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.85)',
-                            }
-                          : mat.id === 'metallic'
-                            ? {
-                                background: `linear-gradient(135deg, rgba(255,255,255,0.5) 0%, rgba(0,0,0,0.22) 26%, rgba(255,255,255,0.58) 50%, rgba(0,0,0,0.3) 76%, rgba(255,255,255,0.36) 100%), linear-gradient(145deg, ${c1}, ${c2})`,
-                              }
-                            : {
-                                background: '#0b0e16',
-                                boxShadow: `inset 0 0 0 2px ${c1}, 0 0 8px ${c1}`,
-                              };
-                return (
-                  <button
-                    key={mat.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      commitBaseSettings({ plateMaterial: mat.id, plateEnabled: true })
-                    }
-                    className={`p-2 text-left flex items-center gap-2.5 min-w-0 ${getOptionChipClass(active)}`}
-                  >
-                    <span
-                      className="w-8 h-8 rounded-lg shrink-0 border border-black/15 dark:border-white/15"
-                      style={previewStyle}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[var(--cs-text)] truncate">
-                        {mat.label}
-                      </div>
-                      <div className="text-[10px] text-[var(--cs-text-muted)] leading-tight line-clamp-2">
-                        {mat.sub}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={`space-y-3 p-3 ${CARD_INSET}`}>
-            <BaseDraftSlider
-              id="icon-plate-scale"
-              label="Масштаб подложки"
-              value={settings.plateScale}
-              min={80}
-              max={115}
-              unit="%"
-              onDraft={(v) => draftBaseSettings({ plateScale: v, plateEnabled: true })}
-              onCommitDraft={commitCurrentDraft}
-            />
-            <BaseDraftSlider
-              id="icon-plate-opacity"
-              label="Непрозрачность"
-              value={settings.plateOpacity}
-              min={10}
-              max={100}
-              unit="%"
-              onDraft={(v) => draftBaseSettings({ plateOpacity: v, plateEnabled: true })}
-              onCommitDraft={commitCurrentDraft}
-            />
-            <BaseDraftSlider
-              id="icon-plate-blur"
-              label="Мягкость / размытие"
-              value={settings.plateBlur}
-              min={0}
-              max={20}
-              unit="px"
-              onDraft={(v) => draftBaseSettings({ plateBlur: v, plateEnabled: true })}
-              onCommitDraft={commitCurrentDraft}
-            />
-          </div>
-
-          <label className={`flex items-center justify-between p-3 ${CARD_INSET} cursor-pointer`}>
-            <div className="pr-2">
-              <span className="text-xs font-medium text-[var(--cs-text)]">
-                Обрезать по форме иконки
-              </span>
-              <p className="text-[11px] text-[var(--cs-text-muted)]">
-                Маскирование под контур ({ICON_SHAPE_OPTIONS.find((s) => s.id === settings.shape)?.label ?? settings.shape})
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.plateMatchShape}
-              onChange={(e) => commitBaseSettings({ plateMatchShape: e.target.checked })}
-              className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
-            />
-          </label>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                commitBaseSettings({
-                  platePreset: 'borderAlt',
-                  plateShape: 'match',
-                  plateRadius: 28,
-                  plateFillMode: 'gradient',
-                  plateColor: '#2563eb',
-                  plateGradientFrom: '#38bdf8',
-                  plateGradientTo: '#1d4ed8',
-                  plateGradientAngle: 145,
-                  plateGradientType: 'linear',
-                  plateMaterial: 'volume',
-                  plateScale: 100,
-                  plateOpacity: 100,
-                  plateBlur: 0,
-                  plateTintEnabled: false,
-                  plateTintColor: '#ffffff',
-                  plateMatchShape: true,
-                  plateMode: 'background',
-                  plateEnabled: true,
-                })
-              }
-              className={`!min-h-[38px] font-semibold ${BTN_SECONDARY}`}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Сброс</span>
-            </button>
-          </div>
-        </>
-      )}
-
       {tab === 'overlay' && (
         <IconLayersPanel
           layers={doc.layers}
@@ -2355,29 +1618,37 @@ export function IconEditor({
 
       {tab === 'shape' && (
         <>
-          <div className="space-y-2.5">
-            <label
-              title="Вспомогательная разметка предпросмотра (не экспортируется)"
-              className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${CARD_INSET} text-xs font-medium text-[var(--cs-text)] cursor-pointer`}
-            >
-              <span>Показать разметку</span>
-              <input
-                type="checkbox"
-                checked={showGuide}
-                onChange={(e) => setShowGuide(e.target.checked)}
-                className="w-4 h-4 accent-[var(--cs-accent)] shrink-0"
-              />
-            </label>
-
-            <IconShapeSelector
-              options={ICON_SHAPE_OPTIONS}
-              value={settings.shape}
-              onChange={(shape) => commitBaseSettings({ shape })}
-              gridTestId="icon-shape-grid"
-              thumbTestIdPrefix="icon-shape-thumb"
-              buttonTestIdPrefix="icon-shape-btn"
+          <div className={`${CARD_INSET} p-3 space-y-3`}>
+            <BaseDraftSlider
+              id="icon-pad"
+              label="Прозрачный отступ по краям"
+              value={settings.padding}
+              min={0}
+              max={16}
+              unit="%"
+              onDraft={(v) => draftBaseSettings({ padding: v })}
+              onCommitDraft={commitCurrentDraft}
+            />
+            <BaseDraftSlider
+              id="icon-rim"
+              label="Верхний блик / фаска"
+              value={settings.rimGloss}
+              min={0}
+              max={100}
+              unit="%"
+              onDraft={(v) => draftBaseSettings({ rimGloss: v })}
+              onCommitDraft={commitCurrentDraft}
             />
           </div>
+
+          <IconShapeSelector
+            options={ICON_SHAPE_OPTIONS}
+            value={settings.shape}
+            onChange={(shape) => commitBaseSettings({ shape })}
+            gridTestId="icon-shape-grid"
+            thumbTestIdPrefix="icon-shape-thumb"
+            buttonTestIdPrefix="icon-shape-btn"
+          />
 
           <div className="space-y-3">
             <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
@@ -2419,34 +1690,6 @@ export function IconEditor({
               </details>
             )}
           </div>
-
-          <details className={`${CARD_INSET} p-3`}>
-            <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">
-              Дополнительно: отступы и блики
-            </summary>
-            <div className="pt-3 space-y-3">
-              <BaseDraftSlider
-                id="icon-pad"
-                label="Прозрачный отступ по краям"
-                value={settings.padding}
-                min={0}
-                max={16}
-                unit="%"
-                onDraft={(v) => draftBaseSettings({ padding: v })}
-                onCommitDraft={commitCurrentDraft}
-              />
-              <BaseDraftSlider
-                id="icon-rim"
-                label="Верхний блик / фаска"
-                value={settings.rimGloss}
-                min={0}
-                max={100}
-                unit="%"
-                onDraft={(v) => draftBaseSettings({ rimGloss: v })}
-                onCommitDraft={commitCurrentDraft}
-              />
-            </div>
-          </details>
 
           <button
             type="button"
@@ -2507,16 +1750,8 @@ export function IconEditor({
 
           <div className="space-y-2">
             <span className="text-xs font-semibold text-[var(--cs-text)]">
-              Локальные проекты и JSON
+              Резервная копия JSON
             </span>
-            <button
-              type="button"
-              onClick={handleOpenProjectsModal}
-              className={`w-full min-h-[42px] ${BTN_SECONDARY}`}
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
-              <span>Проекты иконок ({projects.length})</span>
-            </button>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -2592,17 +1827,6 @@ export function IconEditor({
         }}
       />
       <input
-        ref={plateFileInputRef}
-        type="file"
-        accept="image/png,image/webp,image/svg+xml"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleLoadPlateFile(f);
-          e.target.value = '';
-        }}
-      />
-      <input
         ref={jsonImportInputRef}
         type="file"
         accept=".json,application/json"
@@ -2634,16 +1858,6 @@ export function IconEditor({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleOpenProjectsModal}
-              data-testid="open-icon-projects-btn"
-              className="min-h-[36px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] transition-colors whitespace-nowrap"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[var(--cs-accent-text)] shrink-0" />
-              <span>Проекты</span>
-            </button>
-
             <div
               className={`${SEG_TRACK} grid-cols-3`}
               role="group"
@@ -2749,7 +1963,7 @@ export function IconEditor({
             onClick={openCutoutModal}
             className={BTN_STAGE_SECONDARY}
           >
-            <Scissors className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+            <Scissors className="w-3.5 h-3.5 text-[var(--cs-accent2-text)] shrink-0" />
             <span>Вырезать объект</span>
           </button>
           <button
@@ -2765,7 +1979,7 @@ export function IconEditor({
               type="button"
               data-testid="stage-to-3d-btn"
               onClick={() => void openCutout3DForLayer(activeLayer.id)}
-              className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
+              className={BTN_STAGE_ACCENT_SOFT}
             >
               <Box className="w-3.5 h-3.5 shrink-0" />
               <span>{activeLayer.kind === 'cutout3d' ? 'Настроить 3D' : 'В 3D'}</span>
@@ -2829,7 +2043,7 @@ export function IconEditor({
           open={showResetConfirm}
           mode="confirm"
           title="Сбросить настройки и слои иконки?"
-          description="Фон, форма, подложка, эффекты и все слои текущего проекта будут сброшены. Вы сможете отменить сброс кнопкой «Назад»."
+          description="Фон, форма, эффекты и все слои текущего проекта будут сброшены. Вы сможете отменить сброс кнопкой «Назад»."
           confirmLabel="Да, сбросить"
           danger
           onCancel={() => setShowResetConfirm(false)}
@@ -2854,7 +2068,7 @@ export function IconEditor({
         className={`${SIDEBAR_ASIDE} space-y-4`}
       >
         <nav
-          className={`${DESKTOP_TAB_TRACK} grid-cols-5`}
+          className={`${DESKTOP_TAB_TRACK} grid-cols-4`}
           role="tablist"
           aria-label="Вкладки редактора иконок"
         >
@@ -2883,7 +2097,7 @@ export function IconEditor({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Инструменты редактора иконок"
-        className={`${MOBILE_NAV_BAR} grid-cols-5`}
+        className={`${MOBILE_NAV_BAR} grid-cols-4`}
       >
         {ICON_TABS.map((t) => {
           const Icon = t.icon;
@@ -2903,7 +2117,7 @@ export function IconEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'text-[var(--cs-accent-text)]'
+                  ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >
@@ -2982,24 +2196,6 @@ export function IconEditor({
           />
         </Suspense>
       )}
-
-      <IconProjectsModal
-        open={projectsOpen}
-        projects={projects}
-        currentProjectId={doc.id}
-        currentProjectName={doc.name}
-        isLoading={projectsLoading}
-        storageAvailable={storageAvailable}
-        onClose={() => setProjectsOpen(false)}
-        onCreateNew={(name) => void handleCreateNewProject(name)}
-        onSaveCurrent={() => void handleSaveCurrentProject()}
-        onOpenProject={(id) => void handleOpenSavedProject(id)}
-        onRenameProject={(id, name) => void handleRenameSavedProject(id, name)}
-        onDuplicateProject={(id) => void handleDuplicateSavedProject(id)}
-        onDeleteProject={(id) => void handleDeleteSavedProject(id)}
-        onExportJson={(id) => void handleExportProjectJson(id)}
-        onImportJson={(file) => void handleImportProjectJson(file)}
-      />
     </div>
   );
 }

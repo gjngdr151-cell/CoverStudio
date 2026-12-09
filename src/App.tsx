@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
-  Download,
   ChevronDown,
   Grid,
   ImagePlus,
@@ -115,13 +114,16 @@ import { exportCoverDataUrl } from './utils/coverRenderer';
 import { collectRevocableBlobUrls, hasUncommittedCoverText } from './utils/coverHistoryHelpers';
 import { cloneLiquidLayerEffects } from './utils/liquidLayerEffects';
 import {
+  type AndroidSystemPalette,
   type ThemePreference,
   applyDocumentTheme,
   detectSystemDarkTheme,
+  detectSystemPalette,
   getThemeButtonMeta,
   nextThemePreference,
   parseThemePreference,
   resolveIsDarkTheme,
+  subscribeSystemPalette,
   subscribeSystemTheme,
   syncAndroidThemeBridge,
 } from './utils/theme';
@@ -315,6 +317,9 @@ export default function App() {
     parseThemePreference(readStorage(THEME_MODE_STORAGE_KEY))
   );
   const [systemIsDark, setSystemIsDark] = useState<boolean>(() => detectSystemDarkTheme());
+  const [systemPalette, setSystemPalette] = useState<AndroidSystemPalette | null>(() =>
+    detectSystemPalette()
+  );
   const isDark = resolveIsDarkTheme(themePreference, systemIsDark);
   const themeMountedRef = useRef(false);
   const themeButtonMeta = useMemo(
@@ -382,19 +387,11 @@ export default function App() {
     canRedo: false,
   });
 
-  const iconDownloadRef = useRef<(() => void) | null>(null);
   const iconHistoryRef = useRef<HistoryHandler | null>(null);
-  const dockDownloadRef = useRef<(() => void) | null>(null);
   const dockHistoryRef = useRef<HistoryHandler | null>(null);
 
-  const registerIconDownload = useCallback((fn: (() => void) | null) => {
-    iconDownloadRef.current = fn;
-  }, []);
   const registerIconHistory = useCallback((h: HistoryHandler | null) => {
     iconHistoryRef.current = h;
-  }, []);
-  const registerDockDownload = useCallback((fn: (() => void) | null) => {
-    dockDownloadRef.current = fn;
   }, []);
   const registerDockHistory = useCallback((h: HistoryHandler | null) => {
     dockHistoryRef.current = h;
@@ -403,7 +400,7 @@ export default function App() {
   const [settings, setSettings] = useState<CoverSettings>(loadInitialSettings);
   const [items, setItems] = useState<CoverItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<SidebarTabId>('covers');
+  const [activeTab, setActiveTab] = useState<SidebarTabId>('background');
   const [mobileSheetTab, setMobileSheetTab] = useState<SidebarTabId | null>(null);
   const [scope, setScope] = useState<'all' | 'selected'>('all');
   const [exportOptions, setExportOptions] = useState<ExportOptions>(DEFAULT_EXPORT_OPTIONS);
@@ -529,19 +526,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    return subscribeSystemTheme((nextDark) => {
+    const unsubTheme = subscribeSystemTheme((nextDark) => {
       setSystemIsDark(nextDark);
     });
+    const unsubPalette = subscribeSystemPalette((nextPalette) => {
+      setSystemPalette(nextPalette);
+    });
+    return () => {
+      unsubTheme();
+      unsubPalette();
+    };
   }, []);
 
   useEffect(() => {
     const animate = themeMountedRef.current;
     themeMountedRef.current = true;
-    applyDocumentTheme(isDark, animate);
+    applyDocumentTheme(isDark, animate, systemPalette);
     writeStorage(THEME_MODE_STORAGE_KEY, themePreference);
     writeStorage(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
     syncAndroidThemeBridge(themePreference, isDark);
-  }, [isDark, themePreference]);
+  }, [isDark, themePreference, systemPalette]);
 
   useEffect(() => {
     if (!helpOpen) return;
@@ -999,22 +1003,7 @@ export default function App() {
 
   const handleResetSection = useCallback(
     (tab: SidebarTabId) => {
-      if (tab === 'covers') {
-        handleUpdateSettings({
-          aspectRatio: DEFAULT_COVER_SETTINGS.aspectRatio,
-          shapeMode: DEFAULT_COVER_SETTINGS.shapeMode,
-          showNum: DEFAULT_COVER_SETTINGS.showNum,
-          showSubtitle: DEFAULT_COVER_SETTINGS.showSubtitle,
-          showSideLines: DEFAULT_COVER_SETTINGS.showSideLines,
-          showDash: DEFAULT_COVER_SETTINGS.showDash,
-          showDot: DEFAULT_COVER_SETTINGS.showDot,
-          logoMode: DEFAULT_COVER_SETTINGS.logoMode,
-          waveStyle: DEFAULT_COVER_SETTINGS.waveStyle,
-          wavePos: DEFAULT_COVER_SETTINGS.wavePos,
-          logoScale: DEFAULT_COVER_SETTINGS.logoScale,
-          logoOpacity: DEFAULT_COVER_SETTINGS.logoOpacity,
-        });
-      } else if (tab === 'background') {
+      if (tab === 'background') {
         lockedPaletteRef.current = null;
         lockedCompSeedRef.current = null;
         handleUpdateSettings(
@@ -1050,6 +1039,18 @@ export default function App() {
         });
       } else if (tab === 'effects') {
         handleUpdateSettings({
+          aspectRatio: DEFAULT_COVER_SETTINGS.aspectRatio,
+          shapeMode: DEFAULT_COVER_SETTINGS.shapeMode,
+          showNum: DEFAULT_COVER_SETTINGS.showNum,
+          showSubtitle: DEFAULT_COVER_SETTINGS.showSubtitle,
+          showSideLines: DEFAULT_COVER_SETTINGS.showSideLines,
+          showDash: DEFAULT_COVER_SETTINGS.showDash,
+          showDot: DEFAULT_COVER_SETTINGS.showDot,
+          logoMode: DEFAULT_COVER_SETTINGS.logoMode,
+          waveStyle: DEFAULT_COVER_SETTINGS.waveStyle,
+          wavePos: DEFAULT_COVER_SETTINGS.wavePos,
+          logoScale: DEFAULT_COVER_SETTINGS.logoScale,
+          logoOpacity: DEFAULT_COVER_SETTINGS.logoOpacity,
           showLiquidGlass: DEFAULT_COVER_SETTINGS.showLiquidGlass,
           glassEdge: DEFAULT_COVER_SETTINGS.glassEdge,
           glassWave: DEFAULT_COVER_SETTINGS.glassWave,
@@ -2127,7 +2128,7 @@ export default function App() {
         className="fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)]/92 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
         <div className="max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[46px] md:min-h-[56px] lg:min-h-[60px] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 lg:gap-4 shrink-0">
+          <div className="flex items-center gap-3 lg:gap-4 min-w-0">
             <span className="text-[15px] md:text-base lg:text-lg font-bold tracking-tight text-[var(--cs-text)] whitespace-nowrap shrink-0">
               Cover Studio
             </span>
@@ -2136,7 +2137,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Режим студии"
-              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-0.5"
+              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-0.5 shrink-0"
             >
               {(
                 [
@@ -2169,37 +2170,56 @@ export default function App() {
             </div>
           </div>
 
-          {/* Desktop Toolbar */}
-          <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-xs font-medium text-[var(--cs-text-muted)]" aria-label="Инструменты студии">
+          {/* Header Right Toolbar (Help, Undo, Redo, Grid in Covers, Theme) */}
+          <nav
+            aria-label="Инструменты студии"
+            className="flex items-center gap-1 md:gap-1.5 text-xs font-medium text-[var(--cs-text-muted)] shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setHelpOpen((open) => !open)}
+              aria-label="Справка по текущему режиму"
+              aria-expanded={helpOpen}
+              aria-haspopup="dialog"
+              className="md:hidden min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] transition-colors shrink-0"
+            >
+              <span className="w-5 h-5 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center text-[11px] font-bold leading-none">
+                ?
+              </span>
+            </button>
             <button
               type="button"
               disabled={!activeHistoryStatus.canUndo}
               onClick={handleGlobalUndo}
               aria-label="Шаг назад"
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+              title="Назад"
+              className="min-h-[34px] min-w-[34px] md:min-h-[38px] px-1.5 sm:px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
             >
-              <Undo2 className="w-4 h-4" />
-              <span>Назад</span>
+              <Undo2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Назад</span>
             </button>
             <button
               type="button"
               disabled={!activeHistoryStatus.canRedo}
               onClick={handleGlobalRedo}
               aria-label="Шаг вперёд"
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+              title="Вперёд"
+              className="min-h-[34px] min-w-[34px] md:min-h-[38px] px-1.5 sm:px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
             >
-              <Redo2 className="w-4 h-4" />
-              <span>Вперёд</span>
+              <Redo2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Вперёд</span>
             </button>
             {studioMode === 'covers' && (
               <button
                 type="button"
                 disabled={!items.length}
                 onClick={() => setGridOpen(true)}
-                className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
+                aria-label="Открыть сетку 3×3"
+                title="Сетка"
+                className="min-h-[34px] min-w-[34px] md:min-h-[38px] px-1.5 sm:px-2.5 rounded-lg inline-flex items-center justify-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap shrink-0"
               >
-                <Grid className="w-4 h-4" />
-                <span>Сетка</span>
+                <Grid className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Сетка</span>
               </button>
             )}
             <button
@@ -2209,7 +2229,7 @@ export default function App() {
               onClick={handleCycleTheme}
               aria-label={themeButtonMeta.ariaLabel}
               title={themeButtonMeta.title}
-              className="min-h-[38px] px-2.5 rounded-lg inline-flex items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex min-h-[38px] px-2.5 rounded-lg items-center gap-1.5 hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors whitespace-nowrap shrink-0"
             >
               {themePreference === 'system' ? (
                 <Monitor className="w-4 h-4" />
@@ -2220,22 +2240,6 @@ export default function App() {
               )}
               <span>{themeButtonMeta.label}</span>
             </button>
-          </nav>
-
-          {/* Header Right CTA */}
-          <div className="flex items-center gap-1 md:gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setHelpOpen((open) => !open)}
-              aria-label="Справка по текущему режиму"
-              aria-expanded={helpOpen}
-              aria-haspopup="dialog"
-              className="md:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] transition-colors"
-            >
-              <span className="w-5 h-5 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-[11px] font-bold leading-none">
-                ?
-              </span>
-            </button>
             <button
               type="button"
               data-testid="theme-toggle-mobile"
@@ -2243,7 +2247,7 @@ export default function App() {
               onClick={handleCycleTheme}
               aria-label={themeButtonMeta.ariaLabel}
               title={themeButtonMeta.title}
-              className="md:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors"
+              className="md:hidden min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors shrink-0"
             >
               {themePreference === 'system' ? (
                 <Monitor className="w-4 h-4" />
@@ -2253,42 +2257,11 @@ export default function App() {
                 <Sun className="w-4 h-4" />
               )}
             </button>
-
-            {studioMode === 'covers' ? (
-              <button
-                type="button"
-                disabled={!items.length || isZipping}
-                onClick={handleDownloadZip}
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{isZipping ? 'ZIP…' : 'Скачать ZIP'}</span>
-              </button>
-            ) : studioMode === 'icons' ? (
-              <button
-                type="button"
-                onClick={() => iconDownloadRef.current?.()}
-                aria-label="Скачать иконку PNG"
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Скачать PNG</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => dockDownloadRef.current?.()}
-                className="min-h-[36px] md:min-h-[38px] px-3.5 lg:px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Скачать ZIP</span>
-              </button>
-            )}
-          </div>
+          </nav>
         </div>
 
-        {/* Mobile 3-mode Switcher + Undo/Redo Bar */}
-        <div className="md:hidden px-3 pb-1.5 space-y-1">
+        {/* Mobile 3-mode Switcher */}
+        <div className="md:hidden px-3 pb-1.5">
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
@@ -2323,41 +2296,6 @@ export default function App() {
               );
             })}
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!activeHistoryStatus.canUndo}
-              onClick={handleGlobalUndo}
-              aria-label="Отменить действие"
-              className="flex-1 min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap"
-            >
-              <Undo2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Назад</span>
-            </button>
-            <button
-              type="button"
-              disabled={!activeHistoryStatus.canRedo}
-              onClick={handleGlobalRedo}
-              aria-label="Повторить действие"
-              className="flex-1 min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors whitespace-nowrap"
-            >
-              <Redo2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Вперёд</span>
-            </button>
-            {studioMode === 'covers' && (
-              <button
-                type="button"
-                disabled={!items.length}
-                onClick={() => setGridOpen(true)}
-                aria-label="Открыть сетку 3×3"
-                className="min-h-[32px] px-2.5 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--cs-text)] disabled:opacity-35 transition-colors shrink-0"
-              >
-                <Grid className="w-3.5 h-3.5" />
-                <span>Сетка</span>
-              </button>
-            )}
-          </div>
         </div>
       </header>
 
@@ -2377,7 +2315,7 @@ export default function App() {
           >
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--cs-border-subtle)]">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center text-xs font-bold shrink-0">
                   ?
                 </span>
                 <h2
@@ -2403,29 +2341,29 @@ export default function App() {
 
             {studioMode === 'covers' ? (
               <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
-                <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
-                <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
+                <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> нажмите «+ Новая» на нижней панели или загрузите свои фотографии и выберите градиент в разделе «Фон».</li>
+                <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> меняйте цвета, эффекты, форму, макет, логотип и текст в разделах «Фон», «Эффекты» и «Текст».</li>
                 <li><strong className="text-[var(--cs-text)]">Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
                 <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
               </ol>
             ) : studioMode === 'icons' ? (
               <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
                 <li><strong className="text-[var(--cs-text)]">Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
-                <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
+                <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Картинка» и «Форма» задайте слои, отступы, форму и блик.</li>
                 <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
               </ol>
             ) : (
               <ol className="pt-3 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside">
-                <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
-                <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
-                <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
+                <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и настройте прозрачность, цвет или фото.</li>
+                <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон сцены, а в «Иконке» настройте цвет, прозрачность, форму и PNG-слой.</li>
+                <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели для скачивания PNG или ZIP-набора.</li>
               </ol>
             )}
 
             <button
               type="button"
               onClick={() => setHelpOpen(false)}
-              className="mt-4 w-full min-h-[40px] rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-xs font-semibold transition-colors shadow-xs"
+              className="mt-4 w-full min-h-[40px] rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-xs font-semibold transition-colors shadow-xs"
             >
               Понятно
             </button>
@@ -2434,10 +2372,10 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(132px+env(safe-area-inset-top))] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-[calc(40px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(var(--cs-header-h,92px)+10px)] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom,0px))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
         <details className="hidden md:block mb-4 group rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] transition-colors">
           <summary className="min-h-11 px-4 flex items-center gap-2.5 cursor-pointer list-none text-sm font-semibold text-[var(--cs-text)] [&::-webkit-details-marker]:hidden">
-            <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-xs">?</span>
+            <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center text-xs font-bold shrink-0 shadow-xs">?</span>
             <span className="flex-1">
               {studioMode === 'covers' ? 'Как создать обложки?' : studioMode === 'icons' ? 'Как сделать иконку?' : 'Как оформить док-бар?'}
             </span>
@@ -2445,22 +2383,22 @@ export default function App() {
           </summary>
           {studioMode === 'covers' ? (
             <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
-              <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> откройте раздел «Обложки» в нижней панели и загрузите фото или создайте градиент.</li>
-              <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> выберите быстрый стиль, включайте слои оформления и меняйте параметры в разделах «Фон», «Текст» и «Эффекты».</li>
+              <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> создайте новую обложку, загрузите свои фотографии или настройте живой градиент в разделе «Фон».</li>
+              <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> меняйте форму, элементы макета, логотип, 3D-слои, эффекты и типографику в разделах «Фон», «Эффекты» и «Текст».</li>
               <li><strong className="text-[var(--cs-text)]">Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
               <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
             </ol>
           ) : studioMode === 'icons' ? (
             <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
               <li><strong className="text-[var(--cs-text)]">Выберите фон:</strong> откройте «Фон» и задайте цвет, градиент или фотографию.</li>
-              <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Форма», «Подложка» и «Картинка» задайте внешний вид.</li>
-              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на нижней панели и выберите нужный формат PNG.</li>
+              <li><strong className="text-[var(--cs-text)]">Настройте значок:</strong> в разделах «Картинка» и «Форма» задайте слои, отступы, форму и блик.</li>
+              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на панели справа и выберите нужный формат PNG.</li>
             </ol>
           ) : (
             <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
-              <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и задайте стекло, панель или градиент.</li>
-              <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон, а в «Иконке» настройте значок.</li>
-              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> нажмите «Скачать ZIP» вверху или сохраните PNG под предпросмотром и в разделе «Сохранить».</li>
+              <li><strong className="text-[var(--cs-text)]">Выберите стиль:</strong> откройте «Док-бар» и настройте прозрачность, цвет или фото.</li>
+              <li><strong className="text-[var(--cs-text)]">Добавьте оформление:</strong> в «Обоях» выберите фон сцены, а в «Иконке» настройте цвет, прозрачность, форму и PNG-слой.</li>
+              <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> откройте раздел «Сохранить» на панели справа для скачивания PNG или ZIP-набора.</li>
             </ol>
           )}
         </details>
@@ -2473,7 +2411,6 @@ export default function App() {
             <Suspense fallback={<EditorModeSkeleton mode="icons" />}>
               <IconEditor
                 onToast={pushToast}
-                onRegisterDownload={registerIconDownload}
                 onRegisterHistory={registerIconHistory}
                 onHistoryChange={setIconHistoryStatus}
               />
@@ -2489,7 +2426,6 @@ export default function App() {
             <Suspense fallback={<EditorModeSkeleton mode="dock" />}>
               <DockEditor
                 onToast={pushToast}
-                onRegisterDownload={registerDockDownload}
                 onRegisterHistory={registerDockHistory}
                 onHistoryChange={setDockHistoryStatus}
               />
@@ -2532,7 +2468,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleAddGradient}
-                      className="w-full min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-[#ec4899] via-[#7c3aed] to-[#2563eb] hover:brightness-110 active:scale-[0.98] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-md shadow-violet-600/25 transition-all whitespace-nowrap"
+                      className="w-full min-h-[46px] px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] active:scale-[0.98] text-[var(--cs-accent-fg)] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-all whitespace-nowrap"
                     >
                       <Sparkles className="w-4 h-4 shrink-0" />
                       <span>Создать градиент</span>
@@ -2673,7 +2609,7 @@ export default function App() {
         aria-label="Наверх"
         title="Наверх"
         tabIndex={showScrollTop && !mobileSheetTab && !gridOpen ? 0 : -1}
-        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)]/92 backdrop-blur-md text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-white active:scale-95 flex items-center justify-center transition-all duration-200 ${
+        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)]/92 backdrop-blur-md text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-[var(--cs-accent-fg)] active:scale-95 flex items-center justify-center transition-all duration-200 ${
           showScrollTop && !mobileSheetTab && !gridOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-3 pointer-events-none'
@@ -2681,63 +2617,6 @@ export default function App() {
       >
         <ArrowUp className="w-5 h-5" />
       </button>
-
-      {/* Mobile Covers Bottom Navigation */}
-      {studioMode === 'covers' && (
-        <nav
-          aria-label="Мобильная навигация"
-          className={`${MOBILE_NAV_BAR} grid-cols-6`}
-        >
-          {COVER_SIDEBAR_TABS.map((t) => {
-            const Icon = t.icon;
-            const active = mobileSheetTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  if (mobileSheetTab === t.id) {
-                    setMobileSheetTab(null);
-                  } else {
-                    setActiveTab(t.id);
-                    setMobileSheetTab(t.id);
-                  }
-                }}
-                aria-expanded={active}
-                className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  active
-                    ? 'text-[var(--cs-accent-text)]'
-                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-                }`}
-              >
-                <span className="h-5 flex items-center justify-center shrink-0">
-                  <Icon className="w-[18px] h-[18px]" />
-                </span>
-                <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
-                  {t.label}
-                </span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            disabled={items.length >= MAX_COVERS}
-            onClick={() => {
-              setMobileSheetTab(null);
-              void handleAddGradient();
-            }}
-            aria-label="Добавить новую обложку"
-            className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
-          >
-            <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            </span>
-            <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
-              Новая
-            </span>
-          </button>
-        </nav>
-      )}
 
       {/* Mobile Covers Split-Screen Sheet with Pinned Live Cover Preview */}
       <MobileBottomSheet
@@ -2826,6 +2705,94 @@ export default function App() {
             />
           </Suspense>
         </div>
+      )}
+
+      {/* Mobile Covers Bottom Navigation */}
+      {studioMode === 'covers' && (
+        <nav
+          aria-label="Мобильная навигация"
+          className={`${MOBILE_NAV_BAR} grid-cols-5`}
+        >
+          {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
+            const Icon = t.icon;
+            const active = mobileSheetTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  if (mobileSheetTab === t.id) {
+                    setMobileSheetTab(null);
+                  } else {
+                    setActiveTab(t.id);
+                    setMobileSheetTab(t.id);
+                  }
+                }}
+                aria-expanded={active}
+                className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                  active
+                    ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
+                }`}
+              >
+                <span className="h-5 flex items-center justify-center shrink-0">
+                  <Icon className="w-[18px] h-[18px]" />
+                </span>
+                <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
+                  {t.label}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={items.length >= MAX_COVERS}
+            onClick={() => {
+              setMobileSheetTab(null);
+              void handleAddGradient();
+            }}
+            aria-label="Добавить новую обложку"
+            className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
+          >
+            <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            </span>
+            <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
+              Новая
+            </span>
+          </button>
+          {COVER_SIDEBAR_TABS.slice(2).map((t) => {
+            const Icon = t.icon;
+            const active = mobileSheetTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  if (mobileSheetTab === t.id) {
+                    setMobileSheetTab(null);
+                  } else {
+                    setActiveTab(t.id);
+                    setMobileSheetTab(t.id);
+                  }
+                }}
+                aria-expanded={active}
+                className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                  active
+                    ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
+                }`}
+              >
+                <span className="h-5 flex items-center justify-center shrink-0">
+                  <Icon className="w-[18px] h-[18px]" />
+                </span>
+                <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
+                  {t.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
       )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

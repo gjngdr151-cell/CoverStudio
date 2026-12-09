@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import {
   Image as ImageIcon,
   Palette,
@@ -9,28 +8,15 @@ import {
 import type {
   DockBarBgMode,
   DockBarStyleSettings,
-  DockGlassMode,
-  DockPanelGroupId,
-  DockPanelPresetId,
   DockSettings,
-  ReferenceGradientConfig,
 } from '../types/studio';
-import {
-  DOCK_CAPSULE_RADIUS_PRESETS,
-  DOCK_GLASS_TINTS,
-  DOCK_PANEL_GROUPS,
-  DOCK_PANEL_PRESETS,
-  renderProceduralDockPanel,
-} from '../utils/dockRenderer';
-import { ICON_SOLID_SWATCHES } from '../utils/iconRenderer';
-import { LIVE_GRADIENT_PRESETS } from '../utils/presets';
+import { DOCK_CAPSULE_RADIUS_PRESETS } from '../utils/dockRenderer';
 import {
   BTN_SECONDARY,
   CARD_INSET,
   DESKTOP_TAB_TRACK,
   getOptionChipClass,
   getSubTabClass,
-  scheduleLiveThumbRender,
 } from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
@@ -48,20 +34,17 @@ interface DockBarPanelProps {
   settings: DockSettings;
   activeSubTab: DockBarSubTab;
   onSubTabChange: (tab: DockBarSubTab) => void;
-  isPanelOpen: boolean;
   barBgPhotoImg: HTMLImageElement | null;
   barBgPhotoName: string;
   onCommitSettings: (patch: Partial<DockSettings>) => void;
   onCommitBarStyle: (patch: Partial<DockBarStyleSettings>) => void;
-  onApplyPanelPreset: (presetId: DockPanelPresetId) => void;
-  onApplyGlassPreset: (mode: DockGlassMode) => void;
   onResetBarStyle: () => void;
   onPickBarBgPhoto: () => void;
   onClearBarBgPhoto: () => void;
 }
 
 const SUB_TABS: { id: DockBarSubTab; label: string; icon: typeof Palette }[] = [
-  { id: 'style', label: 'Стили / Панели', icon: Palette },
+  { id: 'style', label: 'Стили док-бара', icon: Palette },
   { id: 'shape', label: 'Форма и свет', icon: Shapes },
 ];
 
@@ -69,78 +52,19 @@ export function DockBarPanel({
   settings,
   activeSubTab,
   onSubTabChange,
-  isPanelOpen,
   barBgPhotoImg,
   barBgPhotoName,
   onCommitSettings,
   onCommitBarStyle,
-  onApplyPanelPreset,
-  onApplyGlassPreset,
   onResetBarStyle,
   onPickBarBgPhoto,
   onClearBarBgPhoto,
 }: DockBarPanelProps) {
-  const thumbCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
-  const panelThumbRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
-  const [activeGroup, setActiveGroup] = useState<'all' | DockPanelGroupId>('all');
   const barStyle = settings.barStyle;
   const borderWidth = Number.isFinite(settings.borderWidth)
     ? Math.max(0, Math.min(8, settings.borderWidth))
     : 2;
-
-  useEffect(() => {
-    if (!isPanelOpen || activeSubTab !== 'style' || barStyle.bgMode !== 'panel') return;
-    for (const preset of DOCK_PANEL_PRESETS) {
-      const c = panelThumbRefs.current[preset.id];
-      if (!c) continue;
-      const w = 160;
-      const h = 50;
-      if (c.width !== w || c.height !== h) {
-        c.width = w;
-        c.height = h;
-      }
-      const ctx = c.getContext('2d');
-      if (!ctx) continue;
-      // Draw rich subtle preview backdrop so glass/translucency differences are immediately clear
-      const bg = ctx.createLinearGradient(0, 0, w, h);
-      bg.addColorStop(0, '#0f2744');
-      bg.addColorStop(0.5, '#d94c7a');
-      bg.addColorStop(1, '#3b577c');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-      renderProceduralDockPanel({
-        ctx,
-        boxX: 8,
-        boxY: 8,
-        boxW: w - 16,
-        boxH: h - 16,
-        radius: Math.round((preset.harmony.capsuleRadius / 224) * (h - 16)),
-        panelId: preset.id,
-        opacityPct: 100,
-        rimWidth: preset.harmony.borderWidth,
-        highQuality: false,
-      });
-    }
-  }, [isPanelOpen, activeSubTab, barStyle.bgMode, activeGroup]);
-
-  useEffect(() => {
-    const visible = isPanelOpen && activeSubTab === 'style' && barStyle.bgMode === 'live';
-    return scheduleLiveThumbRender(visible, barStyle.referenceGradient, thumbCanvasRefs.current);
-  }, [
-    isPanelOpen,
-    activeSubTab,
-    barStyle.bgMode,
-    barStyle.referenceGradient.style,
-    barStyle.referenceGradient.colors[0],
-    barStyle.referenceGradient.colors[1],
-    barStyle.referenceGradient.colors[2],
-    barStyle.referenceGradient.softness,
-    barStyle.referenceGradient.intensity,
-  ]);
-
-  const updateRefGradient = (cfg: ReferenceGradientConfig) => {
-    onCommitBarStyle({ referenceGradient: cfg, bgMode: 'live' });
-  };
+  const isPhotoMode = barStyle.bgMode === 'photo';
 
   return (
     <div className="space-y-4">
@@ -170,26 +94,36 @@ export function DockBarPanel({
 
       {activeSubTab === 'style' && (
         <>
+          <div className={`${CARD_INSET} p-3`}>
+            <RangeSlider
+              id="dock-bar-opacity"
+              label="Прозрачность док-бара"
+              value={barStyle.barOpacity ?? 100}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              onChange={(v) => onCommitBarStyle({ barOpacity: v })}
+            />
+          </div>
+
           <section className="space-y-2">
             <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Стиль док-бара
             </h3>
-            <div className="grid grid-cols-6 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {[
-                { id: 'glass', label: 'Стекло', span: 'col-span-3' },
-                { id: 'panel', label: 'Стили (13)', span: 'col-span-3' },
-                { id: 'live', label: 'Градиент', span: 'col-span-2' },
-                { id: 'solid', label: 'Однотонный', span: 'col-span-2' },
-                { id: 'photo', label: 'Фото', span: 'col-span-2' },
+                { id: 'solid' as const, label: 'Однотонный' },
+                { id: 'photo' as const, label: 'Фото' },
               ].map((m) => {
-                const active = barStyle.bgMode === m.id;
+                const active = m.id === 'photo' ? isPhotoMode : !isPhotoMode;
                 return (
                   <button
                     key={m.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => onCommitBarStyle({ bgMode: m.id as DockBarBgMode })}
-                    className={`${m.span} min-h-[36px] px-2 text-xs font-semibold whitespace-nowrap ${getOptionChipClass(
+                    onClick={() => onCommitBarStyle({ bgMode: m.id })}
+                    className={`min-h-[36px] px-2 text-xs font-semibold whitespace-nowrap ${getOptionChipClass(
                       active
                     )}`}
                   >
@@ -200,356 +134,8 @@ export function DockBarPanel({
             </div>
           </section>
 
-          {barStyle.bgMode === 'glass' && (
-            <>
-              <section className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-semibold text-[var(--cs-text)]">
-                    Режим стекла
-                  </h4>
-                  <span className="text-[11px] text-[var(--cs-text-muted)]">
-                    {settings.mode === 'liquid' ? 'iOS 26–27' : 'Матовый режим'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'liquid', label: 'Жидкое стекло', sub: 'Линза и преломление' },
-                    { id: 'blur', label: 'Матовый режим', sub: 'Классическая дымка' },
-                  ].map((m) => {
-                    const active = settings.mode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onApplyGlassPreset(m.id as DockGlassMode)}
-                        className={`min-h-[52px] px-3 py-2 text-left min-w-0 ${getOptionChipClass(active)}`}
-                      >
-                        <div className="text-xs font-semibold leading-tight truncate">
-                          {m.label}
-                        </div>
-                        <div className="text-[10px] opacity-75 mt-0.5 truncate">{m.sub}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <hr className="border-[var(--cs-border)]" />
-
-              <section className="space-y-3.5">
-                <RangeSlider
-                  id="dock-density"
-                  label="Прозрачность / Плотность"
-                  value={settings.density}
-                  min={0}
-                  max={100}
-                  unit="%"
-                  hints={['Прозрачный (стекло)', 'Плотный матовый']}
-                  onChange={(v) => onCommitSettings({ density: v })}
-                />
-                <RangeSlider
-                  id="dock-blur"
-                  label="Размытие стекла док-бара"
-                  value={settings.blur}
-                  min={0}
-                  max={45}
-                  unit="px"
-                  hints={['0 px (Чёткая линза)', '45 px (Сильное размытие)']}
-                  onChange={(v) => onCommitSettings({ blur: v })}
-                />
-                <details className={`${CARD_INSET} p-3`}>
-                  <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Дополнительно: объёмный блик</summary>
-                  <div className="pt-3">
-                    <RangeSlider id="dock-highlight" label="Объёмный блик линзы" value={settings.highlight} min={0} max={100} unit="%" hints={['Плоский (без бликов)', 'Сильный объём']} onChange={(v) => onCommitSettings({ highlight: v })} />
-                  </div>
-                </details>
-              </section>
-
-              <hr className="border-[var(--cs-border)]" />
-
-              <section className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="dock-tint-color"
-                    className="text-xs font-semibold text-[var(--cs-text)]"
-                  >
-                    Оттенок стекла
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
-                      {settings.colorHex}
-                    </span>
-                    <input
-                      id="dock-tint-color"
-                      type="color"
-                      value={settings.colorHex}
-                      onChange={(e) => onCommitSettings({ colorHex: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-6 gap-1.5">
-                  {DOCK_GLASS_TINTS.map((tint) => {
-                    const active = settings.colorHex.toLowerCase() === tint.hex.toLowerCase();
-                    return (
-                      <button
-                        key={tint.hex}
-                        type="button"
-                        title={tint.name}
-                        aria-label={tint.name}
-                        onClick={() => onCommitSettings({ colorHex: tint.hex })}
-                        className={`h-8 rounded-lg border transition-all flex items-center justify-center ${
-                          active
-                            ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)] scale-[1.03]'
-                            : 'border-[var(--cs-border-strong)] hover:scale-[1.03]'
-                        }`}
-                        style={{ backgroundColor: tint.hex }}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            </>
-          )}
-
-          {barStyle.bgMode === 'panel' && (
-            <div className="space-y-3.5">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--cs-text)]">
-                    Программные стили
-                  </span>
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label="Направления стилей док-бара"
-                  className="flex flex-wrap gap-1"
-                >
-                  {([{ id: 'all', label: 'Все' }, ...DOCK_PANEL_GROUPS] as const).map((g) => {
-                    const selected = activeGroup === g.id;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => setActiveGroup(g.id)}
-                        className={`min-h-[30px] px-2.5 text-[11px] font-medium whitespace-nowrap ${getOptionChipClass(
-                          selected
-                        )}`}
-                      >
-                        {g.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {DOCK_PANEL_PRESETS.filter(
-                    (preset) => activeGroup === 'all' || preset.group === activeGroup
-                  ).map((preset) => {
-                    const active = barStyle.panelId === preset.id;
-                    const groupLabel =
-                      DOCK_PANEL_GROUPS.find((g) => g.id === preset.group)?.label ?? '';
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onApplyPanelPreset(preset.id)}
-                        className={`p-2 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
-                      >
-                        <canvas
-                          ref={(el) => {
-                            panelThumbRefs.current[preset.id] = el;
-                          }}
-                          width={160}
-                          height={50}
-                          aria-hidden="true"
-                          className="w-full h-[36px] rounded-lg object-cover border border-black/10 dark:border-white/10"
-                        />
-                        <div className="min-w-0 w-full">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-semibold truncate">
-                              {preset.label}
-                            </span>
-                            {activeGroup === 'all' && (
-                              <span className="text-[9px] font-medium text-[var(--cs-text-muted)] shrink-0">
-                                {groupLabel}
-                              </span>
-                            )}
-                          </div>
-                          <span className="block text-[10px] text-[var(--cs-text-muted)] leading-tight truncate">
-                            {preset.sub}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <hr className="border-[var(--cs-border)]" />
-
-              <RangeSlider
-                id="dock-panel-opacity"
-                label="Плотность панели"
-                value={barStyle.panelOpacity}
-                min={30}
-                max={200}
-                unit="%"
-                hints={['Воздушная (30%)', 'Усиленная (200%)']}
-                onChange={(v) => onCommitBarStyle({ panelOpacity: v })}
-              />
-              <RangeSlider
-                id="dock-panel-blur"
-                label="Размытие превью обоев"
-                value={settings.blur}
-                min={0}
-                max={45}
-                unit="px"
-                onChange={(v) => onCommitSettings({ blur: v })}
-              />
-
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={barStyle.panelTintEnabled}
-                    onChange={(e) => onCommitBarStyle({ panelTintEnabled: e.target.checked })}
-                    className="w-4 h-4 accent-[var(--cs-accent)]"
-                  />
-                  <span>Тонировать панель в цвет</span>
-                </label>
-                {barStyle.panelTintEnabled && (
-                  <input
-                    type="color"
-                    aria-label="Цвет тонировки панели док-бара"
-                    value={barStyle.panelTintColor}
-                    onChange={(e) => onCommitBarStyle({ panelTintColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                  />
-                )}
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={barStyle.panelExtraBorder}
-                  onChange={(e) => onCommitBarStyle({ panelExtraBorder: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--cs-accent)]"
-                />
-                <span>Дополнительная обводка ({borderWidth}px)</span>
-              </label>
-            </div>
-          )}
-
-          {barStyle.bgMode === 'live' && (
+          {!isPhotoMode && (
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                {LIVE_GRADIENT_PRESETS.map((preset) => {
-                  const active = barStyle.referenceGradient.style === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        updateRefGradient({
-                          style: preset.id,
-                          colors: [...preset.defaults],
-                          softness: barStyle.referenceGradient.softness,
-                          intensity: barStyle.referenceGradient.intensity,
-                        })
-                      }
-                      className={`p-1.5 text-left flex flex-col gap-1.5 min-w-0 ${getOptionChipClass(active)}`}
-                    >
-                      <canvas
-                        ref={(el) => {
-                          thumbCanvasRefs.current[preset.id] = el;
-                        }}
-                        width={96}
-                        height={96}
-                        className="w-full h-11 rounded-lg block object-cover"
-                      />
-                      <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
-                        {preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((lbl, idx) => (
-                  <label
-                    key={lbl}
-                    className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]"
-                  >
-                    <input
-                      type="color"
-                      value={barStyle.referenceGradient.colors[idx]}
-                      onChange={(e) => {
-                        const colors = [...barStyle.referenceGradient.colors] as [
-                          string,
-                          string,
-                          string,
-                        ];
-                        colors[idx] = e.target.value;
-                        updateRefGradient({ ...barStyle.referenceGradient, colors });
-                      }}
-                      className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                    />
-                    <span>{lbl}</span>
-                  </label>
-                ))}
-              </div>
-
-              <RangeSlider
-                id="dock-bar-grad-soft"
-                label="Плавность"
-                value={barStyle.referenceGradient.softness}
-                min={20}
-                max={100}
-                unit="%"
-                onChange={(v) => updateRefGradient({ ...barStyle.referenceGradient, softness: v })}
-              />
-              <RangeSlider
-                id="dock-bar-grad-int"
-                label="Свечение"
-                value={barStyle.referenceGradient.intensity}
-                min={50}
-                max={150}
-                unit="%"
-                onChange={(v) => updateRefGradient({ ...barStyle.referenceGradient, intensity: v })}
-              />
-            </div>
-          )}
-
-          {barStyle.bgMode === 'solid' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-4 gap-2">
-                {ICON_SOLID_SWATCHES.map((sw) => {
-                  const active = barStyle.solidColor.toLowerCase() === sw.hex.toLowerCase();
-                  return (
-                    <button
-                      key={sw.hex}
-                      type="button"
-                      onClick={() => onCommitBarStyle({ solidColor: sw.hex })}
-                      className={`p-1.5 flex flex-col items-center gap-1 min-w-0 ${getOptionChipClass(active)}`}
-                    >
-                      <span
-                        className="w-7 h-7 rounded-lg border border-black/15 dark:border-white/15"
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                      <span className="text-[10px] font-medium truncate max-w-full">
-                        {sw.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
               <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
                 <span className="font-medium">Свой цвет док-бара</span>
                 <div className="flex items-center gap-2">
@@ -576,7 +162,7 @@ export function DockBarPanel({
             </div>
           )}
 
-          {barStyle.bgMode === 'photo' && (
+          {isPhotoMode && (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <button
@@ -637,44 +223,42 @@ export function DockBarPanel({
 
       {activeSubTab === 'shape' && (
         <>
-          {barStyle.bgMode !== 'panel' && (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-[var(--cs-text)]">
-                  Форма капсулы
-                </h3>
-                <span className="text-[11px] font-mono text-[var(--cs-text-muted)]">
-                  R{barStyle.capsuleRadius}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {DOCK_CAPSULE_RADIUS_PRESETS.map((opt) => {
-                  const active = barStyle.capsuleRadius === opt.radius;
-                  return (
-                    <button
-                      key={opt.radius}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onCommitBarStyle({ capsuleRadius: opt.radius })}
-                      className={`min-h-[38px] px-2 py-1.5 text-center ${getOptionChipClass(active)}`}
-                    >
-                      <div className="text-[11px] font-semibold leading-tight">{opt.label}</div>
-                      <div className="text-[10px] opacity-70">R{opt.radius}</div>
-                    </button>
-                  );
-                })}
-              </div>
-              <RangeSlider
-                id="dock-bar-radius"
-                label="Скругление углов"
-                value={barStyle.capsuleRadius}
-                min={0}
-                max={112}
-                unit="px"
-                onChange={(v) => onCommitBarStyle({ capsuleRadius: v })}
-              />
-            </section>
-          )}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-[var(--cs-text)]">
+                Форма капсулы
+              </h3>
+              <span className="text-[11px] font-mono text-[var(--cs-text-muted)]">
+                R{barStyle.capsuleRadius}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {DOCK_CAPSULE_RADIUS_PRESETS.map((opt) => {
+                const active = barStyle.capsuleRadius === opt.radius;
+                return (
+                  <button
+                    key={opt.radius}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onCommitBarStyle({ capsuleRadius: opt.radius })}
+                    className={`min-h-[38px] px-2 py-1.5 text-center ${getOptionChipClass(active)}`}
+                  >
+                    <div className="text-[11px] font-semibold leading-tight">{opt.label}</div>
+                    <div className="text-[10px] opacity-70">R{opt.radius}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <RangeSlider
+              id="dock-bar-radius"
+              label="Скругление углов"
+              value={barStyle.capsuleRadius}
+              min={0}
+              max={112}
+              unit="px"
+              onChange={(v) => onCommitBarStyle({ capsuleRadius: v })}
+            />
+          </section>
 
           <RangeSlider
             id="dock-bar-border-width-shape"
@@ -688,43 +272,56 @@ export function DockBarPanel({
             onChange={(v) => onCommitSettings({ borderWidth: v })}
           />
 
-          {barStyle.bgMode !== 'panel' && (
-            <RangeSlider
-              id="dock-bar-rim"
-              label="Верхний блик / фаска"
-              value={barStyle.rimGloss}
-              min={0}
-              max={100}
-              unit="%"
-              onChange={(v) => onCommitBarStyle({ rimGloss: v })}
-            />
-          )}
+          <RangeSlider
+            id="dock-bar-rim"
+            label="Верхний блик / фаска"
+            value={barStyle.rimGloss}
+            min={0}
+            max={100}
+            unit="%"
+            onChange={(v) => onCommitBarStyle({ rimGloss: v })}
+          />
 
-          {barStyle.bgMode !== 'glass' && barStyle.bgMode !== 'panel' && (
-            <>
-              <hr className="border-[var(--cs-border)]" />
-              <div className="space-y-3">
-                <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={barStyle.showLiquidGlass}
-                    onChange={(e) => onCommitBarStyle({ showLiquidGlass: e.target.checked })}
-                    className="w-4 h-4 accent-[var(--cs-accent)]"
+          <hr className="border-[var(--cs-border)]" />
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={barStyle.showLiquidGlass}
+                onChange={(e) => onCommitBarStyle({ showLiquidGlass: e.target.checked })}
+                className="w-4 h-4 accent-[var(--cs-accent)]"
+              />
+              <span>Эффект жидкого стекла</span>
+            </label>
+            {barStyle.showLiquidGlass && (
+              <details className={`${CARD_INSET} p-3`}>
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">
+                  Тонкая настройка стекла
+                </summary>
+                <div className="pt-3 space-y-3">
+                  <RangeSlider
+                    id="dock-bar-glass-edge"
+                    label="Преломление краёв"
+                    value={barStyle.glassEdge}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    onChange={(v) => onCommitBarStyle({ glassEdge: v })}
                   />
-                  <span>Эффект жидкого стекла</span>
-                </label>
-                {barStyle.showLiquidGlass && (
-                  <details className={`${CARD_INSET} p-3`}>
-                    <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Тонкая настройка стекла</summary>
-                    <div className="pt-3 space-y-3">
-                      <RangeSlider id="dock-bar-glass-edge" label="Преломление краёв" value={barStyle.glassEdge} min={0} max={100} unit="%" onChange={(v) => onCommitBarStyle({ glassEdge: v })} />
-                      <RangeSlider id="dock-bar-glass-wave" label="Волна стекла" value={barStyle.glassWave} min={0} max={100} unit="%" onChange={(v) => onCommitBarStyle({ glassWave: v })} />
-                    </div>
-                  </details>
-                )}
-              </div>
-            </>
-          )}
+                  <RangeSlider
+                    id="dock-bar-glass-wave"
+                    label="Волна стекла"
+                    value={barStyle.glassWave}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    onChange={(v) => onCommitBarStyle({ glassWave: v })}
+                  />
+                </div>
+              </details>
+            )}
+          </div>
 
           <button type="button" onClick={onResetBarStyle} className={`w-full ${BTN_SECONDARY}`}>
             <RotateCcw className="w-3.5 h-3.5" />

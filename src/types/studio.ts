@@ -1,7 +1,7 @@
 export type StudioMode = 'covers' | 'icons' | 'dock';
 
-export type SidebarTabId = 'covers' | 'effects' | 'background' | 'text' | 'export';
-export type IconTabId = 'bg' | 'plate' | 'overlay' | 'shape' | 'export';
+export type SidebarTabId = 'effects' | 'background' | 'text' | 'export';
+export type IconTabId = 'bg' | 'overlay' | 'shape' | 'export';
 export type DockTabId = 'optics' | 'lens' | 'icon' | 'export';
 
 export type LiveGradientStyleId =
@@ -276,6 +276,7 @@ export interface DockBarStyleSettings {
   bgMode: DockBarBgMode;
   panelId: DockPanelPresetId;
   panelOpacity: number;
+  barOpacity: number;
   panelTintEnabled: boolean;
   panelTintColor: string;
   panelExtraBorder: boolean;
@@ -299,6 +300,7 @@ export interface DockIconStyleSettings {
   padding: number;
   bgMode: DockIconBgMode;
   backgroundOpacity: number;
+  iconOpacity: number;
   solidColor: string;
   solidDepth: boolean;
   referenceGradient: ReferenceGradientConfig;

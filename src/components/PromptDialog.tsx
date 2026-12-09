@@ -104,8 +104,10 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
           </button>
           <button
             type="submit"
-            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white transition-colors shadow-xs ${
-              danger ? 'bg-[var(--cs-danger)] hover:opacity-90' : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)]'
+            className={`min-h-[42px] px-4 rounded-xl text-sm font-semibold transition-colors shadow-xs ${
+              danger
+                ? 'bg-[var(--cs-danger)] text-white hover:opacity-90'
+                : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)]'
             }`}
           >
             {confirmLabel}

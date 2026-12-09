@@ -6,8 +6,10 @@ import './index.css';
 import {
   applyDocumentTheme,
   detectSystemDarkTheme,
+  detectSystemPalette,
   parseThemePreference,
   resolveIsDarkTheme,
+  subscribeSystemPalette,
   subscribeSystemTheme,
 } from './utils/theme.ts';
 import { THEME_MODE_STORAGE_KEY, readStorage } from './utils/storage.ts';
@@ -39,12 +41,25 @@ const RootRouter: React.FC = () => {
 
   useEffect(() => {
     if (!labMode) return;
-    const pref = parseThemePreference(readStorage(THEME_MODE_STORAGE_KEY));
-    applyDocumentTheme(resolveIsDarkTheme(pref, detectSystemDarkTheme()), false);
-    return subscribeSystemTheme((sysDark) => {
+    let currentPalette = detectSystemPalette();
+    let currentSysDark = detectSystemDarkTheme();
+    const sync = (animate: boolean) => {
       const currentPref = parseThemePreference(readStorage(THEME_MODE_STORAGE_KEY));
-      applyDocumentTheme(resolveIsDarkTheme(currentPref, sysDark), true);
+      applyDocumentTheme(resolveIsDarkTheme(currentPref, currentSysDark), animate, currentPalette);
+    };
+    sync(false);
+    const unsubTheme = subscribeSystemTheme((sysDark) => {
+      currentSysDark = sysDark;
+      sync(true);
     });
+    const unsubPalette = subscribeSystemPalette((nextPalette) => {
+      currentPalette = nextPalette;
+      sync(true);
+    });
+    return () => {
+      unsubTheme();
+      unsubPalette();
+    };
   }, [labMode]);
 
   if (labMode) {

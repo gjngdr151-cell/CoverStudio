@@ -457,18 +457,64 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(getDockIconRadius(192), 47);
   assert.equal(getDockIconRadius(500), 122);
 
+  assert.equal(DEFAULT_DOCK_SETTINGS.bgPreset, 'checker');
+  assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'solid');
+  assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
+  assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'solid');
+  assert.equal(DEFAULT_DOCK_ICON_STYLE.iconOpacity, 100);
+
   const dockName = getDockExportFilename('dock', DEFAULT_DOCK_SETTINGS);
   const iconName = getDockExportFilename('icon', DEFAULT_DOCK_SETTINGS);
   const bigIconName = getDockExportFilename('icon', { ...DEFAULT_DOCK_SETTINGS, iconSize: 500 });
+  const glassDockName = getDockExportFilename('dock', {
+    ...DEFAULT_DOCK_SETTINGS,
+    barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'glass' },
+  });
+  const glassIconName = getDockExportFilename('icon', {
+    ...DEFAULT_DOCK_SETTINGS,
+    iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, bgMode: 'glass' },
+  });
   const styledIconName = getDockExportFilename('icon', {
     ...DEFAULT_DOCK_SETTINGS,
     iconSize: 256,
     iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, bgMode: 'live', shape: 'squircle' },
   });
-  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
-  assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-liquid-18p-3b.png`);
-  assert.equal(bigIconName, 'icon-500x500-liquid-18p-3b.png');
+  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-solid-r78.png`);
+  assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-solid-ios.png`);
+  assert.equal(bigIconName, 'icon-500x500-solid-ios.png');
+  assert.equal(glassDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
+  assert.equal(glassIconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-liquid-18p-3b.png`);
   assert.equal(styledIconName, 'icon-256x256-live-squircle.png');
+
+  // Independent barOpacity & iconOpacity sanitization and non-coupling
+  const opacitySanitized = sanitizeDockSettings({
+    barStyle: { barOpacity: -15 },
+    iconStyle: { iconOpacity: 145 },
+  });
+  assert.equal(opacitySanitized.barStyle.barOpacity, 0);
+  assert.equal(opacitySanitized.iconStyle.iconOpacity, 100);
+
+  const legacyOpacity = sanitizeDockSettings({
+    bgPreset: 'ocean',
+    barStyle: { solidColor: '#223344', solidDepth: true },
+    iconStyle: { solidColor: '#445566', rimGloss: 20 },
+  });
+  assert.equal(legacyOpacity.bgPreset, 'ocean');
+  assert.equal(legacyOpacity.barStyle.barOpacity, 100);
+  assert.equal(legacyOpacity.iconStyle.iconOpacity, 100);
+  assert.equal(legacyOpacity.barStyle.solidDepth, true);
+
+  const barOnly = syncBarPatchToDockSettings(DEFAULT_DOCK_SETTINGS, { barOpacity: 50 });
+  assert.equal(barOnly.barStyle.barOpacity, 50);
+  assert.equal(barOnly.iconStyle.iconOpacity, 100);
+
+  const iconOnly = syncIconPatchToDockSettings(barOnly, { iconOpacity: 0 });
+  assert.equal(iconOnly.iconStyle.iconOpacity, 0);
+  assert.equal(iconOnly.barStyle.barOpacity, 50);
+
+  const restoredRoundTrip = sanitizeDockSettings(JSON.parse(JSON.stringify(iconOnly)));
+  assert.equal(restoredRoundTrip.barStyle.barOpacity, 50);
+  assert.equal(restoredRoundTrip.iconStyle.iconOpacity, 0);
 
   assert.equal(getIconShapeClipPath('square'), 'inset(0)');
   assert.equal(getIconShapeClipPath('circle'), 'circle(50% at 50% 50%)');

@@ -525,10 +525,10 @@ export function CutoutModal({
                 type="button"
                 onClick={() => handleQuickCut('auto')}
                 aria-pressed={liveMode === 'auto'}
-                className={`w-full min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`w-full min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shadow-xs ${
                   liveMode === 'auto'
-                    ? 'bg-violet-600 text-white shadow-sm'
-                    : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white'
+                    ? 'bg-[var(--cs-accent2)] hover:bg-[var(--cs-accent2-hover)] text-[var(--cs-accent-fg)] ring-2 ring-[var(--cs-accent2-border)]'
+                    : 'bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)]'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />

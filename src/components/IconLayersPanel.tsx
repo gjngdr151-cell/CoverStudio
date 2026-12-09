@@ -196,7 +196,7 @@ export function IconLayersPanel({
             onClick={onCutoutClick}
             className={`min-h-[44px] ${BTN_SECONDARY}`}
           >
-            <Scissors className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+            <Scissors className="w-3.5 h-3.5 text-[var(--cs-accent2-text)] shrink-0" />
             <span>Вырезать объект</span>
           </button>
         </div>

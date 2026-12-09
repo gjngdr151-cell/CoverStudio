@@ -587,7 +587,7 @@ export function CoverCard({
               onClick={() => setDragTarget('liquid')}
               className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
                 dragTarget === 'liquid'
-                  ? 'bg-[var(--cs-surface)] text-violet-600 dark:text-violet-400 shadow-xs'
+                  ? 'bg-[var(--cs-surface)] text-[var(--cs-accent2-text)] shadow-xs'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >
@@ -689,10 +689,10 @@ export function CoverCard({
 
       {item.liquidLayer && (
         <div
-          className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border border-violet-500/30 bg-violet-500/8 dark:bg-violet-500/12 text-[11px]"
+          className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[11px]"
           onClick={(e) => e.stopPropagation()}
         >
-          <span className="inline-flex items-center gap-1.5 font-medium text-violet-700 dark:text-violet-300 truncate">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cs-accent2-text)] truncate">
             <Box className="w-3.5 h-3.5 shrink-0" />
             <span>
               3D-слой · {Math.round(item.liquidLayer.scale * 100)}% · {liquidModeLabel}
@@ -705,7 +705,7 @@ export function CoverCard({
                 setDragTarget('liquid');
                 setShowFrameControls((prev) => !prev);
               }}
-              className="px-2 py-1 rounded-lg bg-[var(--cs-surface)] border border-violet-500/25 text-violet-700 dark:text-violet-300 font-medium hover:bg-[var(--cs-surface-hover)]"
+              className="px-2 py-1 rounded-lg bg-[var(--cs-surface)] border border-[var(--cs-accent2-border)] text-[var(--cs-accent2-text)] font-medium hover:bg-[var(--cs-surface-hover)]"
             >
               Настроить
             </button>
@@ -731,7 +731,7 @@ export function CoverCard({
           {dragTarget === 'liquid' && item.liquidLayer && liquidEffects ? (
             <div className="space-y-3" data-testid={`l3d-panel-${index}`}>
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                <div className="text-[11px] font-semibold text-[var(--cs-accent2-text)]">
                   Параметры 3D-слоя
                 </div>
                 <span className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
@@ -742,7 +742,7 @@ export function CoverCard({
               <RangeSlider
                 id={`l3d-scale-${item.id}`}
                 label="Размер 3D"
-                accent="violet"
+                accent="secondary"
                 value={Math.round(item.liquidLayer.scale * 100)}
                 min={25}
                 max={220}
@@ -754,7 +754,7 @@ export function CoverCard({
               <RangeSlider
                 id={`l3d-rot-${item.id}`}
                 label="Поворот 3D"
-                accent="violet"
+                accent="secondary"
                 value={item.liquidLayer.rotation}
                 min={-180}
                 max={180}
@@ -768,7 +768,7 @@ export function CoverCard({
                   id={`l3d-ox-${item.id}`}
                   label="Смещение X"
                   compact
-                  accent="violet"
+                  accent="secondary"
                   value={item.liquidLayer.offsetX}
                   min={-500}
                   max={500}
@@ -779,7 +779,7 @@ export function CoverCard({
                   id={`l3d-oy-${item.id}`}
                   label="Смещение Y"
                   compact
-                  accent="violet"
+                  accent="secondary"
                   value={item.liquidLayer.offsetY}
                   min={-500}
                   max={500}
@@ -807,7 +807,7 @@ export function CoverCard({
                           true
                         )
                       }
-                      className="text-[10px] font-medium text-violet-600 dark:text-violet-400 hover:underline"
+                      className="text-[10px] font-medium text-[var(--cs-accent2-text)] hover:underline"
                     >
                       Сбросить эффекты
                     </button>
@@ -837,7 +837,7 @@ export function CoverCard({
                       }
                       className={`min-h-[30px] px-1.5 rounded-md text-[11px] font-medium transition-colors ${
                         liquidEffects.mode === opt.id
-                          ? 'bg-[var(--cs-surface)] text-violet-700 dark:text-violet-300 shadow-xs'
+                          ? 'bg-[var(--cs-surface)] text-[var(--cs-accent2-text)] shadow-xs'
                           : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                       }`}
                     >
@@ -890,7 +890,7 @@ export function CoverCard({
                             }
                             className={`px-2 py-1 rounded-md border text-[10px] font-medium transition-colors ${
                               active
-                                ? 'border-violet-500/45 bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                                ? 'border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)]'
                                 : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                             }`}
                           >
@@ -923,7 +923,7 @@ export function CoverCard({
                         id={`l3d-${s.key}-${item.id}`}
                         label={s.label}
                         compact
-                        accent="violet"
+                        accent="secondary"
                         value={liquidEffects[s.key]}
                         min={s.min}
                         max={s.max}
@@ -944,7 +944,7 @@ export function CoverCard({
                 <button
                   type="button"
                   onClick={onOpenLiquid3D}
-                  className="min-h-[34px] px-2 rounded-lg border border-violet-500/35 bg-violet-500/10 text-[11px] font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/20"
+                  className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[11px] font-medium text-[var(--cs-accent2-text)] hover:brightness-95 dark:hover:brightness-110 transition-all"
                 >
                   Заменить
                 </button>

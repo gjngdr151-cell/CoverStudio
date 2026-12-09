@@ -113,7 +113,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
           <button
             type="button"
             onClick={handleDownload}
-            className="min-h-[44px] px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+            className="min-h-[44px] px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
           >
             <Download className="w-4 h-4" />
             <span>Скачать PNG</span>

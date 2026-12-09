@@ -453,7 +453,7 @@ export function Cutout3DModal({
                     >
                       <div className="flex items-center gap-1.5">
                         {mat.id === 'liquidGlass' && (
-                          <Sparkles className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                          <Sparkles className="w-3.5 h-3.5 text-[var(--cs-accent3-text)] shrink-0" />
                         )}
                         <span className="text-xs font-semibold truncate">{mat.label}</span>
                       </div>

@@ -8,13 +8,10 @@ import {
   Shapes,
   Sparkles,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import type {
   DockBarStyleSettings,
-  DockGlassMode,
   DockIconStyleSettings,
-  DockPanelPresetId,
   DockSettings,
   DockTabId,
   HistoryHandler,
@@ -26,22 +23,17 @@ import {
   DEFAULT_DOCK_BAR_STYLE,
   DEFAULT_DOCK_ICON_STYLE,
   DEFAULT_DOCK_SETTINGS,
-  DOCK_BLUR_PRESET,
   DOCK_CANVAS_H,
   DOCK_CANVAS_W,
   DOCK_CAPSULE_H,
   DOCK_CAPSULE_W,
   DOCK_ICON_SHAPE_OPTIONS,
   DOCK_ICON_SIZE,
-  DOCK_LIQUID_PRESET,
-  DOCK_PANEL_PRESETS,
   DOCK_WALLPAPER_PRESETS,
-  buildHarmonizedDockSettings,
   computeDockGlassVars,
   exportDockOrIconDataUrl,
   exportDockOrIconPng,
   getDockExportFilename,
-  getDockIconRadius,
   renderDockBarCanvas,
   renderDockIconCanvas,
   sanitizeDockSettings,
@@ -70,17 +62,14 @@ import { clamp } from '../utils/color';
 import {
   BTN_PRIMARY,
   BTN_SECONDARY,
-  BTN_STAGE_PRIMARY,
   BTN_STAGE_SECONDARY,
   CARD_SURFACE,
   DESKTOP_TAB_TRACK,
   MOBILE_NAV_BAR,
-  SEG_TRACK,
   SIDEBAR_ASIDE,
   STAGE_SPEC_CHIP,
   getDesktopTabClass,
   getOptionChipClass,
-  getSegItemClass,
   useIsDesktop,
 } from '../utils/uiConstants';
 import { createZipBlob, dataUrlToBytes, triggerBlobDownload } from '../utils/zip';
@@ -108,14 +97,12 @@ const DOCK_TAB_TITLES: Record<DockTabId, string> = {
 
 interface DockEditorProps {
   onToast: (text: string, tone?: ToastItem['tone']) => void;
-  onRegisterDownload?: (fn: (() => void) | null) => void;
   onRegisterHistory?: (handler: HistoryHandler | null) => void;
   onHistoryChange?: (status: HistoryStatus) => void;
 }
 
 export function DockEditor({
   onToast,
-  onRegisterDownload,
   onRegisterHistory,
   onHistoryChange,
 }: DockEditorProps) {
@@ -133,6 +120,12 @@ export function DockEditor({
           writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(restored));
         }
         writeStorage(migrationKey, '1');
+      }
+      if (restored.barStyle.bgMode !== 'solid' && restored.barStyle.bgMode !== 'photo') {
+        restored.barStyle = { ...restored.barStyle, bgMode: 'solid' };
+      }
+      if (restored.iconStyle.bgMode !== 'solid') {
+        restored.iconStyle = { ...restored.iconStyle, bgMode: 'solid' };
       }
       return restored;
     } catch {
@@ -153,7 +146,6 @@ export function DockEditor({
   const [barBgPhotoName, setBarBgPhotoName] = useState('');
 
   const [iconBgPhotoImg, setIconBgPhotoImg] = useState<HTMLImageElement | null>(null);
-  const [iconBgPhotoName, setIconBgPhotoName] = useState('');
   const [iconOverlayImg, setIconOverlayImg] = useState<HTMLImageElement | null>(null);
   const [iconOverlayName, setIconOverlayName] = useState('');
   const [cutoutOpen, setCutoutOpen] = useState(false);
@@ -165,7 +157,6 @@ export function DockEditor({
   const iconCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const barBgPhotoInputRef = useRef<HTMLInputElement | null>(null);
-  const iconBgPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const iconOverlayInputRef = useRef<HTMLInputElement | null>(null);
   const iconCutoutInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<{
@@ -322,15 +313,6 @@ export function DockEditor({
     };
   }, [customBgUrl]);
 
-  const handleApplyPanelPreset = useCallback(
-    (presetId: DockPanelPresetId) => {
-      const preset = DOCK_PANEL_PRESETS.find((p) => p.id === presetId) ?? DOCK_PANEL_PRESETS[0];
-      commitSettings((prev) => buildHarmonizedDockSettings(prev, preset.id, true));
-      onToast(`Применён единый стиль «${preset.label}» для док-бара и иконки`, 'info');
-    },
-    [commitSettings, onToast]
-  );
-
   const dockSlotGenRef = useRef<Record<DockAssetSlot, number>>({
     barBg: 0,
     iconBg: 0,
@@ -380,7 +362,6 @@ export function DockEditor({
         if (img) {
           if (alive && dockSlotGenRef.current.iconBg === startGen.iconBg) {
             setIconBgPhotoImg(img);
-            setIconBgPhotoName(saved.iconBg.name);
           } else if (img.src.startsWith('blob:')) {
             URL.revokeObjectURL(img.src);
           }
@@ -508,23 +489,6 @@ export function DockEditor({
     [commitSettings]
   );
 
-  const applyGlassPreset = (mode: DockGlassMode) => {
-    const preset = mode === 'liquid' ? DOCK_LIQUID_PRESET : DOCK_BLUR_PRESET;
-    commitSettings((prev) =>
-      syncBarPatchToDockSettings(
-        {
-          ...prev,
-          ...preset,
-        },
-        { bgMode: 'glass' }
-      )
-    );
-    onToast(
-      mode === 'liquid' ? 'Включён режим «Жидкое стекло» (линза)' : 'Включён матовый режим',
-      'info'
-    );
-  };
-
   const handleLoadWallpaper = async (file: File) => {
     try {
       const { img, objectUrl, blob } = await loadImageFile(file);
@@ -572,11 +536,10 @@ export function DockEditor({
         } else {
           dockSlotGenRef.current.iconBg += 1;
           setIconBgPhotoImg(img);
-          setIconBgPhotoName(file.name);
           setActiveTab('icon');
           setIconSubTab('style');
           if (!isDesktop) setMobileSheetTab('icon');
-          commitIconStyle({ bgMode: 'photo' });
+          commitIconStyle({ bgMode: 'solid' });
           void saveDockAssetToDb('iconBg', blob ?? file, file.name).catch(() => {});
           onToast('Фоновое изображение иконки загружено', 'success');
         }
@@ -616,30 +579,16 @@ export function DockEditor({
     [iconOverlayImg, iconStyle.shape, commitIconStyle]
   );
 
-  const applyDarkSquirclePreset = () => {
-    commitIconStyle({
-      shape: 'squircle',
-      bgMode: 'solid',
-      solidColor: '#1b1c1f',
-      solidDepth: true,
-      rimGloss: 75,
-      showLiquidGlass: false,
-      padding: 0,
-    });
-    onToast('Для иконки применён стиль тёмного сквиркла', 'info');
-  };
-
   const handleResetWallpaper = () => {
     dockSlotGenRef.current.wallpaper += 1;
     setCustomBgUrl(null);
     setCustomBgName('');
     void deleteDockAssetFromDb('wallpaper').catch(() => {});
-    commitSettings({ bgPreset: 'neon' });
-    onToast('Возвращены обои «Неон»', 'info');
+    commitSettings({ bgPreset: 'checker' });
+    onToast('Возвращены обои «Сетка»', 'info');
   };
 
   const iconSize = clampIconSize(settings.iconSize ?? DOCK_ICON_SIZE);
-  const iconRadius = getDockIconRadius(iconSize);
 
   const handleLoadBarBgPhoto = async (file: File) => {
     try {
@@ -738,25 +687,18 @@ export function DockEditor({
     }
   };
 
-  useEffect(() => {
-    onRegisterDownload?.(() => {
-      void handleDownloadZip();
-    });
-    return () => onRegisterDownload?.(null);
-  }, [handleDownloadZip, onRegisterDownload]);
-
   const cssVars = useMemo(() => computeDockGlassVars(settings), [settings]);
 
   const stageBgStyle: CSSProperties = useMemo(() => {
     if (settings.bgPreset === 'custom' && customBgUrl) {
       return {
-        backgroundImage: `url(${customBgUrl})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
+        backgroundColor: '#14161c',
       };
     }
     const preset =
-      DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset) || DOCK_WALLPAPER_PRESETS[0];
+      DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset) ||
+      DOCK_WALLPAPER_PRESETS.find((p) => p.id === 'checker') ||
+      DOCK_WALLPAPER_PRESETS[0];
     return {
       background: preset.backgroundCss,
     };
@@ -787,8 +729,6 @@ export function DockEditor({
     [iconStyle.shape]
   );
 
-  const activePanelPreset =
-    DOCK_PANEL_PRESETS.find((p) => p.id === barStyle.panelId) ?? DOCK_PANEL_PRESETS[0];
   const activePanelImg: HTMLImageElement | null = null;
 
   // Render live styled dock bar canvas when using PNG panels, live gradients, solid colors, or custom photos
@@ -922,13 +862,10 @@ export function DockEditor({
           settings={settings}
           activeSubTab={barSubTab}
           onSubTabChange={setBarSubTab}
-          isPanelOpen={activeTab === 'optics' || mobileSheetTab === 'optics'}
           barBgPhotoImg={barBgPhotoImg}
           barBgPhotoName={barBgPhotoName}
           onCommitSettings={(patch) => commitSettings(patch)}
           onCommitBarStyle={(patch) => commitBarStyle(patch)}
-          onApplyPanelPreset={handleApplyPanelPreset}
-          onApplyGlassPreset={applyGlassPreset}
           onResetBarStyle={() => {
             dockSlotGenRef.current.barBg += 1;
             setBarBgPhotoImg(null);
@@ -945,7 +882,7 @@ export function DockEditor({
                 ],
               },
             });
-            onToast('Стиль док-бара сброшен к стеклу', 'info');
+            onToast('Стиль док-бара сброшен', 'info');
           }}
           onPickBarBgPhoto={() => barBgPhotoInputRef.current?.click()}
           onClearBarBgPhoto={() => {
@@ -953,7 +890,7 @@ export function DockEditor({
             setBarBgPhotoImg(null);
             setBarBgPhotoName('');
             void deleteDockAssetFromDb('barBg').catch(() => {});
-            commitBarStyle({ bgMode: 'glass' });
+            commitBarStyle({ bgMode: 'solid' });
           }}
         />
       )}
@@ -1022,13 +959,9 @@ export function DockEditor({
           iconStyle={iconStyle}
           activeSubTab={iconSubTab}
           onSubTabChange={setIconSubTab}
-          isPanelOpen={activeTab === 'icon' || mobileSheetTab === 'icon'}
-          bgPhotoImg={iconBgPhotoImg}
-          bgPhotoName={iconBgPhotoName}
           overlayImg={iconOverlayImg}
           overlayName={iconOverlayName}
           onCommitStyle={(patch) => commitIconStyle(patch)}
-          onApplyDarkSquircle={applyDarkSquirclePreset}
           onResetIconStyle={() => {
             commitIconStyle({
               ...DEFAULT_DOCK_ICON_STYLE,
@@ -1041,15 +974,7 @@ export function DockEditor({
                 ],
               },
             });
-            onToast('Стиль иконки сброшен к стеклу док-бара', 'info');
-          }}
-          onPickBgPhoto={() => iconBgPhotoInputRef.current?.click()}
-          onClearBgPhoto={() => {
-            dockSlotGenRef.current.iconBg += 1;
-            setIconBgPhotoImg(null);
-            setIconBgPhotoName('');
-            void deleteDockAssetFromDb('iconBg').catch(() => {});
-            commitIconStyle({ bgMode: 'glass' });
+            onToast('Стиль иконки сброшен', 'info');
           }}
           onPickOverlay={() => iconOverlayInputRef.current?.click()}
           onClearOverlay={() => {
@@ -1113,7 +1038,7 @@ export function DockEditor({
           </section>
 
           <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
-            Экспорт прозрачного стекла PNG 1:1 с альфа-каналом для тем, скин-паков и лаунчеров.
+            Экспорт док-бара и иконки в PNG 1:1 с поддержкой альфа-канала и прозрачности.
           </p>
 
           <hr className="border-[var(--cs-border-subtle)]" />
@@ -1127,7 +1052,6 @@ export function DockEditor({
               setBarBgPhotoImg(null);
               setBarBgPhotoName('');
               setIconBgPhotoImg(null);
-              setIconBgPhotoName('');
               setIconOverlayImg(null);
               setIconOverlayName('');
               void clearDockAssetsFromDb(['barBg', 'iconBg', 'iconOverlay']).catch(() => {});
@@ -1170,15 +1094,8 @@ export function DockEditor({
 
   const activeShapeLabel =
     DOCK_ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label ?? 'iOS';
-  const activeBgLabel = DOCK_ICON_BG_LABELS[iconStyle.bgMode] ?? 'Стекло';
-  const activeBarBgLabel =
-    barStyle.bgMode === 'panel'
-      ? `Панель: ${activePanelPreset.label}`
-      : barStyle.bgMode === 'glass'
-        ? settings.mode === 'liquid'
-          ? 'Жидкое стекло'
-          : 'Матовый режим'
-        : (DOCK_BAR_BG_LABELS[barStyle.bgMode] ?? 'Стекло');
+  const activeBgLabel = DOCK_ICON_BG_LABELS[iconStyle.bgMode] ?? 'Цвет';
+  const activeBarBgLabel = DOCK_BAR_BG_LABELS[barStyle.bgMode] ?? 'Однотонный';
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-start gap-6">
@@ -1226,17 +1143,6 @@ export function DockEditor({
           e.target.value = '';
         }}
       />
-      <input
-        ref={iconBgPhotoInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleLoadIconImage(f, 'bg');
-          e.target.value = '';
-        }}
-      />
 
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
@@ -1249,29 +1155,6 @@ export function DockEditor({
             <span>
               {DOCK_CANVAS_W}×{DOCK_CANVAS_H} &amp; {iconSize}×{iconSize} px PNG
             </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <div
-              className={`${SEG_TRACK} grid-cols-2`}
-              role="group"
-              aria-label="Быстрый режим стекла"
-            >
-              {[
-                { id: 'liquid', label: 'Жидкое стекло' },
-                { id: 'blur', label: 'Матовый режим' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => applyGlassPreset(m.id as DockGlassMode)}
-                  className={`${getSegItemClass(barStyle.bgMode === 'glass' && settings.mode === m.id)} min-h-[28px] px-2.5 text-[11px]`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
           </div>
         </div>
 
@@ -1302,8 +1185,15 @@ export function DockEditor({
           }`}
           style={{ ...stageBgStyle, ...(cssVars as CSSProperties) }}
         >
-          {/* Subtle readability scrim at corners */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/25" />
+          {settings.bgPreset === 'custom' && customBgUrl && (
+            <img
+              src={customBgUrl}
+              alt=""
+              aria-hidden="true"
+              data-testid="dock-custom-wallpaper-img"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center select-none"
+            />
+          )}
 
           <div
             className={`relative z-10 w-full my-auto flex flex-col items-center ${
@@ -1318,7 +1208,7 @@ export function DockEditor({
               mobileSheetTab ? 'max-lg:gap-1 lg:gap-2' : 'gap-2'
             }`}
           >
-            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/80 drop-shadow-xs text-center">
+            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] text-center">
               Иконка
             </span>
             <div
@@ -1380,7 +1270,7 @@ export function DockEditor({
               mobileSheetTab ? 'max-lg:gap-1 lg:gap-2' : 'gap-2'
             }`}
           >
-            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/80 drop-shadow-xs text-center">
+            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] text-center">
               Док-бар
             </span>
             <div
@@ -1420,23 +1310,6 @@ export function DockEditor({
                     data-testid="dock-capsule-preview"
                     className="absolute inset-0"
                   >
-                    {barStyle.bgMode === 'panel' && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute"
-                        style={{
-                          left: activePanelPreset.box.x,
-                          top: activePanelPreset.box.y,
-                          width: activePanelPreset.box.w,
-                          height: activePanelPreset.box.h,
-                          borderRadius: `${activePanelPreset.box.r}px`,
-                          backdropFilter:
-                            'blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%))',
-                          WebkitBackdropFilter:
-                            'blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%))',
-                        }}
-                      />
-                    )}
                     <canvas
                       ref={dockCanvasRef}
                       data-testid="dock-capsule-canvas"
@@ -1462,37 +1335,11 @@ export function DockEditor({
 
         </section>
 
-        {/* Quick Stage Action Bar Below Preview */}
+        {/* Quick Wallpaper Action Bar Below Preview */}
         <div
-          aria-label="Быстрые действия с док-баром"
-          className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-1.5 sm:gap-2"
+          aria-label="Действия с обоями сцены"
+          className="flex flex-wrap items-center justify-center gap-2"
         >
-          <button
-            type="button"
-            onClick={() => handleDownloadAsset('dock')}
-            disabled={isExporting}
-            className={BTN_STAGE_PRIMARY}
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">PNG Док ({DOCK_CANVAS_W}×{DOCK_CANVAS_H})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDownloadAsset('icon')}
-            disabled={isExporting}
-            className={BTN_STAGE_SECONDARY}
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">PNG Иконка ({iconSize}×{iconSize})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => iconOverlayInputRef.current?.click()}
-            className={BTN_STAGE_SECONDARY}
-          >
-            <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{iconOverlayImg ? 'Заменить PNG' : 'PNG на иконку'}</span>
-          </button>
           <button
             type="button"
             onClick={() => wallpaperInputRef.current?.click()}
@@ -1505,7 +1352,7 @@ export function DockEditor({
             <button
               type="button"
               onClick={handleResetWallpaper}
-              className={`col-span-2 sm:col-span-1 ${BTN_STAGE_SECONDARY}`}
+              className={BTN_STAGE_SECONDARY}
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span>Сбросить обои</span>
@@ -1533,9 +1380,11 @@ export function DockEditor({
               }}
               className={`${STAGE_SPEC_CHIP} hover:border-[var(--cs-accent)] hover:text-[var(--cs-text)]`}
             >
-              Док: {DOCK_CANVAS_W}×{DOCK_CANVAS_H} · {activeBarBgLabel}
-              {barStyle.bgMode !== 'panel' ? ` · ${DOCK_CAPSULE_W}×${DOCK_CAPSULE_H} · R${barStyle.capsuleRadius}` : ''}
+              Док: {DOCK_CANVAS_W}×{DOCK_CANVAS_H} · {activeBarBgLabel} · {DOCK_CAPSULE_W}×{DOCK_CAPSULE_H} · R{barStyle.capsuleRadius}
             </button>
+            <span className={STAGE_SPEC_CHIP}>
+              Прозрачность дока: {barStyle.barOpacity ?? 100}%
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -1545,13 +1394,9 @@ export function DockEditor({
               className={`${STAGE_SPEC_CHIP} hover:border-[var(--cs-accent)] hover:text-[var(--cs-text)]`}
             >
               Иконка: {iconSize}×{iconSize} · {activeShapeLabel} · {activeBgLabel}
-              {iconStyle.shape === 'ios' && iconStyle.bgMode === 'glass' ? ` · R${iconRadius}` : ''}
             </button>
             <span className={STAGE_SPEC_CHIP}>
-              Плотность: {settings.density}%
-            </span>
-            <span className={STAGE_SPEC_CHIP}>
-              Размытие: {settings.blur}px
+              Прозрачность иконки: {iconStyle.iconOpacity ?? 100}%
             </span>
             <button
               type="button"
@@ -1563,13 +1408,6 @@ export function DockEditor({
             >
               Обводка: {borderWidth}px
             </button>
-            <span className={`${STAGE_SPEC_CHIP} inline-flex items-center gap-1.5`}>
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20 dark:border-white/25"
-                style={{ backgroundColor: settings.colorHex }}
-              />
-              <span className="font-mono uppercase">{settings.colorHex}</span>
-            </span>
           </div>
         </section>
       </div>
@@ -1629,7 +1467,7 @@ export function DockEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'text-[var(--cs-accent-text)]'
+                  ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >

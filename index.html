@@ -23,17 +23,17 @@
     <meta name="apple-mobile-web-app-title" content="CoverStudio" />
     <link rel="icon" type="image/svg+xml" href="/cover-studio-icon.svg" />
     <style>
-      html, body { background-color: #f4f5f8; color-scheme: light; }
-      html.dark, html.dark body { background-color: #0b0c10; color-scheme: dark; }
+      html, body { background-color: var(--cs-bg, #f4f5f8); color-scheme: light; }
+      html.dark, html.dark body { background-color: var(--cs-bg, #0b0c10); color-scheme: dark; }
       @media (prefers-color-scheme: dark) {
         html:not([data-cs-theme-ready]),
         html:not([data-cs-theme-ready]) body {
-          background-color: #0b0c10;
+          background-color: var(--cs-bg, #0b0c10);
           color-scheme: dark;
         }
       }
     </style>
-    <!-- Offline Android bridge: resolve system theme & sync native window/bars before first paint. -->
+    <!-- Offline Android bridge: resolve system theme, Material You palette, & native bars before first paint. -->
     <script>
       (function () {
         var mode = 'system';
@@ -59,10 +59,51 @@
           return false;
         }
 
+        function mixHex(a, b, ratioB) {
+          var nA = parseInt((a || '#14161c').replace('#', ''), 16);
+          var nB = parseInt((b || '#000000').replace('#', ''), 16);
+          var t = Math.max(0, Math.min(1, ratioB));
+          var inv = 1 - t;
+          var r = Math.round(((nA >> 16) & 255) * inv + ((nB >> 16) & 255) * t);
+          var g = Math.round(((nA >> 8) & 255) * inv + ((nB >> 8) & 255) * t);
+          var bl = Math.round((nA & 255) * inv + (nB & 255) * t);
+          return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
+        }
+
+        function readMonetEarly() {
+          try {
+            if (window.AndroidTheme && typeof window.AndroidTheme.getSystemPaletteJson === 'function') {
+              var raw = window.AndroidTheme.getSystemPaletteJson();
+              if (!raw) return null;
+              var parsed = JSON.parse(raw);
+              return parsed && parsed.isMonet === true ? parsed : null;
+            }
+          } catch (_) {}
+          return null;
+        }
+
         dark = mode === 'dark' ? true : mode === 'light' ? false : readSystemDark();
         var root = document.documentElement;
         root.classList.toggle('dark', dark);
         root.style.colorScheme = dark ? 'dark' : 'light';
+
+        var monet = readMonetEarly();
+        if (monet && monet.neutral1 && monet.accent1) {
+          var earlyBg = dark
+            ? mixHex(monet.neutral1['900'] || '#14161c', '#000000', 0.45)
+            : (monet.neutral1['50'] || '#f4f5f8');
+          var earlySurface = dark
+            ? (monet.neutral1['900'] || '#14161c')
+            : (monet.neutral1['0'] || '#ffffff');
+          var earlyAccent = dark
+            ? (monet.accent1['300'] || monet.accent1['200'] || '#60a5fa')
+            : (monet.accent1['600'] || monet.accent1['500'] || '#2563eb');
+          root.style.setProperty('--cs-bg', earlyBg);
+          root.style.setProperty('--cs-surface', earlySurface);
+          root.style.setProperty('--cs-accent', earlyAccent);
+          root.setAttribute('data-cs-monet', '1');
+        }
+
         root.setAttribute('data-cs-theme-ready', '1');
 
         function syncNativeTheme() {
@@ -92,7 +133,7 @@
       })();
     </script>
   </head>
-  <body class="bg-[#f4f5f8] dark:bg-[#0b0c10] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-blue-500/30">
+  <body class="bg-[var(--cs-bg)] text-[var(--cs-text)] antialiased selection:bg-[var(--cs-selection-bg)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
