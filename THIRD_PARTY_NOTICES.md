@@ -10,7 +10,7 @@ The model repository distributes this ONNX conversion under Apache License 2.0 a
 The model is loaded and run locally on the Android device. No image is sent to a server.
 
 ONNX Runtime for Android
-Package: com.microsoft.onnxruntime:onnxruntime-android:1.22.1
+Package: com.microsoft.onnxruntime:onnxruntime-android:1.19.2
 Project: https://github.com/microsoft/onnxruntime
 License: MIT. The ONNX Runtime license and notices are available from the upstream project.
 

@@ -20,7 +20,7 @@ This is an isolated implementation track for the Android-only "Вырезать 
 
 ## Runtime design
 
-- Android ONNX Runtime 1.22.1 is bundled in the APK; this version is selected to preserve the app's minSdk 23 compatibility.
+- Android ONNX Runtime 1.19.2 is bundled in the APK; this version is selected to preserve the app's minSdk 23 compatibility.
 - The model is bundled in Android assets and copied to app-private storage only when first needed.
 - The model runs locally on-device; the app does not request INTERNET permission and does not upload source images.
 - The AI path is exposed only inside the existing cutout modal. Existing manual tools remain available as fallback.
