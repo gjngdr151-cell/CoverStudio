@@ -81,13 +81,6 @@ import {
   stripOverrideKeys,
 } from './presets';
 import {
-  DEFAULT_LIQUID_ART_STATE,
-  clampExportResolution,
-  computePerfSummary,
-  evaluateOrganicDisplacement,
-  sanitizeLiquidArtState,
-} from './liquidArt3d';
-import {
   DOCK_ASSETS_STORE_NAME,
   ICON_ASSETS_STORE_NAME,
   ICON_PROJECTS_STORE_NAME,
@@ -102,7 +95,6 @@ import {
   hydrateProjectPayload,
   isQuotaExceededError,
   planCoverPhotoAddition,
-  sanitizeLiquidLayerTransform,
   selectDownscaleMime,
 } from './storage';
 import {
@@ -111,14 +103,6 @@ import {
   MODAL_OVERLAY,
   SIDEBAR_ASIDE,
 } from './uiConstants';
-import {
-  buildLiquidLayerFilterString,
-  cloneLiquidLayerEffects,
-  createDefaultLiquidLayerEffects,
-  hasCustomLiquidEffectsModified,
-  resolveLiquidEffectFlags,
-  sanitizeLiquidLayerEffects,
-} from './liquidLayerEffects';
 import {
   buildZipBytes,
   crc32,
@@ -385,7 +369,7 @@ test('cutout auto-removal, invert, brush, and alpha bounds work cleanly', () => 
   assert.equal(mask[3 * w + 3], 0);
 });
 
-test('iconRenderer clamps sizes, fits bounds, and applies 3D relief safely', () => {
+test('iconRenderer clamps sizes, fits bounds, and applies relief safely', () => {
   assert.equal(clampIconSize(100), 192);
   assert.equal(clampIconSize(999), 500);
   assert.equal(formatIconFilename('My Icon!', 256), 'My_Icon!_256x256.png');
@@ -624,161 +608,6 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(plateSanitized.iconStyle.plateMatchShape, false);
   assert.equal(plateSanitized.iconStyle.plateTintEnabled, true);
   assert.equal(plateSanitized.iconStyle.plateTintColor, '#ff00aa');
-});
-
-test('liquidArt3d sanitizes state, computes organic displacement, export clamp, and perf summary', () => {
-  const s = sanitizeLiquidArtState({
-    shape: 'invalid' as never,
-    material: 'pearl',
-    lightPreset: 'aurora',
-    quality: 'mobile',
-    rotX: 999,
-    rotY: -999,
-    posX: 10,
-    posY: -10,
-    scale: 5,
-    organicWarp: 150,
-    lightAngle: 480,
-    lightIntensity: 0.01,
-    envIntensity: 9,
-  });
-  assert.equal(s.shape, DEFAULT_LIQUID_ART_STATE.shape);
-  assert.equal(s.material, 'pearl');
-  assert.equal(s.lightPreset, 'aurora');
-  assert.equal(s.quality, 'mobile');
-  assert.equal(s.rotX, 180);
-  assert.equal(s.rotY, -180);
-  assert.equal(s.posX, 2);
-  assert.equal(s.posY, -2);
-  assert.equal(s.scale, 1.8);
-  assert.equal(s.organicWarp, 100);
-  assert.equal(s.lightAngle, 360);
-  assert.equal(s.lightIntensity, 0.2);
-  assert.equal(s.envIntensity, 3);
-
-  assert.equal(evaluateOrganicDisplacement(1, 0, 0, 0, 0), 1);
-  const d = evaluateOrganicDisplacement(0.577, 0.577, 0.577, 80, 1.2);
-  assert.ok(d >= 0.45 && d <= 1.5);
-
-  assert.equal(clampExportResolution(100, 4096), 512);
-  assert.equal(clampExportResolution(8192, 4096), 4096);
-  assert.equal(clampExportResolution(2000, 1024), 1024);
-
-  const fast = computePerfSummary([16, 16.5, 17, 16.2, 16.8]);
-  assert.equal(fast.samples, 5);
-  assert.equal(fast.rating, 'excellent');
-  assert.ok(fast.avgFps >= 55);
-
-  const empty = computePerfSummary([]);
-  assert.equal(empty.samples, 0);
-  assert.equal(empty.avgFps, 0);
-
-  const defLayer = sanitizeLiquidLayerTransform({});
-  assert.deepEqual(defLayer, { offsetX: 0, offsetY: 0, scale: 0.88, rotation: 0 });
-  const clampedLayer = sanitizeLiquidLayerTransform({
-    offsetX: 9999,
-    offsetY: -9999,
-    scale: 10,
-    rotation: -450,
-  });
-  assert.deepEqual(clampedLayer, { offsetX: 500, offsetY: -500, scale: 2.2, rotation: -180 });
-  const minScale = sanitizeLiquidLayerTransform({ scale: 0.01, offsetX: 'bad', rotation: 270 });
-  assert.deepEqual(minScale, { offsetX: 0, offsetY: 0, scale: 0.25, rotation: 180 });
-});
-
-test('liquidLayerEffects sanitizes legacy data, resolves modes, and builds deterministic filter strings', () => {
-  // Backward compatibility: missing/null E5.2 effects hydrate cleanly to default inherit mode
-  const def = sanitizeLiquidLayerEffects(undefined);
-  assert.deepEqual(def, createDefaultLiquidLayerEffects());
-  assert.equal(def.mode, 'inherit');
-  assert.equal(def.inherited.colorMode, true);
-  assert.equal(def.inherited.texture, true);
-  assert.equal(hasCustomLiquidEffectsModified(def), false);
-
-  // Clamping & invalid mode fallback
-  const clamped = sanitizeLiquidLayerEffects({
-    mode: 'bogus',
-    inherited: { texture: false, grain: 'not-bool' },
-    intensity: 200,
-    brightness: 10,
-    contrast: 999,
-    saturation: -50,
-    hue: 720,
-    opacity: 1,
-    blur: 99,
-    glow: -5,
-    shadow: 150,
-    ambientMatch: 120,
-  });
-  assert.equal(clamped.mode, 'inherit');
-  assert.equal(clamped.inherited.texture, false);
-  assert.equal(clamped.inherited.grain, true);
-  assert.equal(clamped.intensity, 100);
-  assert.equal(clamped.brightness, 50);
-  assert.equal(clamped.contrast, 160);
-  assert.equal(clamped.saturation, 0);
-  assert.equal(clamped.hue, 180);
-  assert.equal(clamped.opacity, 15);
-  assert.equal(clamped.blur, 16);
-  assert.equal(clamped.glow, 0);
-  assert.equal(clamped.shadow, 100);
-  assert.equal(clamped.ambientMatch, 100);
-  assert.equal(hasCustomLiquidEffectsModified(clamped), true);
-
-  // Deep clone immutability for Undo/Redo safety
-  const cloned = cloneLiquidLayerEffects(clamped);
-  cloned.inherited.colorMode = false;
-  assert.equal(clamped.inherited.colorMode, true);
-
-  const photo = {
-    brightness: 120,
-    contrast: 110,
-    saturation: 80,
-    blur: 6,
-    grayscale: true,
-    duotone: false,
-    duotoneDark: '#000000',
-    duotoneLight: '#ffffff',
-  };
-
-  // Mode A: inherit uses cover color & grayscale, does NOT blur foreground 3D layer
-  const rInherit = resolveLiquidEffectFlags({ ...def, mode: 'inherit' });
-  const fInherit = buildLiquidLayerFilterString(rInherit, photo, 1);
-  assert.ok(fInherit.includes('brightness(120%)'));
-  assert.ok(fInherit.includes('grayscale(100%)'));
-  assert.ok(!fInherit.includes('blur('));
-
-  // Mode B: custom ignores cover grayscale/color and scales custom deltas by intensity
-  const rCustom = resolveLiquidEffectFlags({
-    ...def,
-    mode: 'custom',
-    intensity: 50,
-    brightness: 140,
-    hue: 80,
-    blur: 8,
-  });
-  assert.equal(rCustom.inheritColor, false);
-  assert.equal(rCustom.inheritTexture, false);
-  const fCustom = buildLiquidLayerFilterString(rCustom, photo, 0.5);
-  assert.ok(fCustom.includes('brightness(120%)')); // 100 + (140-100)*0.5
-  assert.ok(fCustom.includes('hue-rotate(40deg)')); // 80*0.5
-  assert.ok(fCustom.includes('blur(2.0px)')); // 8*0.5*0.5
-  assert.ok(!fCustom.includes('grayscale'));
-
-  // Mode C: combined merges cover color & custom adjustments multiplicatively
-  const rCombined = resolveLiquidEffectFlags({
-    ...def,
-    mode: 'combined',
-    intensity: 100,
-    brightness: 125,
-    hue: -30,
-  });
-  assert.equal(rCombined.inheritColor, true);
-  assert.equal(rCombined.customActive, true);
-  const fCombined = buildLiquidLayerFilterString(rCombined, photo, 1);
-  assert.ok(fCombined.includes('brightness(150%)')); // 120% * 125% = 150%
-  assert.ok(fCombined.includes('hue-rotate(-30deg)'));
-  assert.ok(fCombined.includes('grayscale(100%)'));
 });
 
 test('Cover Studio wave logo uses original smooth geometry distinct from legacy wave and draws cleanly', () => {
@@ -1301,14 +1130,13 @@ test('hydrateProjectPayload decodes sequentially and revokes created objectUrls 
   (globalThis as unknown as { Image: unknown }).Image = MockImage;
   try {
     const validBlob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
-    const layerBlob = new Blob([new Uint8Array([4, 5, 6])], { type: 'image/png' });
 
     await assert.rejects(
       hydrateProjectPayload({
         version: 4,
         settings: {},
         items: [
-          { id: 'c1', image: validBlob, liquidLayer: { image: layerBlob } },
+
           { id: 'c2', image: validBlob },
           { id: 'c3', image: 'not-an-image' },
         ],
@@ -1317,7 +1145,7 @@ test('hydrateProjectPayload decodes sequentially and revokes created objectUrls 
     );
 
     assert.equal(maxInFlight, 1, 'hydrateProjectPayload should decode images sequentially');
-    assert.equal(createdUrls.length, 3);
+    assert.equal(createdUrls.length, 2);
     assert.deepEqual(revokedUrls.sort(), [...createdUrls].sort());
   } finally {
     (globalThis as unknown as { Image: unknown }).Image = origImage;
@@ -1775,89 +1603,52 @@ test('Stage 5.11 (COV-02): canvas gesture dead-zone (3 px) and net-change checks
     origTextY: 0,
     lastTextX: 0,
     lastTextY: 0,
-    origLiquidX: 5,
-    origLiquidY: -5,
-    origLiquidScale: 0.88,
-    lastLiquidX: 5,
-    lastLiquidY: -5,
-    lastLiquidScale: 0.88,
   };
 
   // Plain tap / jitter / drag-and-return-to-origin / pointercancel without net change -> false
   assert.equal(hasCanvasGestureChanged(base), false);
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'none', lastOffsetX: 99 }), false);
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'text' }), false);
-  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'liquid' }), false);
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch' }), false);
-  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid' }), false);
 
-  // Real pan, text, liquid, pinch, pinch-liquid -> true
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pan', lastOffsetX: 24 }), true);
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'text', lastTextY: -12 }), true);
-  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'liquid', lastLiquidX: -30 }), true);
   assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch', lastZoom: 1.55 }), true);
-  assert.equal(hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid', lastLiquidScale: 1.15 }), true);
 
   // Combined gesture: 1-finger pan moved offsetX, then 2-finger pinch returned zoom to origZoom -> still true!
   assert.equal(
     hasCanvasGestureChanged({ ...base, mode: 'pinch', lastOffsetX: 42, lastZoom: 1.2 }),
     true
   );
-  assert.equal(
-    hasCanvasGestureChanged({ ...base, mode: 'pinch-liquid', lastLiquidY: 18, lastLiquidScale: 0.88 }),
-    true
-  );
 });
 
-test('Stage 5.11 (COV-03): collectRevocableBlobUrls reclaims dropped liquidLayer & cover blob URLs safely without duplicates', () => {
+test('collectRevocableBlobUrls safely reclaims dropped cover image URLs without duplicates', () => {
   const coverA = 'blob:http://localhost/cover-a';
   const coverB = 'blob:http://localhost/cover-b';
-  const liquidOld = 'blob:http://localhost/liquid-old';
-  const liquidShared = 'blob:http://localhost/liquid-shared';
-  const liquidUndo = 'blob:http://localhost/liquid-undo';
   const dataUrl = 'data:image/png;base64,AAA';
 
-  // Dropped snapshots repeat liquidOld multiple times and include data: / null values
   const dropped = [
-    [
-      { objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } },
-      { objectUrl: coverB, liquidLayer: { objectUrl: liquidShared } },
-    ],
-    [
-      { objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } },
-      { objectUrl: dataUrl, liquidLayer: { objectUrl: liquidUndo } },
-      { objectUrl: null, liquidLayer: null },
-    ],
+    [{ objectUrl: coverA }, { objectUrl: coverB }],
+    [{ objectUrl: coverA }, { objectUrl: dataUrl }, { objectUrl: null }],
   ];
+  const remaining = [[{ objectUrl: coverA }]];
+  const active = [{ objectUrl: dataUrl }];
 
-  // Remaining Undo/Redo snapshots still reference liquidUndo and coverA
-  const remaining = [
-    [{ objectUrl: coverA, liquidLayer: { objectUrl: liquidUndo } }],
-  ];
+  assert.deepEqual(collectRevocableBlobUrls(dropped, remaining, active), [coverB]);
 
-  // Active items (e.g., duplicated cover) still reference liquidShared
-  const active = [
-    { objectUrl: dataUrl, liquidLayer: { objectUrl: liquidShared } },
-  ];
-
-  const revocable = collectRevocableBlobUrls(dropped, remaining, active);
-  assert.deepEqual(revocable.sort(), [coverB, liquidOld].sort());
-
-  // Undo/Redo flow: deleting/replacing 3D layer keeps URL alive while in remaining snapshot
   const beforeEvict = collectRevocableBlobUrls(
-    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
-    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
-    [{ objectUrl: coverA, liquidLayer: null }]
+    [[{ objectUrl: coverA }]],
+    [[{ objectUrl: coverA }]],
+    [{ objectUrl: coverA }]
   );
   assert.deepEqual(beforeEvict, []);
 
-  // Once evicted from remaining snapshots and absent from active items -> revoked exactly once
   const afterEvict = collectRevocableBlobUrls(
-    [[{ objectUrl: coverA, liquidLayer: { objectUrl: liquidOld } }]],
-    [[{ objectUrl: coverA, liquidLayer: null }]],
-    [{ objectUrl: coverA, liquidLayer: null }]
+    [[{ objectUrl: coverA }]],
+    [],
+    []
   );
-  assert.deepEqual(afterEvict, [liquidOld]);
+  assert.deepEqual(afterEvict, [coverA]);
 });
 
 test('Stage 5.13 (COV-04): applyDuotoneToBuffer matches exact luminance formula with maxErr === 0 and preserves alpha', () => {
@@ -1867,7 +1658,7 @@ test('Stage 5.13 (COV-04): applyDuotoneToBuffer matches exact luminance formula 
     [254, 7, 0, 255], // worst-case bitshift divergence triple
     [255, 0, 0, 255],
     [0, 255, 255, 255],
-    [123, 45, 211, 128], // partial alpha (3D layer anti-aliased edge)
+    [123, 45, 211, 128], // partially transparent image edge
     [17, 199, 88, 1], // near-transparent edge pixel
     [240, 12, 99, 0], // fully transparent pixel must stay untouched
   ];

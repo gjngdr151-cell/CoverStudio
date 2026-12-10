@@ -121,7 +121,7 @@ test('IndexedDB schema constants and additive v1->v2->v3 migration preserve exis
   assert.doesNotThrow(() => applyStudioDbUpgrade(mockDb));
 });
 
-test('IconDocument creation, sanitation, cutout3d reservation, and legacy IconSettings compatibility', () => {
+test('IconDocument sanitation normalizes legacy layers and preserves baked images', () => {
   const emptyDoc = createDefaultIconDocument({ solidColor: '#112233', shape: 'ios' }, 'Тест-проект');
   assert.equal(emptyDoc.schemaVersion, ICON_DOCUMENT_SCHEMA_VERSION);
   assert.equal(emptyDoc.name, 'Тест-проект');
@@ -155,7 +155,7 @@ test('IconDocument creation, sanitation, cutout3d reservation, and legacy IconSe
   assert.equal(legacyConverted.layers[0].clipToMask, false);
   assert.equal(legacyConverted.activeLayerId, legacyConverted.layers[0].id);
 
-  // Dirty document + reserved E5.8.3 cutout3d layer type restore safely
+  // Old baked 3D result is an ordinary PNG; ignore obsolete geometry metadata.
   const restored = sanitizeIconDocument({
     id: 'proj_dirty',
     name: '  Восстановленный  ',
@@ -167,10 +167,8 @@ test('IconDocument creation, sanitation, cutout3d reservation, and legacy IconSe
         id: 'l2',
         name: 'Второй',
         order: 5,
-        kind: 'cutout3d',
+        kind: 'legacy-cutout',
         assetId: 'baked_1',
-        sourceAssetId: 'src_1',
-        params3d: { depth: 40 },
         scale: 500,
       },
       {
@@ -193,7 +191,7 @@ test('IconDocument creation, sanitation, cutout3d reservation, and legacy IconSe
   assert.equal(restored.layers[0].order, 0);
   assert.equal(restored.layers[0].x, -100);
   assert.equal(restored.layers[1].id, 'l2');
-  assert.equal(restored.layers[1].kind, 'cutout3d');
+  assert.equal(restored.layers[1].kind, 'raster');
   assert.equal(restored.layers[1].order, 1);
   assert.equal(restored.layers[1].scale, 250);
   assert.deepEqual(collectDocumentAssetIds(restored).sort(), [
@@ -201,7 +199,6 @@ test('IconDocument creation, sanitation, cutout3d reservation, and legacy IconSe
     'bg_1',
     'img_1',
     'plate_1',
-    'src_1',
   ]);
 });
 

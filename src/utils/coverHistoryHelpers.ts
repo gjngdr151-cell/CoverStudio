@@ -125,7 +125,7 @@ export function hasUncommittedCoverText(
   return false;
 }
 
-export type CanvasGestureMode = 'none' | 'pan' | 'text' | 'liquid' | 'pinch' | 'pinch-liquid';
+export type CanvasGestureMode = 'none' | 'pan' | 'text' | 'pinch';
 
 export interface CanvasGestureSnapshot {
   mode: CanvasGestureMode;
@@ -139,12 +139,6 @@ export interface CanvasGestureSnapshot {
   origTextY: number;
   lastTextX: number;
   lastTextY: number;
-  origLiquidX: number;
-  origLiquidY: number;
-  origLiquidScale: number;
-  lastLiquidX: number;
-  lastLiquidY: number;
-  lastLiquidScale: number;
 }
 
 export function exceedsDragDeadzone(
@@ -172,13 +166,6 @@ export function hasCanvasGestureChanged(g: CanvasGestureSnapshot): boolean {
   if (g.mode === 'text') {
     return g.lastTextX !== g.origTextX || g.lastTextY !== g.origTextY;
   }
-  if (g.mode === 'liquid' || g.mode === 'pinch-liquid') {
-    return (
-      g.lastLiquidX !== g.origLiquidX ||
-      g.lastLiquidY !== g.origLiquidY ||
-      g.lastLiquidScale !== g.origLiquidScale
-    );
-  }
   if (g.mode === 'pan' || g.mode === 'pinch') {
     return (
       g.lastOffsetX !== g.origOffsetX ||
@@ -191,7 +178,6 @@ export function hasCanvasGestureChanged(g: CanvasGestureSnapshot): boolean {
 
 export interface CoverBlobUrlItem {
   objectUrl?: string | null;
-  liquidLayer?: { objectUrl?: string | null } | null;
 }
 
 function addItemBlobUrls(target: Set<string>, items: readonly CoverBlobUrlItem[]): void {
@@ -199,17 +185,12 @@ function addItemBlobUrls(target: Set<string>, items: readonly CoverBlobUrlItem[]
     if (it.objectUrl && it.objectUrl.startsWith('blob:')) {
       target.add(it.objectUrl);
     }
-    const liquidUrl = it.liquidLayer?.objectUrl;
-    if (liquidUrl && liquidUrl.startsWith('blob:')) {
-      target.add(liquidUrl);
-    }
   }
 }
 
 /**
- * Returns a deduplicated list of `blob:` URLs (both primary cover images and
- * 3D `liquidLayer` images) from dropped history snapshots that are no longer
- * referenced by `activeItems` or any remaining Undo/Redo history snapshot.
+ * Returns deduplicated primary cover-image `blob:` URLs from dropped history
+ * snapshots that are no longer referenced by active items or remaining history.
  */
 export function collectRevocableBlobUrls(
   droppedItemsLists: readonly (readonly CoverBlobUrlItem[])[],
