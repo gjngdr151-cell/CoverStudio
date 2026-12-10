@@ -136,12 +136,43 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         syncAllSystemThemeState()
+        requestHighRefreshRate()
+    }
+
+    /**
+     * Requests the highest refresh mode available at the current display resolution.
+     * Android and the device's refresh-rate policy remain free to choose a lower rate.
+     */
+    @Suppress("DEPRECATION")
+    private fun requestHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val display = windowManager.defaultDisplay ?: return
+            val currentMode = display.mode
+            val targetMode = display.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (targetMode.refreshRate < 75f) return
+
+            val params = window.attributes
+            if (params.preferredDisplayModeId != targetMode.modeId) {
+                params.preferredDisplayModeId = targetMode.modeId
+                window.attributes = params
+            }
+        } catch (_: Throwable) {
+            // Refresh-rate preference is optional; never block app startup.
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             syncAllSystemThemeState()
+            requestHighRefreshRate()
         }
     }
 
