@@ -50,6 +50,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   const dragStartRef = useRef<{ pointerId: number; startY: number } | null>(null);
   const onCloseRef = useRef(onClose);
   const suppressGestureClickRef = useRef(false);
+  const pendingCloseFrameRef = useRef<number | null>(null);
   onCloseRef.current = onClose;
   const hasBeenOpenedRef = useRef(false);
   if (open) hasBeenOpenedRef.current = true;
@@ -66,12 +67,10 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   // captured touch target after the sheet closes and delay the next navigation tap.
   const handlePointerStart = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    // touch-action:none on the handle already prevents native panning. Do not
+    // cancel pointerdown: WebView must be allowed to finish the normal pointer
+    // activation sequence before the sheet changes its hit-test state.
     dragStartRef.current = { pointerId: event.pointerId, startY: event.clientY };
-    if (event.pointerType === 'touch') {
-      // The handle already has touch-action:none; prevent the compatibility
-      // mouse/click sequence generated for the dismiss gesture as well.
-      event.preventDefault();
-    }
   };
 
   useEffect(() => {
@@ -81,10 +80,17 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       dragStartRef.current = null;
 
       if (shouldDismissMobileSheet(drag.startY, event.clientY)) {
-        // A swipe is a dismissal gesture, not a tap. Suppress only its trailing
-        // synthesized click; the next real pointerdown clears this guard first.
+        // Keep the gesture's final click/hit-test dispatch separate from the
+        // React state change. Android WebView can otherwise leave the bottom
+        // navigation briefly attached to the just-finished touch sequence.
         suppressGestureClickRef.current = true;
-        onCloseRef.current();
+        if (pendingCloseFrameRef.current !== null) {
+          window.cancelAnimationFrame(pendingCloseFrameRef.current);
+        }
+        pendingCloseFrameRef.current = window.requestAnimationFrame(() => {
+          pendingCloseFrameRef.current = null;
+          onCloseRef.current();
+        });
       }
     };
 
@@ -117,6 +123,10 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       window.removeEventListener('pointerup', handlePointerEnd, true);
       window.removeEventListener('pointercancel', handlePointerCancel, true);
       window.removeEventListener('click', suppressTrailingGestureClick, true);
+      if (pendingCloseFrameRef.current !== null) {
+        window.cancelAnimationFrame(pendingCloseFrameRef.current);
+        pendingCloseFrameRef.current = null;
+      }
     };
   }, []);
 
