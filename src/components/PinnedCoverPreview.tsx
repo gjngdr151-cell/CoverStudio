@@ -52,7 +52,14 @@ export function PinnedCoverPreview({
     <div
       data-testid="mobile-pinned-cover-stage"
       onClick={onDismiss}
-      className="shrink-0 h-[clamp(172px,33dvh,276px)] px-3 py-2 flex flex-col items-center justify-center gap-1 select-none bg-[var(--cs-bg)]"
+      className="shrink-0 h-[clamp(172px,33dvh,276px)] px-3 pt-2 pb-8 flex flex-col items-center justify-center gap-1 select-none bg-[var(--cs-bg)] rounded-b-2xl overflow-hidden"
+      style={{
+        height: 'calc(clamp(172px, 33dvh, 276px) + 24px)',
+        borderBottomLeftRadius: 24,
+        borderBottomRightRadius: 24,
+        clipPath: 'inset(0 round 0 0 24px 24px)',
+        WebkitClipPath: 'inset(0 round 0 0 24px 24px)',
+      }}
     >
       <div
         data-cs-slider-preserve

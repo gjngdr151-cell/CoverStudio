@@ -1176,14 +1176,27 @@ export function DockEditor({
           data-testid="dock-stage-section"
           className={`dock-preview-static relative border touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:rounded-none max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:rounded-b-2xl max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
               : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
               ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]'
               : 'border-[var(--cs-border)]'
           }`}
-          style={{ ...stageBgStyle, ...(cssVars as CSSProperties) }}
+          style={{
+            ...stageBgStyle,
+            ...(cssVars as CSSProperties),
+            ...(mobileSheetTab
+              ? {
+                  height: 'calc(clamp(192px, 35dvh, 268px) + 24px)',
+                  paddingBottom: 32,
+                  borderBottomLeftRadius: 24,
+                  borderBottomRightRadius: 24,
+                  clipPath: 'inset(0 round 0 0 24px 24px)',
+                  WebkitClipPath: 'inset(0 round 0 0 24px 24px)',
+                }
+              : {}),
+          }}
         >
           {settings.bgPreset === 'custom' && customBgUrl && (
             <img
@@ -1444,7 +1457,7 @@ export function DockEditor({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Инструменты док-бара"
-        className={`${MOBILE_NAV_BAR} grid-cols-4`}
+        className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-4`}
       >
         {DOCK_TABS.map((t) => {
           const Icon = t.icon;
@@ -1462,7 +1475,7 @@ export function DockEditor({
                 }
               }}
               aria-expanded={active}
-              className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+              className={`touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
                   ? 'text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -1483,11 +1496,12 @@ export function DockEditor({
         title={mobileSheetTab ? DOCK_TAB_TITLES[mobileSheetTab] : ''}
         titleId="dock-mobile-sheet-title"
         splitBelowPinned
-        topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px))"
+        zIndexClass="z-[42]"
+        topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px) + 24px)"
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-dock-sheet-scroll"
       >
-        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
+        {renderPanelContent(activeTab)}
       </MobileBottomSheet>
 
       <CutoutModal

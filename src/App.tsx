@@ -2639,17 +2639,15 @@ export default function App() {
           ) : undefined
         }
       >
-        {mobileSheetTab && (
-          <CoverSidebar
-            activeTab={mobileSheetTab}
-            onChangeTab={(t) => {
-              setActiveTab(t);
-              setMobileSheetTab(t);
-            }}
-            hideTabs
-            {...sidebarSharedProps}
-          />
-        )}
+        <CoverSidebar
+          activeTab={activeTab}
+          onChangeTab={(t) => {
+            setActiveTab(t);
+            setMobileSheetTab(t);
+          }}
+          hideTabs
+          {...sidebarSharedProps}
+        />
       </MobileBottomSheet>
 
       <GridPreviewModal
@@ -2711,7 +2709,7 @@ export default function App() {
       {studioMode === 'covers' && (
         <nav
           aria-label="Мобильная навигация"
-          className={`${MOBILE_NAV_BAR} grid-cols-5`}
+          className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
         >
           {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
             const Icon = t.icon;
@@ -2729,7 +2727,7 @@ export default function App() {
                   }
                 }}
                 aria-expanded={active}
-                className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                className={`touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                   active
                     ? 'text-[var(--cs-accent-text)]'
                     : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -2777,7 +2775,7 @@ export default function App() {
                   }
                 }}
                 aria-expanded={active}
-                className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+                className={`touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                   active
                     ? 'text-[var(--cs-accent-text)]'
                     : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
