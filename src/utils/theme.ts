@@ -36,7 +36,7 @@ export interface AndroidThemeBridge {
 }
 
 export const THEME_TRANSITION_CLASS = 'cs-theme-transition';
-export const THEME_TRANSITION_MS = 300;
+export const THEME_TRANSITION_MS = 240;
 export const SYSTEM_THEME_EVENT = 'cs-system-theme-change';
 export const SYSTEM_PALETTE_EVENT = 'cs-system-palette-change';
 

@@ -46,7 +46,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
+      className="cs-motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="prompt-dialog-title"
@@ -59,7 +59,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
           e.preventDefault();
           onConfirm(val.trim());
         }}
-        className="w-full max-w-sm rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4"
+        className="cs-motion-panel w-full max-w-sm rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

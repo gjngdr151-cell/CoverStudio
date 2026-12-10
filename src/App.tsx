@@ -2302,7 +2302,7 @@ export default function App() {
       {/* Mobile On-Demand Help Dialog */}
       {helpOpen && (
         <div
-          className="md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-[var(--cs-overlay)] backdrop-blur-xs px-3 pt-[calc(var(--cs-header-h,124px)+8px)] pb-[calc(24px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
+          className="cs-motion-overlay md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-[var(--cs-overlay)] backdrop-blur-xs px-3 pt-[calc(var(--cs-header-h,124px)+8px)] pb-[calc(24px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
           role="presentation"
           onClick={() => setHelpOpen(false)}
         >
@@ -2310,7 +2310,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="studio-help-title"
-            className="w-full max-w-md rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-4 shadow-2xl"
+            className="cs-motion-panel w-full max-w-md rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--cs-border-subtle)]">

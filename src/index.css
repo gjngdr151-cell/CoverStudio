@@ -36,13 +36,15 @@
   --cs-focus-ring: rgba(59, 130, 246, 0.65);
   --cs-selection-bg: rgba(59, 130, 246, 0.28);
 
-  /* Calm, natural easing & restrained durations */
-  --cs-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
-  --cs-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
-  --cs-dur-press: 160ms;
-  --cs-dur-ui: 200ms;
-  --cs-dur-panel: 260ms;
-  --cs-dur-theme: 280ms;
+  /* Android 12/13-inspired motion: standard controls + emphasized surfaces. */
+  --cs-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --cs-ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --cs-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --cs-ease-inout: cubic-bezier(0.2, 0, 0, 1);
+  --cs-dur-press: 120ms;
+  --cs-dur-ui: 180ms;
+  --cs-dur-panel: 280ms;
+  --cs-dur-theme: 240ms;
 }
 
 .dark {
@@ -178,24 +180,40 @@
   to   { opacity: 1; }
 }
 
-@keyframes cs-panel-enter {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+@keyframes cs-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes cs-toast-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(0, 8px, 0) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-.cs-overlay-enter {
-  animation: cs-fade-in var(--cs-dur-panel) var(--cs-ease-standard) both;
+.cs-overlay-enter,
+.cs-motion-overlay {
+  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
+}
+
+.cs-motion-panel {
+  animation: cs-dialog-enter var(--cs-dur-panel) var(--cs-ease-emphasized) both;
+  transform-origin: center;
+}
+
+.cs-mobile-sheet-shell {
+  transition: opacity var(--cs-dur-ui) var(--cs-ease-standard);
 }
 
 /*
@@ -205,7 +223,7 @@
  * with the page instead of staying attached to the viewport.
  */
 #root > div {
-  animation: cs-fade-in var(--cs-dur-panel) var(--cs-ease-standard) both;
+  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
 }
 
 /*
@@ -320,12 +338,14 @@ select,
 textarea,
 input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) {
   transition:
-    color var(--cs-dur-ui) var(--cs-ease-inout),
-    background-color var(--cs-dur-ui) var(--cs-ease-inout),
-    border-color var(--cs-dur-ui) var(--cs-ease-inout),
-    box-shadow var(--cs-dur-ui) var(--cs-ease-inout),
-    opacity var(--cs-dur-ui) var(--cs-ease-inout),
+    color var(--cs-dur-ui) var(--cs-ease-standard),
+    background-color var(--cs-dur-ui) var(--cs-ease-standard),
+    border-color var(--cs-dur-ui) var(--cs-ease-standard),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-standard),
+    opacity var(--cs-dur-ui) var(--cs-ease-standard),
     transform var(--cs-dur-press) var(--cs-ease-standard);
+  transition-duration: var(--cs-dur-ui) !important;
+  transition-timing-function: var(--cs-ease-standard) !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -368,17 +388,9 @@ textarea:focus-visible {
   }
 }
 
-/* Dialogs, mobile sheets, and notifications: calm fade, no layout shift */
-[role="dialog"] > section {
-  animation: cs-panel-enter var(--cs-dur-panel) var(--cs-ease-standard) both;
-}
-
-[role="dialog"] > div:first-child {
-  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
-}
-
+/* Dialogs and notifications use the same Material You entrance language. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
-  animation: cs-toast-enter var(--cs-dur-panel) var(--cs-ease-standard) both;
+  animation: cs-toast-enter var(--cs-dur-panel) var(--cs-ease-emphasized) both;
 }
 
 /* Respect Android / OS accessibility reduced-motion preferences */
@@ -404,8 +416,9 @@ textarea:focus-visible {
 
   #root > div,
   .cs-overlay-enter,
-  [role="dialog"] > section,
-  [role="dialog"] > div:first-child,
+  .cs-motion-overlay,
+  .cs-motion-panel,
+  .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
   }

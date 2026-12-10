@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
+import { X } from 'lucide-react';
 import { useEscapeKey } from '../utils/uiConstants';
-import { shouldDismissMobileSheet } from '../utils/mobileBottomSheetGesture';
 
 export interface MobileBottomSheetProps {
   open: boolean;
@@ -47,10 +47,6 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 }) => {
   const generatedTitleId = useId();
   const headingId = titleId ?? generatedTitleId;
-  const dragStartRef = useRef<{ pointerId: number; startY: number } | null>(null);
-  const onCloseRef = useRef(onClose);
-  const pendingCloseFrameRef = useRef<number | null>(null);
-  onCloseRef.current = onClose;
   const hasBeenOpenedRef = useRef(false);
   if (open) hasBeenOpenedRef.current = true;
   const keepContentMounted = hasBeenOpenedRef.current;
@@ -61,61 +57,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   const fillsSpace = hasPreview || splitBelowPinned;
   const resolvedBackdrop = backdropClassName ?? (hasPreview ? 'bg-[var(--cs-bg)]' : '');
 
-  // Track the handle gesture with Pointer Events for both touch and mouse/pen.
-  // Do not explicitly capture the pointer: Android WebView can retain the
-  // captured touch target after the sheet closes and delay the next navigation tap.
-  const handlePointerStart = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    // touch-action:none on the handle already prevents native panning. Do not
-    // cancel pointerdown: WebView must be allowed to finish the normal pointer
-    // activation sequence before the sheet changes its hit-test state.
-    dragStartRef.current = { pointerId: event.pointerId, startY: event.clientY };
-  };
-
-  useEffect(() => {
-    const handlePointerEnd = (event: PointerEvent) => {
-      const drag = dragStartRef.current;
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      dragStartRef.current = null;
-
-      if (shouldDismissMobileSheet(drag.startY, event.clientY)) {
-        // Apply the close after the current pointer event has fully completed.
-        // The panel has no click action, so do not install a global click blocker.
-        if (pendingCloseFrameRef.current !== null) {
-          window.cancelAnimationFrame(pendingCloseFrameRef.current);
-        }
-        pendingCloseFrameRef.current = window.requestAnimationFrame(() => {
-          pendingCloseFrameRef.current = null;
-          onCloseRef.current();
-        });
-      }
-    };
-
-    const handlePointerCancel = (event: PointerEvent) => {
-      if (dragStartRef.current?.pointerId === event.pointerId) {
-        dragStartRef.current = null;
-      }
-    };
-
-    // Window-level listeners still receive pointerup if the finger ends outside
-    // the handle. No pointer capture or global click interception is required.
-    window.addEventListener('pointerup', handlePointerEnd, true);
-    window.addEventListener('pointercancel', handlePointerCancel, true);
-
-    return () => {
-      window.removeEventListener('pointerup', handlePointerEnd, true);
-      window.removeEventListener('pointercancel', handlePointerCancel, true);
-      if (pendingCloseFrameRef.current !== null) {
-        window.cancelAnimationFrame(pendingCloseFrameRef.current);
-        pendingCloseFrameRef.current = null;
-      }
-    };
-  }, []);
 
 
   return (
     <div
-      className={`lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       style={{
         top: topOffset,
         bottom: bottomOffset,
@@ -126,7 +72,6 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
         // allowing hidden controls to receive taps or focus.
         opacity: open ? 1 : 0,
         pointerEvents: open ? 'auto' : 'none',
-        transition: 'opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1)',
         willChange: keepContentMounted ? 'opacity' : 'auto',
       }}
       role="dialog"
@@ -160,25 +105,26 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
           transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 22px, 0)',
-          transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: 'transform var(--cs-dur-panel) var(--cs-ease-emphasized)',
           // The sheet is the single rounded surface at this join. Its 24px
           // overlap covers the square lower edge of the preceding preview.
           marginTop: -24,
         }}
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div
-            className="relative h-10 shrink-0 flex items-center justify-center touch-none select-none"
-            style={{ touchAction: 'none' }}
-            onPointerDown={handlePointerStart}
-            aria-hidden="true"
-          >
-            <span className="absolute top-2 w-9 h-1 rounded-full bg-[var(--cs-border-strong)]" />
-          </div>
-          <div className="px-4 pb-2.5 flex items-center justify-between border-b border-[var(--cs-border-subtle)] shrink-0">
-            <h2 id={headingId} className="text-sm font-semibold text-[var(--cs-text)] truncate">
+          <div className="min-h-[52px] px-4 py-2 flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] shrink-0">
+            <h2 id={headingId} className="min-w-0 flex-1 text-sm font-semibold text-[var(--cs-text)] truncate">
               {title}
             </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={`Закрыть меню: ${title}`}
+              className="min-h-[36px] shrink-0 px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <X className="w-4 h-4 shrink-0" />
+              <span>Закрыть</span>
+            </button>
           </div>
           <div data-testid={scrollTestId} className={contentClassName}>
             {keepContentMounted ? children : null}

@@ -75,7 +75,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[105] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
+      className="cs-motion-overlay fixed inset-0 z-[105] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="grid-modal-title"
@@ -83,7 +83,7 @@ export const GridPreviewModal: React.FC<GridPreviewModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg max-h-[min(calc(100dvh-32px),calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-32px))] overflow-y-auto rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4">
+      <div className="cs-motion-panel w-full max-w-lg max-h-[min(calc(100dvh-32px),calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-32px))] overflow-y-auto rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] p-5 shadow-2xl flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 id="grid-modal-title" className="text-base font-semibold text-[var(--cs-text)]">

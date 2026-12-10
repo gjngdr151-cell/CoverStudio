@@ -283,7 +283,7 @@ export function Cutout3DModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 pt-[calc(10px+env(safe-area-inset-top))] pb-[calc(10px+env(safe-area-inset-bottom))] pl-[calc(10px+env(safe-area-inset-left))] pr-[calc(10px+env(safe-area-inset-right))] bg-[var(--cs-overlay)]"
+      className="cs-motion-overlay fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 pt-[calc(10px+env(safe-area-inset-top))] pb-[calc(10px+env(safe-area-inset-bottom))] pl-[calc(10px+env(safe-area-inset-left))] pr-[calc(10px+env(safe-area-inset-right))] bg-[var(--cs-overlay)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cutout3d-modal-title"
