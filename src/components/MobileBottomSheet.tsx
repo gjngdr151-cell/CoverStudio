@@ -1,4 +1,4 @@
-import React, { useId, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { useEscapeKey } from '../utils/uiConstants';
 import { shouldDismissMobileSheet } from '../utils/mobileBottomSheetGesture';
 
@@ -48,7 +48,9 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   const generatedTitleId = useId();
   const headingId = titleId ?? generatedTitleId;
   const dragStartRef = useRef<{ pointerId: number; startY: number } | null>(null);
-  const touchStartYRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  const suppressGestureClickRef = useRef(false);
+  onCloseRef.current = onClose;
   const hasBeenOpenedRef = useRef(false);
   if (open) hasBeenOpenedRef.current = true;
   const keepContentMounted = hasBeenOpenedRef.current;
@@ -59,62 +61,65 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   const fillsSpace = hasPreview || splitBelowPinned;
   const resolvedBackdrop = backdropClassName ?? (hasPreview ? 'bg-[var(--cs-bg)]' : '');
 
-  // Touch gestures use the native touch lifecycle without Pointer Capture.
-  // In Android WebView, capturing a touch on the handle and releasing it while
-  // the sheet is being hidden can swallow/delay the next tap on the fixed
-  // bottom navigation. The handle is touch-action:none, so its touch sequence
-  // remains local and does not scroll the settings panel.
-  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (event.touches.length !== 1) {
-      touchStartYRef.current = null;
-      return;
-    }
-    touchStartYRef.current = event.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
-    const startY = touchStartYRef.current;
-    touchStartYRef.current = null;
-    const touch = event.changedTouches[0];
-    if (startY !== null && touch && shouldDismissMobileSheet(startY, touch.clientY)) {
-      onClose();
-    }
-  };
-
-  const handleTouchCancel = () => {
-    touchStartYRef.current = null;
-  };
-
-  // Keep mouse/pen drag-to-dismiss support for narrow desktop windows. Touch is
-  // deliberately excluded here and handled above without pointer capture.
-  const handleDragStart = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'touch') return;
+  // Track the handle gesture with Pointer Events for both touch and mouse/pen.
+  // Do not explicitly capture the pointer: Android WebView can retain the
+  // captured touch target after the sheet closes and delay the next navigation tap.
+  const handlePointerStart = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     dragStartRef.current = { pointerId: event.pointerId, startY: event.clientY };
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      dragStartRef.current = null;
+    if (event.pointerType === 'touch') {
+      // The handle already has touch-action:none; prevent the compatibility
+      // mouse/click sequence generated for the dismiss gesture as well.
+      event.preventDefault();
     }
   };
 
-  const handleDragEnd = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'touch') return;
-    const drag = dragStartRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const shouldClose = shouldDismissMobileSheet(drag.startY, event.clientY);
-    // Do not call releasePointerCapture from pointerup. The browser releases it
-    // after dispatch; manual release can produce a duplicate lost-capture path.
-    dragStartRef.current = null;
-    if (shouldClose) onClose();
-  };
-
-  const handleDragCancel = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'touch') return;
-    if (dragStartRef.current?.pointerId === event.pointerId) {
+  useEffect(() => {
+    const handlePointerEnd = (event: PointerEvent) => {
+      const drag = dragStartRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
       dragStartRef.current = null;
-    }
-  };
+
+      if (shouldDismissMobileSheet(drag.startY, event.clientY)) {
+        // A swipe is a dismissal gesture, not a tap. Suppress only its trailing
+        // synthesized click; the next real pointerdown clears this guard first.
+        suppressGestureClickRef.current = true;
+        onCloseRef.current();
+      }
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (dragStartRef.current?.pointerId === event.pointerId) {
+        dragStartRef.current = null;
+      }
+    };
+
+    const clearSuppressionForNextGesture = () => {
+      suppressGestureClickRef.current = false;
+    };
+
+    const suppressTrailingGestureClick = (event: MouseEvent) => {
+      if (!suppressGestureClickRef.current) return;
+      suppressGestureClickRef.current = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+
+    // Window-level listeners still receive pointerup if the finger ends outside
+    // the handle. No setPointerCapture/releasePointerCapture pair is needed.
+    window.addEventListener('pointerdown', clearSuppressionForNextGesture, true);
+    window.addEventListener('pointerup', handlePointerEnd, true);
+    window.addEventListener('pointercancel', handlePointerCancel, true);
+    window.addEventListener('click', suppressTrailingGestureClick, true);
+
+    return () => {
+      window.removeEventListener('pointerdown', clearSuppressionForNextGesture, true);
+      window.removeEventListener('pointerup', handlePointerEnd, true);
+      window.removeEventListener('pointercancel', handlePointerCancel, true);
+      window.removeEventListener('click', suppressTrailingGestureClick, true);
+    };
+  }, []);
+
 
   return (
     <div
@@ -170,13 +175,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           <div
             className="relative h-10 shrink-0 flex items-center justify-center touch-none select-none"
             style={{ touchAction: 'none' }}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            onTouchCancel={handleTouchCancel}
-            onPointerDown={handleDragStart}
-            onPointerUp={handleDragEnd}
-            onPointerCancel={handleDragCancel}
-            onLostPointerCapture={handleDragCancel}
+            onPointerDown={handlePointerStart}
             aria-hidden="true"
           >
             <span className="absolute top-2 w-9 h-1 rounded-full bg-[var(--cs-border-strong)]" />
