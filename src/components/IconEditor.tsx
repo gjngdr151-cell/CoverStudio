@@ -1639,6 +1639,16 @@ export function IconEditor({
               onDraft={(v) => draftBaseSettings({ rimGloss: v })}
               onCommitDraft={commitCurrentDraft}
             />
+            <BaseDraftSlider
+              id="icon-outline-width"
+              label="Толщина обводки"
+              value={settings.outlineWidth ?? 0}
+              min={0}
+              max={100}
+              unit="%"
+              onDraft={(v) => draftBaseSettings({ outlineWidth: v })}
+              onCommitDraft={commitCurrentDraft}
+            />
           </div>
 
           <IconShapeSelector
@@ -2117,7 +2127,7 @@ export function IconEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                  ? 'text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >

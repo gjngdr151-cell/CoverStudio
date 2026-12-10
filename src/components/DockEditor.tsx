@@ -1367,9 +1367,6 @@ export function DockEditor({
               <Droplets className="w-3.5 h-3.5 text-[var(--cs-accent-text)]" />
               <span>Параметры рендера</span>
             </h3>
-            <p className="text-[11px] text-[var(--cs-text-muted)]">
-              Перетащите обои прямо на сцену или настройте стиль док-бара и иконки
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
             <button
@@ -1467,7 +1464,7 @@ export function DockEditor({
               aria-expanded={active}
               className={`min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
-                  ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)]'
+                  ? 'text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
             >

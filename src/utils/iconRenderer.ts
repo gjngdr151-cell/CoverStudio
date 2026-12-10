@@ -160,6 +160,7 @@ export const DEFAULT_ICON_SETTINGS: IconSettings = {
   plateTintColor: '#ffffff',
   customPlateUrl: null,
   rimGloss: 55,
+  outlineWidth: 0,
   showLiquidGlass: false,
   glassEdge: 42,
   glassWave: 18,
@@ -1804,6 +1805,19 @@ function applySinglePassShapeMask(
   workCtx.restore();
 }
 
+function drawIconOutline(ctx: CanvasRenderingContext2D, fullSize: number, padPx: number, innerSize: number, settings: IconSettings): void {
+  const amount = Math.max(0, Math.min(100, Number(settings.outlineWidth) || 0));
+  if (amount <= 0) return;
+  ctx.save();
+  traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(0.5, (innerSize * 0.0008) * amount);
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderIconCanvas(params: {
   ctx: CanvasRenderingContext2D;
   size: number;
@@ -1919,6 +1933,7 @@ export function renderIconCanvas(params: {
         drawIconOverlayLayer(workCtx, ssFull, ssInner, settings, overlayImg, highQuality);
       }
 
+      drawIconOutline(workCtx, ssFull, ssPad, ssInner, settings);
       ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
@@ -2020,6 +2035,7 @@ export function renderIconCanvas(params: {
     if (!settings.clipOverlayToMask) {
       drawIconOverlayLayer(ctx, fullSize, innerSize, settings, overlayImg, highQuality);
     }
+    drawIconOutline(ctx, fullSize, padPx, innerSize, settings);
   } finally {
     bgCanvas.width = 0;
     bgCanvas.height = 0;
@@ -2218,6 +2234,7 @@ export function renderIconDocumentCanvas(params: {
       ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      drawIconOutline(workCtx, ssFull, ssPad, ssInner, settings);
       ctx.drawImage(workCanvas, 0, 0, baseRect.fullSize, baseRect.fullSize);
     } finally {
       bgCanvas.width = 0;
@@ -2336,6 +2353,7 @@ export function renderIconDocumentCanvas(params: {
         highQuality
       );
     }
+    drawIconOutline(ctx, fullSize, padPx, innerSize, settings);
   } finally {
     bgCanvas.width = 0;
     bgCanvas.height = 0;

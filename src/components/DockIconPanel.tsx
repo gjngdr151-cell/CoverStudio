@@ -54,7 +54,7 @@ interface DockIconPanelProps {
 const SUB_TABS: { id: DockIconSubTab; label: string; icon: typeof Palette }[] = [
   { id: 'style', label: 'Фон', icon: Palette },
   { id: 'shape', label: 'Форма', icon: Shapes },
-  { id: 'overlay', label: 'PNG / 3D', icon: Layers },
+  { id: 'overlay', label: 'PNG', icon: Layers },
 ];
 
 export const DOCK_ICON_BG_LABELS: Record<DockIconBgMode, string> = {
@@ -120,27 +120,9 @@ export function DockIconPanel({
             />
           </div>
 
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold text-[var(--cs-text)]">
-              Стиль фона иконки
-            </h3>
-            <div className="grid grid-cols-1 gap-1.5">
-              <button
-                type="button"
-                aria-pressed
-                onClick={() => onCommitStyle({ bgMode: 'solid' })}
-                className={`min-h-[36px] px-3 text-xs font-semibold whitespace-nowrap text-center ${getOptionChipClass(
-                  true
-                )}`}
-              >
-                Цвет
-              </button>
-            </div>
-          </section>
-
           <div className="space-y-3">
             <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
-              <span className="font-medium">Свой цвет фона</span>
+              <span className="font-medium">Свой цвет</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                   {iconStyle.solidColor}
@@ -168,6 +150,11 @@ export function DockIconPanel({
 
       {activeSubTab === 'shape' && (
         <>
+          <div className={`${CARD_INSET} p-3 space-y-3`}>
+            <RangeSlider id="dock-icon-pad" label="Прозрачный отступ по краям" value={iconStyle.padding} min={0} max={16} unit="%" onChange={(v) => onCommitStyle({ padding: v })} />
+            <RangeSlider id="dock-icon-rim" label="Верхний блик / фаска" value={iconStyle.rimGloss} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ rimGloss: v })} />
+          </div>
+
           <IconShapeSelector
             options={DOCK_ICON_SHAPE_OPTIONS}
             value={iconStyle.shape}
@@ -176,14 +163,6 @@ export function DockIconPanel({
             thumbTestIdPrefix="dock-icon-shape-thumb"
             buttonTestIdPrefix="dock-icon-shape-btn"
           />
-
-          <details className={`${CARD_INSET} p-3`}>
-            <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Дополнительно: отступы и блики</summary>
-            <div className="pt-3 space-y-3">
-              <RangeSlider id="dock-icon-pad" label="Прозрачный отступ по краям" value={iconStyle.padding} min={0} max={16} unit="%" onChange={(v) => onCommitStyle({ padding: v })} />
-              <RangeSlider id="dock-icon-rim" label="Верхний блик / фаска" value={iconStyle.rimGloss} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ rimGloss: v })} />
-            </div>
-          </details>
 
           <hr className="border-[var(--cs-border)]" />
           <div className="space-y-3">
@@ -301,7 +280,7 @@ export function DockIconPanel({
                 aria-label="Стиль поверхности объекта иконки"
                 className="grid grid-cols-3 gap-1.5"
               >
-                {ICON_STYLE_OPTIONS.map((st) => {
+                {ICON_STYLE_OPTIONS.filter((st) => st.id !== 'bevel').map((st) => {
                   const active = iconStyle.overlayStyle === st.id;
                   return (
                     <button

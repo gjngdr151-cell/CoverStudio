@@ -10,7 +10,6 @@ import {
   Move,
   Palette,
   RotateCcw,
-  Share2,
   Shuffle,
   Trash2,
   Type,
@@ -120,7 +119,6 @@ export function CoverCard({
   onRandomGradient,
   onExtractPalette,
   onDownload,
-  onShare,
   onMove,
   onDuplicate,
   onDelete,
@@ -1021,7 +1019,7 @@ export function CoverCard({
           aria-label={`Название обложки ${index + 1}`}
           className="w-full min-h-[46px] max-h-28 resize-none px-3 py-2.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-sm font-medium text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)]/60 focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)] leading-snug"
         />
-        <input
+        {effectiveSettings.showSubtitle && <input
           type="text"
           value={item.subtitle}
           onChange={(e) => onUpdateSubtitle(e.target.value)}
@@ -1030,29 +1028,7 @@ export function CoverCard({
           aria-label={`Подзаголовок обложки ${index + 1}`}
           maxLength={120}
           className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)]/60 focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)]"
-        />
-      </div>
-
-      {/* Primary Download + Share */}
-      <div className="grid grid-cols-[1fr_auto] gap-2" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={onDownload}
-          aria-label={`Скачать «${labelText}»`}
-          className={`min-h-[42px] ${BTN_PRIMARY}`}
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Скачать</span>
-        </button>
-        <button
-          type="button"
-          onClick={onShare}
-          aria-label={`Поделиться «${labelText}»`}
-          title="Поделиться / Сохранить в Фото"
-          className={`min-h-[42px] min-w-[44px] ${BTN_SECONDARY}`}
-        >
-          <Share2 className="w-4 h-4" />
-        </button>
+        />}
       </div>
 
       {/* Quick actions grid */}
@@ -1101,9 +1077,9 @@ export function CoverCard({
         </button>
       </div>
 
-      {/* Card footer */}
+      {/* Card footer: all card actions share one compact bottom row. */}
       <div
-        className="flex items-center justify-between gap-1 pt-2 border-t border-[var(--cs-border-subtle)]"
+        className="flex w-full min-w-0 items-center gap-0.5 pt-2 border-t border-[var(--cs-border-subtle)]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -1111,12 +1087,22 @@ export function CoverCard({
           onClick={onExtractPalette}
           title="Взять 3 цвета из этой обложки для палитры"
           aria-label={`Извлечь палитру из «${labelText}»`}
-          className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          className="min-h-[36px] min-w-0 shrink rounded-lg px-2 text-xs font-medium text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
         >
-          <Palette className="w-3.5 h-3.5" />
+          <Palette className="w-3.5 h-3.5 shrink-0" />
           <span>Палитра</span>
         </button>
-        <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          onClick={onDownload}
+          title={`Скачать «${labelText}»`}
+          aria-label={`Скачать «${labelText}»`}
+          className={`min-h-[36px] min-w-[36px] shrink-0 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${BTN_PRIMARY}`}
+        >
+          <Download className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden min-[390px]:inline">Скачать</span>
+        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             disabled={index === 0}

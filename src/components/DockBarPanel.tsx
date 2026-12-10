@@ -232,7 +232,7 @@ export function DockBarPanel({
                 R{barStyle.capsuleRadius}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {DOCK_CAPSULE_RADIUS_PRESETS.map((opt) => {
                 const active = barStyle.capsuleRadius === opt.radius;
                 return (
@@ -241,10 +241,15 @@ export function DockBarPanel({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onCommitBarStyle({ capsuleRadius: opt.radius })}
-                    className={`min-h-[38px] px-2 py-1.5 text-center ${getOptionChipClass(active)}`}
+                    className={`min-h-[54px] px-2.5 py-2 text-left flex items-center gap-2.5 min-w-0 ${getOptionChipClass(active)}`}
                   >
-                    <div className="text-[11px] font-semibold leading-tight">{opt.label}</div>
-                    <div className="text-[10px] opacity-70">R{opt.radius}</div>
+                    <svg viewBox="0 0 64 36" className="w-10 h-7 shrink-0" aria-hidden="true">
+                      <rect x="3" y="4" width="58" height="28" rx={Math.max(0, Math.min(14, opt.radius / 8))} fill="currentColor" fillOpacity={active ? 0.24 : 0.10} stroke="currentColor" strokeWidth="1.5" />
+                    </svg>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold leading-tight truncate">{opt.label}</span>
+                      <span className="block text-[10px] opacity-70 mt-0.5">Радиус {opt.radius}</span>
+                    </span>
                   </button>
                 );
               })}
