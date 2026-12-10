@@ -76,6 +76,12 @@ export function CutoutModal({
   const [zoom2x, setZoom2x] = useState(false);
   const [historyLen, setHistoryLen] = useState(0);
   const [dims, setDims] = useState({ w: 0, h: 0 });
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiMessage, setAiMessage] = useState('');
+  const aiPendingRef = useRef<{
+    id: string;
+    resolve: (result: { id: string; ok: boolean; mask?: string; error?: string }) => void;
+  } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const origRgbaRef = useRef<Uint8ClampedArray | null>(null);
@@ -215,7 +221,143 @@ export function CutoutModal({
     if (open) renderPreview(defringe, compareOrig);
   }, [open, defringe, edgeSmooth, compareOrig, renderPreview]);
 
+
+  useEffect(() => {
+    type IsNetResult = { id: string; ok: boolean; mask?: string; error?: string };
+    type IsNetWindow = Window & { __csIsnetResult?: (payload: string) => void };
+    const host = window as IsNetWindow;
+    const callback = (payload: string) => {
+      let result: IsNetResult;
+      try {
+        result = JSON.parse(payload) as IsNetResult;
+      } catch {
+        return;
+      }
+      const pending = aiPendingRef.current;
+      if (pending && pending.id === result.id) {
+        aiPendingRef.current = null;
+        pending.resolve(result);
+      }
+    };
+    host.__csIsnetResult = callback;
+    return () => {
+      if (host.__csIsnetResult === callback) delete host.__csIsnetResult;
+    };
+  }, []);
+
   useEscapeKey(open, onClose);
+
+
+  const handleAiCutout = async () => {
+    const original = origRgbaRef.current;
+    const originalAlpha = origAlphaRef.current;
+    const { w, h } = dimsRef.current;
+    type IsNetWindow = Window & {
+      AndroidCutoutAI?: { process: (dataUrl: string, requestId: string) => void };
+    };
+    const host = window as IsNetWindow;
+    if (!original || !originalAlpha || !w || !h || aiRunning) return;
+    if (!host.AndroidCutoutAI) {
+      setAiMessage('Локальный ИИ доступен в установленном Android-приложении.');
+      return;
+    }
+
+    setAiRunning(true);
+    setAiMessage('Подготовка изображения для локального ИИ…');
+    let sourceCanvas: HTMLCanvasElement | null = null;
+    let inputCanvas: HTMLCanvasElement | null = null;
+    try {
+      sourceCanvas = document.createElement('canvas');
+      sourceCanvas.width = w;
+      sourceCanvas.height = h;
+      const sourceContext = sourceCanvas.getContext('2d');
+      if (!sourceContext) throw new Error('Не удалось подготовить изображение');
+      sourceContext.putImageData(new ImageData(new Uint8ClampedArray(original), w, h), 0, 0);
+
+      inputCanvas = document.createElement('canvas');
+      inputCanvas.width = 1024;
+      inputCanvas.height = 1024;
+      const inputContext = inputCanvas.getContext('2d');
+      if (!inputContext) throw new Error('Не удалось подготовить изображение');
+      inputContext.fillStyle = '#ffffff';
+      inputContext.fillRect(0, 0, 1024, 1024);
+      inputContext.imageSmoothingEnabled = true;
+      inputContext.imageSmoothingQuality = 'high';
+      inputContext.drawImage(sourceCanvas, 0, 0, 1024, 1024);
+      const dataUrl = inputCanvas.toDataURL('image/png');
+      sourceCanvas.width = 0;
+      inputCanvas.width = 0;
+      sourceCanvas = null;
+      inputCanvas = null;
+
+      setAiMessage('ИИ анализирует объект. Это может занять некоторое время…');
+      const requestId = 'isnet-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+      const result = await new Promise<{ id: string; ok: boolean; mask?: string; error?: string }>(
+        (resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            if (aiPendingRef.current?.id === requestId) aiPendingRef.current = null;
+            reject(new Error('Превышено время ожидания локального ИИ'));
+          }, 120000);
+          aiPendingRef.current = {
+            id: requestId,
+            resolve: (value) => {
+              window.clearTimeout(timeout);
+              resolve(value);
+            },
+          };
+          try {
+            host.AndroidCutoutAI!.process(dataUrl, requestId);
+          } catch (error) {
+            window.clearTimeout(timeout);
+            aiPendingRef.current = null;
+            reject(error instanceof Error ? error : new Error('Не удалось запустить ИИ'));
+          }
+        }
+      );
+      if (!result.ok || !result.mask) {
+        throw new Error(result.error || 'ИИ не смог обработать изображение');
+      }
+
+      const maskImage = new Image();
+      maskImage.src = 'data:image/png;base64,' + result.mask;
+      await new Promise<void>((resolve, reject) => {
+        maskImage.onload = () => resolve();
+        maskImage.onerror = () => reject(new Error('Не удалось прочитать маску ИИ'));
+      });
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = w;
+      maskCanvas.height = h;
+      const maskContext = maskCanvas.getContext('2d', { willReadFrequently: true });
+      if (!maskContext) throw new Error('Не удалось применить маску ИИ');
+      maskContext.imageSmoothingEnabled = true;
+      maskContext.imageSmoothingQuality = 'high';
+      maskContext.drawImage(maskImage, 0, 0, w, h);
+      const aiPixels = maskContext.getImageData(0, 0, w, h).data;
+      const nextMask = new Uint8ClampedArray(w * h);
+      for (let i = 0; i < nextMask.length; i++) {
+        nextMask[i] = Math.round((originalAlpha[i] * aiPixels[i * 4]) / 255);
+      }
+      maskCanvas.width = 0;
+
+      pushUndo();
+      setLiveMode(null);
+      maskRef.current = nextMask;
+      renderPreviewRef.current();
+      setAiMessage('Готово: маска объекта создана ИИ. Проверьте края и при необходимости поправьте их кистью.');
+    } catch (error) {
+      setAiMessage(error instanceof Error ? error.message : 'Ошибка локальной обработки ИИ');
+    } finally {
+      if (sourceCanvas) {
+        sourceCanvas.width = 0;
+        sourceCanvas.height = 0;
+      }
+      if (inputCanvas) {
+        inputCanvas.width = 0;
+        inputCanvas.height = 0;
+      }
+      setAiRunning(false);
+    }
+  };
 
   const handleQuickCut = (mode: 'auto' | 'white' | 'black') => {
     if (!origRgbaRef.current) return;
@@ -510,6 +652,24 @@ export function CutoutModal({
 
           {/* Right Tools Column */}
           <div className="space-y-3.5">
+
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={handleAiCutout}
+                disabled={aiRunning}
+                className="w-full min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] disabled:opacity-60"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{aiRunning ? 'ИИ обрабатывает…' : 'Вырезать объект с ИИ'}</span>
+              </button>
+              {aiMessage && (
+                <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]" role="status">
+                  {aiMessage}
+                </p>
+              )}
+            </div>
+
             <div className="space-y-1.5">
               <button
                 type="button"
