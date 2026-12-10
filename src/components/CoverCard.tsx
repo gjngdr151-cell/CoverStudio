@@ -43,7 +43,7 @@ import {
   shouldSuppressCardClickAfterScroll,
   shouldTreatCanvasTouchAsScrollBrowse,
 } from '../utils/coverHistoryHelpers';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD_SURFACE } from '../utils/uiConstants';
+import { BTN_SECONDARY, CARD_SURFACE } from '../utils/uiConstants';
 import { RangeSlider } from './RangeSlider';
 
 interface CoverCardProps {
