@@ -23,6 +23,7 @@ import {
   floodOrGlobalCutout,
   invertMask,
   manualBgCutout,
+  smoothCutoutAlphaEdges,
 } from '../utils/cutout';
 import {
   BTN_GHOST_ICON,
@@ -48,7 +49,9 @@ interface CutoutModalProps {
   onApply: (img: HTMLImageElement, fileName: string) => void;
 }
 
-const MAX_CUTOUT_DIM = 800;
+// Keep editing substantially sharper than the old 800px ceiling while bounding
+// memory use for flood-fill buffers and undo history on mobile devices.
+const MAX_CUTOUT_DIM = 2048;
 const MAX_HISTORY_STEPS = 18;
 
 export function CutoutModal({
@@ -65,6 +68,7 @@ export function CutoutModal({
   const [removeSpecks, setRemoveSpecks] = useState(true);
   const [brushSize, setBrushSize] = useState(22);
   const [defringe, setDefringe] = useState(35);
+  const [edgeSmooth, setEdgeSmooth] = useState(24);
   const [autoCrop, setAutoCrop] = useState(true);
   const [backdrop, setBackdrop] = useState<StageBackdrop>('checker');
   const [liveMode, setLiveMode] = useState<'auto' | 'white' | 'black' | null>(null);
@@ -101,10 +105,11 @@ export function CutoutModal({
       } else {
         const amt = (overrideDefringe ?? defringe) / 100;
         defringeEdges(orig, mask, w, h, amt, out);
+        smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
       }
       ctx.putImageData(imgDataRef.current, 0, 0);
     },
-    [defringe, compareOrig]
+    [defringe, edgeSmooth, compareOrig]
   );
 
   const renderPreviewRef = useRef(renderPreview);
@@ -208,7 +213,7 @@ export function CutoutModal({
 
   useEffect(() => {
     if (open) renderPreview(defringe, compareOrig);
-  }, [open, defringe, compareOrig, renderPreview]);
+  }, [open, defringe, edgeSmooth, compareOrig, renderPreview]);
 
   useEscapeKey(open, onClose);
 
@@ -333,6 +338,7 @@ export function CutoutModal({
 
       const imgData = fullCtx.createImageData(w, h);
       const out = defringeEdges(orig, mask, w, h, defringe / 100, imgData.data);
+      smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
       fullCtx.putImageData(imgData, 0, 0);
 
       if (!autoCrop) return fullCanvas.toDataURL('image/png');
@@ -620,13 +626,26 @@ export function CutoutModal({
 
             <RangeSlider
               id="cut-defringe"
-              label="Сгладить цветную кайму"
+              label="Очистить цветную кайму"
               value={defringe}
               min={0}
               max={100}
               unit="%"
               onChange={setDefringe}
             />
+            <RangeSlider
+              id="cut-edge-smooth"
+              label="Сгладить контур объекта"
+              value={edgeSmooth}
+              min={0}
+              max={60}
+              unit="%"
+              onChange={setEdgeSmooth}
+            />
+            <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+              Обработка до 2048 px по длинной стороне. Исходные цвета и детали сохраняются;
+              сглаживание затрагивает только полупрозрачную границу.
+            </p>
 
             <div className="grid grid-cols-2 gap-1.5">
               <button

@@ -563,3 +563,52 @@ export function findAlphaBounds(
   const bottom = Math.min(h - 1, maxY + pad);
   return { x, y, width: right - x + 1, height: bottom - y + 1 };
 }
+
+
+/**
+ * Gently smooth only partially-transparent pixels along a cutout boundary.
+ * RGB channels remain untouched, so the object's original colors and details
+ * are preserved. The input/output buffer can be the same array.
+ */
+export function smoothCutoutAlphaEdges(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  strength01: number,
+  outBuf?: Uint8ClampedArray
+): Uint8ClampedArray {
+  const total = w * h;
+  const out =
+    outBuf && outBuf.length === total * 4
+      ? outBuf
+      : new Uint8ClampedArray(rgba);
+  if (out !== rgba) out.set(rgba);
+  const strength = clamp(strength01, 0, 1);
+  if (strength <= 0 || w < 3 || h < 3) return out;
+
+  const sourceAlpha = new Uint8ClampedArray(total);
+  for (let i = 0; i < total; i++) sourceAlpha[i] = rgba[i * 4 + 3];
+
+  // A compact Gaussian 3x3 kernel softens stair-stepped alpha transitions
+  // without blurring the object's RGB detail or touching fully opaque areas.
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const alpha = sourceAlpha[idx];
+      if (alpha === 0 || alpha === 255) continue;
+
+      let weighted = 0;
+      let weightTotal = 0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const weight = ox === 0 && oy === 0 ? 4 : ox === 0 || oy === 0 ? 2 : 1;
+          weighted += sourceAlpha[idx + oy * w + ox] * weight;
+          weightTotal += weight;
+        }
+      }
+      const softened = weighted / weightTotal;
+      out[idx * 4 + 3] = Math.round(alpha * (1 - strength) + softened * strength);
+    }
+  }
+  return out;
+}

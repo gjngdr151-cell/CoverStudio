@@ -25,7 +25,13 @@ import {
   COVER_STUDIO_WAVE_VIEWBOX,
   drawCoverStudioWave,
 } from './coverWaveLogo';
-import { applyBrushStroke, autoCutout, findAlphaBounds, invertMask } from './cutout';
+import {
+  applyBrushStroke,
+  autoCutout,
+  findAlphaBounds,
+  invertMask,
+  smoothCutoutAlphaEdges,
+} from './cutout';
 import {
   DEFAULT_DOCK_BAR_STYLE,
   DEFAULT_DOCK_ICON_STYLE,
@@ -368,6 +374,30 @@ test('cutout auto-removal, invert, brush, and alpha bounds work cleanly', () => 
 
   applyBrushStroke(rgba, mask, w, h, 3, 3, 3, 3, 1, 'erase');
   assert.equal(mask[3 * w + 3], 0);
+});
+
+
+test('cutout edge smoothing softens only partial alpha and preserves RGB', () => {
+  const w = 5;
+  const h = 5;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    rgba[i * 4] = 120;
+    rgba[i * 4 + 1] = 80;
+    rgba[i * 4 + 2] = 40;
+    rgba[i * 4 + 3] = 255;
+  }
+  rgba[(2 * w + 2) * 4 + 3] = 128;
+
+  const result = smoothCutoutAlphaEdges(rgba, w, h, 0.5);
+  const center = (2 * w + 2) * 4;
+  assert.ok(result[center + 3] > 128);
+  assert.ok(result[center + 3] < 255);
+  assert.equal(result[center], 120);
+  assert.equal(result[center + 1], 80);
+  assert.equal(result[center + 2], 40);
+  assert.equal(result[3], 255);
+  assert.equal(smoothCutoutAlphaEdges(rgba, w, h, 0)[center + 3], 128);
 });
 
 test('iconRenderer clamps sizes, fits bounds, and applies relief safely', () => {
