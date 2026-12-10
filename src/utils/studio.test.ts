@@ -38,6 +38,7 @@ import {
   DOCK_LIQUID_PRESET,
   DOCK_PANEL_GROUPS,
   DOCK_PANEL_PRESETS,
+  DOCK_WALLPAPER_PRESETS,
   buildHarmonizedDockSettings,
   capsuleRadiusToIconShape,
   computeDockGlassVars,
@@ -442,6 +443,22 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(getDockIconRadius(500), 122);
 
   assert.equal(DEFAULT_DOCK_SETTINGS.bgPreset, 'checker');
+  assert.deepEqual(
+    DOCK_WALLPAPER_PRESETS.map((preset) => preset.id),
+    ['black', 'white', 'checker']
+  );
+  assert.equal(DOCK_WALLPAPER_PRESETS[0].label, 'Чёрный');
+  assert.equal(DOCK_WALLPAPER_PRESETS[1].label, 'Белый');
+  assert.equal(DOCK_WALLPAPER_PRESETS[1].backgroundCss, '#ffffff');
+  assert.equal(DOCK_WALLPAPER_PRESETS[2].label, 'Сетка');
+
+  for (const id of ['black', 'white', 'checker', 'custom'] as const) {
+    assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, id);
+  }
+  // Old wallpaper choices safely fall back to the remaining default grid.
+  for (const id of ['ios26', 'neon', 'ocean']) {
+    assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'checker');
+  }
   assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'solid');
   assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
   assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'solid');
@@ -483,7 +500,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     barStyle: { solidColor: '#223344', solidDepth: true },
     iconStyle: { solidColor: '#445566', rimGloss: 20 },
   });
-  assert.equal(legacyOpacity.bgPreset, 'ocean');
+  assert.equal(legacyOpacity.bgPreset, 'checker');
   assert.equal(legacyOpacity.barStyle.barOpacity, 100);
   assert.equal(legacyOpacity.iconStyle.iconOpacity, 100);
   assert.equal(legacyOpacity.barStyle.solidDepth, true);

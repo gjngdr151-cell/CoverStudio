@@ -855,24 +855,14 @@ export interface DockWallpaperPreset {
 
 export const DOCK_WALLPAPER_PRESETS: DockWallpaperPreset[] = [
   {
-    id: 'ios26',
-    label: 'iOS 26',
-    backgroundCss: 'radial-gradient(circle at 25% 25%, #00f2fe, #4facfe 45%, #f093fb 80%, #1a1a2e)',
-  },
-  {
-    id: 'neon',
-    label: 'Неон',
-    backgroundCss: 'radial-gradient(circle at 75% 40%, #ff0844, #ffb199 35%, #2b5876 70%, #090a0f)',
-  },
-  {
-    id: 'ocean',
-    label: 'Океан',
-    backgroundCss: 'linear-gradient(160deg, #0093E9 0%, #80D0C7 100%)',
-  },
-  {
     id: 'black',
     label: 'Чёрный',
     backgroundCss: '#000000',
+  },
+  {
+    id: 'white',
+    label: 'Белый',
+    backgroundCss: '#ffffff',
   },
   {
     id: 'checker',
@@ -1131,7 +1121,7 @@ export function sanitizeDockSettings(raw: unknown): DockSettings {
   }
   const obj = raw as Record<string, unknown>;
   const mode: DockGlassMode = obj.mode === 'blur' ? 'blur' : 'liquid';
-  const allowedBgs: DockBgPresetId[] = ['ios26', 'neon', 'ocean', 'black', 'checker', 'custom'];
+  const allowedBgs: DockBgPresetId[] = ['black', 'white', 'checker', 'custom'];
   const bgPreset: DockBgPresetId =
     typeof obj.bgPreset === 'string' && allowedBgs.includes(obj.bgPreset as DockBgPresetId)
       ? (obj.bgPreset as DockBgPresetId)
