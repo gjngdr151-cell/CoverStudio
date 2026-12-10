@@ -110,7 +110,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       <section
         className={`${
           fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass
-        } flex flex-col rounded-t-2xl border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-2xl ${panelClassName}`}
+        } flex flex-col rounded-t-2xl overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-2xl ${panelClassName}`}
         style={{ isolation: 'isolate', backgroundClip: 'padding-box' }}
       >
         <div
