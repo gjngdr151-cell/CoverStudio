@@ -67,27 +67,23 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     }
   };
 
-  const clearDrag = (element: HTMLDivElement, pointerId: number) => {
-    if (dragStartRef.current?.pointerId === pointerId) dragStartRef.current = null;
-    // Release synchronously rather than relying only on the browser's implicit
-    // pointerup release. This keeps the navigation below immediately tappable.
-    try {
-      if (element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
-    } catch {
-      // The pointer may already have been released by the WebView/browser.
-    }
-  };
-
   const handleDragEnd = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragStartRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+
     const shouldClose = shouldDismissMobileSheet(drag.startY, event.clientY);
-    clearDrag(event.currentTarget, event.pointerId);
+
+    // Clear our gesture state and let the browser/WebView release pointer
+    // capture naturally after pointerup. Releasing it synchronously here can
+    // interfere with the next touch/click on the fixed bottom navigation.
+    dragStartRef.current = null;
     if (shouldClose) onClose();
   };
 
   const handleDragCancel = (event: React.PointerEvent<HTMLDivElement>) => {
-    clearDrag(event.currentTarget, event.pointerId);
+    if (dragStartRef.current?.pointerId === event.pointerId) {
+      dragStartRef.current = null;
+    }
   };
 
   return (
