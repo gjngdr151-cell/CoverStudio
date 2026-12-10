@@ -413,12 +413,6 @@ export function CoverCard({
         : effectiveSettings.textColorMode === 'custom'
           ? 'свой'
           : 'авто';
-  const liquidModeLabel =
-    liquidEffects?.mode === 'custom'
-      ? 'свои'
-      : liquidEffects?.mode === 'combined'
-        ? 'комбо'
-        : 'общие';
 
   return (
     <article

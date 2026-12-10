@@ -357,6 +357,39 @@ export function loadImageFile(
 }
 
 const webpBlobCache = new WeakMap<HTMLImageElement, Blob>();
+const rasterPngBlobCache = new WeakMap<HTMLImageElement, Blob>();
+
+/** Convert an ordinary raster image to a PNG Blob for transparent icon/dock asset storage. */
+export async function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
+  const cached = rasterPngBlobCache.get(img);
+  if (cached) return cached;
+
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (w <= 0 || h <= 0) {
+    throw new Error('Изображение ещё не декодировано');
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas недоступен');
+    ctx.drawImage(img, 0, 0);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (result) => (result ? resolve(result) : reject(new Error('Не удалось подготовить PNG'))),
+        'image/png'
+      );
+    });
+    rasterPngBlobCache.set(img, blob);
+    return blob;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
 
 function imageToDataUrl(img: HTMLImageElement): string {
   const w = img.naturalWidth || img.width;
