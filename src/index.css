@@ -369,6 +369,18 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Selected item in the bottom navigation: a calm, persistent accent surface. */
+.cs-mobile-nav-item[aria-expanded="true"] {
+  background-color: var(--cs-accent-soft);
+  color: var(--cs-accent-text);
+  box-shadow: inset 0 0 0 1px var(--cs-accent-ring);
+}
+
+.cs-mobile-nav-item[aria-expanded="false"] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 /* Cards and editor surfaces */
 [class*="rounded-2xl"][class*="border"],
 .dock-icon-shape,

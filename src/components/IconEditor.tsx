@@ -2133,7 +2133,7 @@ export function IconEditor({
                 }
               }}
               aria-expanded={active}
-              className={`touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+              className={`cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
                 active
                   ? 'text-[var(--cs-accent-text)]'
                   : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
