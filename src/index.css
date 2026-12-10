@@ -41,10 +41,12 @@
   --cs-ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
   --cs-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
   --cs-ease-inout: cubic-bezier(0.2, 0, 0, 1);
-  --cs-dur-press: 120ms;
-  --cs-dur-ui: 180ms;
-  --cs-dur-panel: 280ms;
-  --cs-dur-theme: 240ms;
+  /* Motion is intentionally compact: about 8/14/20 frames at 90 Hz. */
+  --cs-dur-press: 90ms;
+  --cs-dur-ui: 160ms;
+  --cs-dur-panel: 220ms;
+  --cs-dur-theme: 180ms;
+  --cs-dur-toast: 190ms;
 }
 
 .dark {
@@ -331,7 +333,8 @@ input[type="range"]:focus-visible {
   outline-offset: 3px;
 }
 
-/* Unified restrained interactive feedback (160–200ms) */
+/* Unified interactive feedback with independent micro- and UI timings.
+   Keep the press response short while color/surface changes remain perceptibly smooth. */
 button,
 [role="button"],
 select,
@@ -344,8 +347,6 @@ input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) {
     box-shadow var(--cs-dur-ui) var(--cs-ease-standard),
     opacity var(--cs-dur-ui) var(--cs-ease-standard),
     transform var(--cs-dur-press) var(--cs-ease-standard);
-  transition-duration: var(--cs-dur-ui) !important;
-  transition-timing-function: var(--cs-ease-standard) !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -402,7 +403,7 @@ textarea:focus-visible {
 
 /* Dialogs and notifications use the same Material You entrance language. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
-  animation: cs-toast-enter var(--cs-dur-panel) var(--cs-ease-emphasized) both;
+  animation: cs-toast-enter var(--cs-dur-toast) var(--cs-ease-emphasized) both;
 }
 
 /* Respect Android / OS accessibility reduced-motion preferences */
