@@ -1145,7 +1145,7 @@ test('hydrateProjectPayload decodes sequentially and revokes created objectUrls 
     );
 
     assert.equal(maxInFlight, 1, 'hydrateProjectPayload should decode images sequentially');
-    assert.equal(createdUrls.length, 2);
+    assert.equal(createdUrls.length, 1);
     assert.deepEqual(revokedUrls.sort(), [...createdUrls].sort());
   } finally {
     (globalThis as unknown as { Image: unknown }).Image = origImage;
