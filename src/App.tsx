@@ -56,7 +56,6 @@ function preloadStudioMode(mode: 'covers' | 'icons' | 'dock'): void {
 
 const IconEditor = lazy(loadIconEditor);
 const DockEditor = lazy(loadDockEditor);
-const LiquidArt3DPrototype = lazy(() => import('./components/LiquidArt3DPrototype'));
 
 function EditorModeSkeleton({ mode }: { mode: 'icons' | 'dock' }) {
   return (
@@ -112,7 +111,6 @@ import type {
 import { extractPaletteFromImage, generateGradientImage } from './utils/color';
 import { exportCoverDataUrl } from './utils/coverRenderer';
 import { collectRevocableBlobUrls, hasUncommittedCoverText } from './utils/coverHistoryHelpers';
-import { cloneLiquidLayerEffects } from './utils/liquidLayerEffects';
 import {
   type AndroidSystemPalette,
   type ThemePreference,
@@ -203,12 +201,6 @@ function cloneCoverItems(list: CoverItem[]): CoverItem[] {
     extractedPalette: item.extractedPalette ? [...item.extractedPalette] : null,
     referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
     overrides: cloneCoverOverrides(item.overrides),
-    liquidLayer: item.liquidLayer
-      ? {
-          ...item.liquidLayer,
-          effects: cloneLiquidLayerEffects(item.liquidLayer.effects),
-        }
-      : null,
   }));
 }
 
@@ -411,7 +403,6 @@ export default function App() {
   const [customFont, setCustomFont] = useState<CustomFontData | null>(null);
 
   const [gridOpen, setGridOpen] = useState(false);
-  const [liquid3DOpen, setLiquid3DOpen] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const [autosaveLabel, setAutosaveLabel] = useState('Автосохранение включено');
   const [isHydrating, setIsHydrating] = useState(true);
@@ -1924,48 +1915,7 @@ export default function App() {
     [markMutated, pushCoversHistory, pushToast]
   );
 
-  const applyLiquid3DToSelectedCover = useCallback(
-    async (dataUrl: string, size: number) => {
-      if (!selectedCover) {
-        pushToast('Сначала выберите карточку обложки', 'info');
-        return;
-      }
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Не удалось декодировать 3D-изображение'));
-        el.src = dataUrl;
-      });
-      const targetId = selectedCover.id;
-      const curItems = itemsRef.current;
-      const curSettings = settingsRef.current;
-      markMutated();
-      const next = curItems.map((item) =>
-        item.id === targetId
-          ? {
-              ...item,
-              liquidLayer: {
-                img,
-                objectUrl: null,
-                offsetX: item.liquidLayer?.offsetX ?? 0,
-                offsetY: item.liquidLayer?.offsetY ?? 0,
-                scale: item.liquidLayer?.scale ?? 0.88,
-                rotation: item.liquidLayer?.rotation ?? 0,
-                effects: cloneLiquidLayerEffects(item.liquidLayer?.effects),
-              },
-            }
-          : item
-      );
-      itemsRef.current = next;
-      setItems(next);
-      pushCoversHistory(curSettings, next);
-      setLiquid3DOpen(false);
-      pushToast(`3D-слой (${size}×${size} PNG с прозрачностью) добавлен`, 'success');
-    },
-    [selectedCover, markMutated, pushCoversHistory, pushToast]
-  );
 
-  const randomizeCoverGradient = useCallback(
     async (id: string) => {
       markMutated();
       const curSettings = settingsRef.current;
@@ -2073,10 +2023,6 @@ export default function App() {
     onUpdatePhoto: handleUpdatePhoto,
     onResetSelectedOverrides: handleResetSelectedOverrides,
     onResetSection: handleResetSection,
-    onOpenLiquid3D: () => {
-      setMobileSheetTab(null);
-      setLiquid3DOpen(true);
-    },
     onApplyLiveGradient: handleApplyLiveGradient,
     onReturnToClassic: handleReturnToClassic,
     onOpenSaveFavorite: () =>
@@ -2384,7 +2330,7 @@ export default function App() {
           {studioMode === 'covers' ? (
             <ol className="px-4 pb-3.5 pt-2 space-y-2 text-xs leading-relaxed text-[var(--cs-text-muted)] list-decimal list-inside border-t border-[var(--cs-border-subtle)] mt-1">
               <li><strong className="text-[var(--cs-text)]">Добавьте основу:</strong> создайте новую обложку, загрузите свои фотографии или настройте живой градиент в разделе «Фон».</li>
-              <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> меняйте форму, элементы макета, логотип, 3D-слои, эффекты и типографику в разделах «Фон», «Эффекты» и «Текст».</li>
+              <li><strong className="text-[var(--cs-text)]">Настройте дизайн:</strong> меняйте форму, элементы макета, логотип, дополнительные слои, эффекты и типографику в разделах «Фон», «Эффекты» и «Текст».</li>
               <li><strong className="text-[var(--cs-text)]">Работайте прямо на обложке:</strong> перетаскивайте фон или текст; двумя пальцами меняйте масштаб. В «Кадр / Зум» можно точно настроить изображение.</li>
               <li><strong className="text-[var(--cs-text)]">Сохраните результат:</strong> выберите PNG, JPEG или WebP и разрешение в разделе «Сохранить» либо скачайте все обложки одним ZIP.</li>
             </ol>
@@ -2532,35 +2478,7 @@ export default function App() {
                             if (commit) pushCoversHistory(next, itemsRef.current);
                           }
                         }}
-                        onUpdateLiquidLayer={(patch, commit) =>
-                          mutateCover(
-                            item.id,
-                            (prev) =>
-                              prev.liquidLayer
-                                ? {
-                                    ...prev,
-                                    liquidLayer: {
-                                      ...prev.liquidLayer,
-                                      ...patch,
-                                      effects: patch.effects
-                                        ? cloneLiquidLayerEffects(patch.effects)
-                                        : prev.liquidLayer.effects,
-                                    },
-                                  }
-                                : prev,
-                            Boolean(commit)
-                          )
-                        }
-                        onRemoveLiquidLayer={() => {
-                          mutateCover(item.id, (prev) => ({ ...prev, liquidLayer: null }), true);
-                          pushToast('3D-слой удалён · можно вернуть кнопкой «Назад»', 'info');
-                        }}
-                        onOpenLiquid3D={() => {
-                          setSelectedId(item.id);
-                          setMobileSheetTab(null);
-                          setLiquid3DOpen(true);
-                        }}
-                        onCycleTextContrast={() => {
+
                           const cycle: ('auto' | 'white' | 'black')[] = ['auto', 'white', 'black'];
                           const cur = eff.textColorMode;
                           const nextMode = cycle[(cycle.indexOf(cur as 'auto' | 'white' | 'black') + 1) % cycle.length];
@@ -2681,29 +2599,7 @@ export default function App() {
         }}
       />
 
-      {liquid3DOpen && (
-        <div className="fixed inset-0 z-50 bg-[var(--cs-bg)] cs-overlay-enter">
-          <Suspense
-            fallback={
-              <div className="h-dvh w-full bg-[var(--cs-bg)] text-[var(--cs-text-muted)] flex items-center justify-center text-xs">
-                Загрузка раздела «3D-элементы»…
-              </div>
-            }
-          >
-            <LiquidArt3DPrototype
-              onExit={() => setLiquid3DOpen(false)}
-              onApplyToCover={applyLiquid3DToSelectedCover}
-              targetCoverLabel={
-                selectedCover
-                  ? `${String(selectedIndex + 1).padStart(2, '0')} · ${
-                      selectedCover.title.trim().split('\n')[0] || 'Без названия'
-                    }`
-                  : null
-              }
-            />
-          </Suspense>
-        </div>
-      )}
+
 
       {/* Mobile Covers Bottom Navigation */}
       {studioMode === 'covers' && (

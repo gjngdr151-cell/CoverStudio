@@ -93,42 +93,7 @@ export type CoverOverrides = Partial<Omit<CoverSettings, 'referenceGradient' | '
   photo?: Partial<PhotoAdjustments>;
 };
 
-export type LiquidLayerEffectMode = 'inherit' | 'custom' | 'combined';
 
-export interface LiquidLayerInheritedFlags {
-  colorMode: boolean;
-  texture: boolean;
-  grain: boolean;
-  shade: boolean;
-  liquidGlass: boolean;
-}
-
-export interface LiquidLayerEffects {
-  mode: LiquidLayerEffectMode;
-  inherited: LiquidLayerInheritedFlags;
-  intensity: number;
-  brightness: number;
-  contrast: number;
-  saturation: number;
-  hue: number;
-  opacity: number;
-  blur: number;
-  glow: number;
-  shadow: number;
-  ambientMatch: number;
-}
-
-export interface CoverLiquidLayer {
-  img: HTMLImageElement;
-  objectUrl: string | null;
-  offsetX: number;
-  offsetY: number;
-  scale: number;
-  rotation: number;
-  effects?: LiquidLayerEffects;
-}
-
-export interface CoverItem {
   id: string;
   title: string;
   subtitle: string;
@@ -144,7 +109,6 @@ export interface CoverItem {
   referenceGradientConfig: ReferenceGradientConfig | null;
   classicSeed: number | null;
   overrides: CoverOverrides;
-  liquidLayer?: CoverLiquidLayer | null;
 }
 
 export interface ExportOptions {

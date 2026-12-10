@@ -230,7 +230,7 @@
 
 /*
  * Coordinated light/dark theme transition (short-lived 280ms class added only
- * during an active theme change). Excludes artwork canvases, images, WebGL,
+ * during an active theme change). Excludes artwork canvases, images,
  * liquid-glass optics, and range sliders so editing stays instant and sharp.
  */
 html.cs-theme-transition,
@@ -242,7 +242,7 @@ html.cs-theme-transition aside,
 html.cs-theme-transition main,
 html.cs-theme-transition section,
 html.cs-theme-transition article,
-html.cs-theme-transition div:not(.liquid-glass):not([data-testid="liquid3d-canvas-host"]),
+html.cs-theme-transition div:not(.liquid-glass),
 html.cs-theme-transition button,
 html.cs-theme-transition [role="button"],
 html.cs-theme-transition a,
@@ -265,7 +265,6 @@ html.cs-theme-transition canvas,
 html.cs-theme-transition img,
 html.cs-theme-transition video,
 html.cs-theme-transition .liquid-glass,
-html.cs-theme-transition [data-testid="liquid3d-canvas-host"] *,
 html.cs-theme-transition input[type="range"] {
   transition: none !important;
 }

@@ -4,7 +4,6 @@ import {
   AlignLeft,
   AlignRight,
   Bookmark,
-  Box,
   Check,
   Code2,
   Copy,
@@ -90,7 +89,6 @@ interface CoverSidebarProps {
   onUpdatePhoto: (patch: Partial<PhotoAdjustments>) => void;
   onResetSelectedOverrides: () => void;
   onResetSection: (tab: SidebarTabId) => void;
-  onOpenLiquid3D: () => void;
   onApplyLiveGradient: (cfg: ReferenceGradientConfig) => void;
   onReturnToClassic: () => void;
   onOpenSaveFavorite: () => void;
@@ -130,7 +128,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
     onUpdatePhoto,
     onResetSelectedOverrides,
     onResetSection,
-    onOpenLiquid3D,
     onApplyLiveGradient,
     onReturnToClassic,
     onOpenSaveFavorite,
@@ -261,20 +258,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {/* TAB 2: EFFECTS & LAYOUT */}
       {activeTab === 'effects' && (
         <div className="space-y-5">
-          <section className="space-y-2.5">
-            <button
-              type="button"
-              onClick={onOpenLiquid3D}
-              className="w-full min-h-[42px] px-3.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] hover:brightness-95 dark:hover:brightness-110 text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-between gap-2 transition-all"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Box className="w-4 h-4 shrink-0" />
-                <span>3D-элементы</span>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
-          </section>
-
           <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
