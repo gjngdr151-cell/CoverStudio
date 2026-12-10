@@ -93,7 +93,7 @@ export type CoverOverrides = Partial<Omit<CoverSettings, 'referenceGradient' | '
   photo?: Partial<PhotoAdjustments>;
 };
 
-
+export interface CoverItem {
   id: string;
   title: string;
   subtitle: string;

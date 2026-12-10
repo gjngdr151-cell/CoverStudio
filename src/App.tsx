@@ -1916,6 +1916,7 @@ export default function App() {
   );
 
 
+  const randomizeCoverGradient = useCallback(
     async (id: string) => {
       markMutated();
       const curSettings = settingsRef.current;
@@ -2479,6 +2480,7 @@ export default function App() {
                           }
                         }}
 
+                        onCycleTextContrast={() => {
                           const cycle: ('auto' | 'white' | 'black')[] = ['auto', 'white', 'black'];
                           const cur = eff.textColorMode;
                           const nextMode = cycle[(cycle.indexOf(cur as 'auto' | 'white' | 'black') + 1) % cycle.length];
