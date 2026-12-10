@@ -502,7 +502,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     barStyle: { solidColor: '#223344', solidDepth: true },
     iconStyle: { solidColor: '#445566', rimGloss: 20 },
   });
-  assert.equal(legacyOpacity.bgPreset, 'checker');
+  assert.equal(legacyOpacity.bgPreset, 'auto');
   assert.equal(legacyOpacity.barStyle.barOpacity, 100);
   assert.equal(legacyOpacity.iconStyle.iconOpacity, 100);
   assert.equal(legacyOpacity.barStyle.solidDepth, true);
