@@ -1097,7 +1097,7 @@ export function CoverCard({
           onClick={onDownload}
           title={`Скачать «${labelText}»`}
           aria-label={`Скачать «${labelText}»`}
-          className={`min-h-[36px] min-w-[36px] shrink-0 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${BTN_PRIMARY}`}
+          className="min-h-[36px] min-w-[36px] shrink-0 px-2 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[var(--cs-surface-hover)] transition-colors"
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden min-[390px]:inline">Скачать</span>
