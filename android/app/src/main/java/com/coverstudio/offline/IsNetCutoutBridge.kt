@@ -47,31 +47,41 @@ class IsNetCutoutBridge(
             postResult(id, false, error = "Некорректное изображение")
             return
         }
-        // The bridge is intended only for the bundled local application page.
-        if (webView.url?.startsWith("https://appassets.androidplatform.net/") != true) {
-            postResult(id, false, error = "Локальный редактор недоступен")
-            return
-        }
-
-        executor.execute {
+        // JavaScript interface methods run on a WebView background thread.
+        // WebView properties must only be read on the UI thread, so validate the
+        // trusted local origin inside WebView.post before queuing inference.
+        webView.post {
+            if (webView.url?.startsWith("https://appassets.androidplatform.net/") != true) {
+                postResult(id, false, error = "Локальный редактор недоступен")
+                return@post
+            }
             try {
-                val comma = dataUrl.indexOf(',')
-                require(comma > 0) { "Некорректные данные изображения" }
-                val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    ?: throw IllegalArgumentException("Не удалось прочитать изображение")
-                val inputBitmap = if (decoded.width != INPUT_SIZE || decoded.height != INPUT_SIZE) {
-                    Bitmap.createScaledBitmap(decoded, INPUT_SIZE, INPUT_SIZE, true).also {
-                        if (it !== decoded) decoded.recycle()
+                executor.execute {
+                    var decoded: Bitmap? = null
+                    var inputBitmap: Bitmap? = null
+                    try {
+                        val comma = dataUrl.indexOf(',')
+                        require(comma > 0) { "Некорректные данные изображения" }
+                        val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
+                        decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalArgumentException("Не удалось прочитать изображение")
+                        inputBitmap = if (decoded!!.width != INPUT_SIZE || decoded!!.height != INPUT_SIZE) {
+                            Bitmap.createScaledBitmap(decoded!!, INPUT_SIZE, INPUT_SIZE, true)
+                        } else decoded
+                        val maskBytes = runInference(inputBitmap!!)
+                        val encoded = Base64.encodeToString(maskBytes, Base64.NO_WRAP)
+                        postResult(id, true, mask = encoded)
+                    } catch (error: Throwable) {
+                        android.util.Log.e("IsNetCutoutBridge", "Local inference failed", error)
+                        postResult(id, false, error = error.message ?: error.javaClass.simpleName)
+                    } finally {
+                        if (inputBitmap != null && inputBitmap !== decoded) inputBitmap?.recycle()
+                        decoded?.recycle()
                     }
-                } else decoded
-
-                val maskBytes = runInference(inputBitmap)
-                inputBitmap.recycle()
-                val encoded = Base64.encodeToString(maskBytes, Base64.NO_WRAP)
-                postResult(id, true, mask = encoded)
+                }
             } catch (error: Throwable) {
-                postResult(id, false, error = error.message ?: "Ошибка локальной обработки")
+                android.util.Log.e("IsNetCutoutBridge", "Could not queue local inference", error)
+                postResult(id, false, error = error.message ?: "Не удалось запустить локальную обработку")
             }
         }
     }
