@@ -930,9 +930,9 @@ export class LiquidArt3DEngine {
     }
   }
 
-  private pushStatsIfDue(now: number, renderMs: number): void {
-    this.lastFrameMs = renderMs;
-    this.statsAccumMs += renderMs;
+  private pushStatsIfDue(now: number, frameIntervalMs: number): void {
+    this.lastFrameMs = frameIntervalMs;
+    this.statsAccumMs += frameIntervalMs;
     this.statsFrames += 1;
     if (!this.onStats || now - this.lastStatsPush < 450) return;
     const avgMs = this.statsAccumMs / Math.max(1, this.statsFrames);
@@ -1020,8 +1020,8 @@ export class LiquidArt3DEngine {
         const now = performance.now();
         const dt = Math.min(0.1, (now - this.lastTickTime) / 1000);
         this.lastTickTime = now;
-        const ms = this.renderFrame(dt);
-        this.pushStatsIfDue(now, ms);
+        this.renderFrame(dt);
+        this.pushStatsIfDue(now, Math.max(1, dt * 1000));
         this.afterDraw(tickSw);
       };
       this.frameId = requestAnimationFrame(tickSw);
