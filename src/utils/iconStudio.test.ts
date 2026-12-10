@@ -155,7 +155,7 @@ test('IconDocument sanitation normalizes legacy layers and preserves baked image
   assert.equal(legacyConverted.layers[0].clipToMask, false);
   assert.equal(legacyConverted.activeLayerId, legacyConverted.layers[0].id);
 
-  // Old baked 3D result is an ordinary PNG; ignore obsolete geometry metadata.
+  // Older rendered output is an ordinary PNG; ignore obsolete geometry metadata.
   const restored = sanitizeIconDocument({
     id: 'proj_dirty',
     name: '  Восстановленный  ',

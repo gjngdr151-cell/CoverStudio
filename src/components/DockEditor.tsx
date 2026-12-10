@@ -754,7 +754,7 @@ export function DockEditor({
     return () => cancelAnimationFrame(raf);
   }, [settings, barStyle.bgMode, activePanelImg, barBgPhotoImg]);
 
-  // Render live styled icon canvas (supports glass, gradient, solid, photo, shapes, PNG/3D overlays)
+  // Render the live icon canvas (glass, gradient, solid, photo, shapes and raster overlays)
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       const canvas = iconCanvasRef.current;
