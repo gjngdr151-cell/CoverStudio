@@ -104,7 +104,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           overflow: 'hidden',
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
-          transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 22px, 0)',
+          transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 18px, 0)',
           transition: 'transform var(--cs-dur-panel) var(--cs-ease-emphasized)',
           // The sheet is the single rounded surface at this join. Its 24px
           // overlap covers the square lower edge of the preceding preview.
