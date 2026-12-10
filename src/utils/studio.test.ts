@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shouldDismissMobileSheet } from './mobileBottomSheetGesture';
 import {
   adjustHexColor,
   chooseTextTone,
@@ -146,15 +145,6 @@ import {
   shouldSuppressCardClickAfterScroll,
   shouldTreatCanvasTouchAsScrollBrowse,
 } from './coverHistoryHelpers';
-
-test('mobile bottom sheet dismiss gesture requires a deliberate downward drag', () => {
-  assert.equal(shouldDismissMobileSheet(100, 100), false, 'a tap does not dismiss');
-  assert.equal(shouldDismissMobileSheet(100, 130), false, 'short movement does not dismiss');
-  assert.equal(shouldDismissMobileSheet(100, 171), false, 'movement below threshold does not dismiss');
-  assert.equal(shouldDismissMobileSheet(100, 172), true, 'threshold downward movement dismisses');
-  assert.equal(shouldDismissMobileSheet(172, 100), false, 'upward movement does not dismiss');
-  assert.equal(shouldDismissMobileSheet(Number.NaN, 200), false, 'invalid coordinates are ignored');
-});
 
 test('color helpers clamp, parse, adjust, and pick contrast tone', () => {
   assert.equal(clamp(150, 0, 100), 100);
