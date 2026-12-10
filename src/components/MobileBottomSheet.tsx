@@ -49,7 +49,6 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   const headingId = titleId ?? generatedTitleId;
   const dragStartRef = useRef<{ pointerId: number; startY: number } | null>(null);
   const onCloseRef = useRef(onClose);
-  const suppressGestureClickRef = useRef(false);
   const pendingCloseFrameRef = useRef<number | null>(null);
   onCloseRef.current = onClose;
   const hasBeenOpenedRef = useRef(false);
@@ -80,10 +79,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       dragStartRef.current = null;
 
       if (shouldDismissMobileSheet(drag.startY, event.clientY)) {
-        // Keep the gesture's final click/hit-test dispatch separate from the
-        // React state change. Android WebView can otherwise leave the bottom
-        // navigation briefly attached to the just-finished touch sequence.
-        suppressGestureClickRef.current = true;
+        // Apply the close after the current pointer event has fully completed.
+        // The panel has no click action, so do not install a global click blocker.
         if (pendingCloseFrameRef.current !== null) {
           window.cancelAnimationFrame(pendingCloseFrameRef.current);
         }
@@ -100,29 +97,14 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       }
     };
 
-    const clearSuppressionForNextGesture = () => {
-      suppressGestureClickRef.current = false;
-    };
-
-    const suppressTrailingGestureClick = (event: MouseEvent) => {
-      if (!suppressGestureClickRef.current) return;
-      suppressGestureClickRef.current = false;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-
     // Window-level listeners still receive pointerup if the finger ends outside
-    // the handle. No setPointerCapture/releasePointerCapture pair is needed.
-    window.addEventListener('pointerdown', clearSuppressionForNextGesture, true);
+    // the handle. No pointer capture or global click interception is required.
     window.addEventListener('pointerup', handlePointerEnd, true);
     window.addEventListener('pointercancel', handlePointerCancel, true);
-    window.addEventListener('click', suppressTrailingGestureClick, true);
 
     return () => {
-      window.removeEventListener('pointerdown', clearSuppressionForNextGesture, true);
       window.removeEventListener('pointerup', handlePointerEnd, true);
       window.removeEventListener('pointercancel', handlePointerCancel, true);
-      window.removeEventListener('click', suppressTrailingGestureClick, true);
       if (pendingCloseFrameRef.current !== null) {
         window.cancelAnimationFrame(pendingCloseFrameRef.current);
         pendingCloseFrameRef.current = null;
@@ -144,6 +126,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
         // allowing hidden controls to receive taps or focus.
         opacity: open ? 1 : 0,
         pointerEvents: open ? 'auto' : 'none',
+        transition: 'opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1)',
         willChange: keepContentMounted ? 'opacity' : 'auto',
       }}
       role="dialog"
@@ -176,6 +159,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           overflow: 'hidden',
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
+          transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 22px, 0)',
+          transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
           // The sheet is the single rounded surface at this join. Its 24px
           // overlap covers the square lower edge of the preceding preview.
           marginTop: -24,
