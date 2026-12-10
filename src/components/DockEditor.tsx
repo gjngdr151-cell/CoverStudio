@@ -80,6 +80,7 @@ import { IconSizeControl } from './IconSizeControl';
 import { MobileBottomSheet } from './MobileBottomSheet';
 
 const DOCK_SETTINGS_KEY = 'cover_studio_dock_settings_v1';
+const DOCK_WALLPAPER_THEME_MIGRATION_KEY = 'cover_studio_dock_wallpaper_theme_auto_v1';
 
 const DOCK_TABS: { id: DockTabId; label: string; mobileLabel: string; icon: typeof Sparkles }[] = [
   { id: 'optics', label: 'Док-бар', mobileLabel: 'Док-бар', icon: Sparkles },
@@ -96,12 +97,14 @@ const DOCK_TAB_TITLES: Record<DockTabId, string> = {
 };
 
 interface DockEditorProps {
+  isDark: boolean;
   onToast: (text: string, tone?: ToastItem['tone']) => void;
   onRegisterHistory?: (handler: HistoryHandler | null) => void;
   onHistoryChange?: (status: HistoryStatus) => void;
 }
 
 export function DockEditor({
+  isDark,
   onToast,
   onRegisterHistory,
   onHistoryChange,
@@ -109,7 +112,10 @@ export function DockEditor({
   const [settings, setSettings] = useState<DockSettings>(() => {
     try {
       const saved = readStorage(DOCK_SETTINGS_KEY);
-      if (!saved) return { ...DEFAULT_DOCK_SETTINGS };
+      if (!saved) {
+        writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
+        return { ...DEFAULT_DOCK_SETTINGS };
+      }
       const restored = sanitizeDockSettings(JSON.parse(saved));
       // One-time migration: the former default was 192 px. Upgrade only untouched
       // default-sized icons; preserve any custom size chosen by the user.
@@ -126,6 +132,15 @@ export function DockEditor({
       }
       if (restored.iconStyle.bgMode !== 'solid') {
         restored.iconStyle = { ...restored.iconStyle, bgMode: 'solid' };
+      }
+      // On the first version with theme-aware wallpapers, switch built-in
+      // selections to automatic mode. Keep an intentionally loaded user image.
+      if (readStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY) !== '1') {
+        if (restored.bgPreset !== 'custom') {
+          restored.bgPreset = 'auto';
+          writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(restored));
+        }
+        writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
       }
       return restored;
     } catch {
@@ -584,8 +599,8 @@ export function DockEditor({
     setCustomBgUrl(null);
     setCustomBgName('');
     void deleteDockAssetFromDb('wallpaper').catch(() => {});
-    commitSettings({ bgPreset: 'checker' });
-    onToast('Возвращены обои «Сетка»', 'info');
+    commitSettings({ bgPreset: 'auto' });
+    onToast('Фон возвращён к теме приложения', 'info');
   };
 
   const iconSize = clampIconSize(settings.iconSize ?? DOCK_ICON_SIZE);
@@ -690,19 +705,15 @@ export function DockEditor({
   const cssVars = useMemo(() => computeDockGlassVars(settings), [settings]);
 
   const stageBgStyle: CSSProperties = useMemo(() => {
-    if (settings.bgPreset === 'custom' && customBgUrl) {
-      return {
-        backgroundColor: '#14161c',
-      };
+    const themeBackground = isDark ? '#171a20' : '#eef0f3';
+    if (settings.bgPreset === 'auto' || settings.bgPreset === 'custom') {
+      return { backgroundColor: themeBackground };
     }
-    const preset =
-      DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset) ||
-      DOCK_WALLPAPER_PRESETS.find((p) => p.id === 'checker') ||
-      DOCK_WALLPAPER_PRESETS[0];
+    const preset = DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset);
     return {
-      background: preset.backgroundCss,
+      background: preset?.backgroundCss ?? themeBackground,
     };
-  }, [settings.bgPreset, customBgUrl]);
+  }, [settings.bgPreset, isDark]);
 
   const sizeRatio = (iconSize - MIN_ICON_SIZE) / (MAX_ICON_SIZE - MIN_ICON_SIZE);
   const iconVisualPx = Math.round(
@@ -1217,7 +1228,9 @@ export function DockEditor({
               mobileSheetTab ? 'max-lg:gap-1 lg:gap-2' : 'gap-2'
             }`}
           >
-            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] text-center">
+            <span className={`text-[10px] font-semibold tracking-wider uppercase text-center ${isDark
+              ? 'text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
+              : 'text-[#30343b] drop-shadow-[0_1px_2px_rgba(255,255,255,0.75)]'}`}>
               Иконка
             </span>
             <div
@@ -1279,7 +1292,9 @@ export function DockEditor({
               mobileSheetTab ? 'max-lg:gap-1 lg:gap-2' : 'gap-2'
             }`}
           >
-            <span className="text-[10px] font-semibold tracking-wider uppercase text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] text-center">
+            <span className={`text-[10px] font-semibold tracking-wider uppercase text-center ${isDark
+              ? 'text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
+              : 'text-[#30343b] drop-shadow-[0_1px_2px_rgba(255,255,255,0.75)]'}`}>
               Док-бар
             </span>
             <div

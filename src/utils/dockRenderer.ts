@@ -825,7 +825,7 @@ export const DEFAULT_DOCK_SETTINGS: DockSettings = {
   highlight: 88,
   borderWidth: 2,
   iconSize: DOCK_ICON_SIZE,
-  bgPreset: 'checker',
+  bgPreset: 'auto',
   barStyle: {
     ...DEFAULT_DOCK_BAR_STYLE,
     referenceGradient: {
@@ -855,6 +855,11 @@ export interface DockWallpaperPreset {
 
 export const DOCK_WALLPAPER_PRESETS: DockWallpaperPreset[] = [
   {
+    id: 'auto',
+    label: 'Авто',
+    backgroundCss: 'linear-gradient(90deg, #eef0f3 0 50%, #171a20 50% 100%)',
+  },
+  {
     id: 'black',
     label: 'Чёрный',
     backgroundCss: '#000000',
@@ -863,11 +868,6 @@ export const DOCK_WALLPAPER_PRESETS: DockWallpaperPreset[] = [
     id: 'white',
     label: 'Белый',
     backgroundCss: '#ffffff',
-  },
-  {
-    id: 'checker',
-    label: 'Сетка',
-    backgroundCss: 'repeating-conic-gradient(#444 0% 25%, #222 0% 50%) 50% / 12px 12px',
   },
 ];
 
@@ -1121,11 +1121,14 @@ export function sanitizeDockSettings(raw: unknown): DockSettings {
   }
   const obj = raw as Record<string, unknown>;
   const mode: DockGlassMode = obj.mode === 'blur' ? 'blur' : 'liquid';
-  const allowedBgs: DockBgPresetId[] = ['black', 'white', 'checker', 'custom'];
+  const allowedBgs: DockBgPresetId[] = ['auto', 'black', 'white', 'custom'];
+  const legacyBgPreset = typeof obj.bgPreset === 'string' ? obj.bgPreset : '';
   const bgPreset: DockBgPresetId =
-    typeof obj.bgPreset === 'string' && allowedBgs.includes(obj.bgPreset as DockBgPresetId)
-      ? (obj.bgPreset as DockBgPresetId)
-      : DEFAULT_DOCK_SETTINGS.bgPreset;
+    legacyBgPreset === 'checker'
+      ? 'auto'
+      : allowedBgs.includes(legacyBgPreset as DockBgPresetId)
+        ? (legacyBgPreset as DockBgPresetId)
+        : DEFAULT_DOCK_SETTINGS.bgPreset;
 
   const iconSizeRaw = Number(obj.iconSize);
   const iconSize = Number.isFinite(iconSizeRaw)

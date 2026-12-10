@@ -218,7 +218,7 @@ export interface IconSettings {
 }
 
 export type DockGlassMode = 'liquid' | 'blur';
-export type DockBgPresetId = 'black' | 'white' | 'checker' | 'custom';
+export type DockBgPresetId = 'auto' | 'black' | 'white' | 'custom';
 export type DockIconBgMode = 'glass' | IconBgMode;
 export type DockBarBgMode = 'glass' | 'panel' | 'live' | 'solid' | 'photo';
 export type DockPanelGroupId = 'ios' | 'oneui' | 'xiaomi' | 'author';

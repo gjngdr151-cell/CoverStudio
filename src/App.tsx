@@ -2372,6 +2372,7 @@ export default function App() {
           >
             <Suspense fallback={<EditorModeSkeleton mode="dock" />}>
               <DockEditor
+                isDark={isDark}
                 onToast={pushToast}
                 onRegisterHistory={registerDockHistory}
                 onHistoryChange={setDockHistoryStatus}

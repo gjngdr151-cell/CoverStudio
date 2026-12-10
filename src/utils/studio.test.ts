@@ -442,22 +442,24 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(getDockIconRadius(192), 47);
   assert.equal(getDockIconRadius(500), 122);
 
-  assert.equal(DEFAULT_DOCK_SETTINGS.bgPreset, 'checker');
+  assert.equal(DEFAULT_DOCK_SETTINGS.bgPreset, 'auto');
   assert.deepEqual(
     DOCK_WALLPAPER_PRESETS.map((preset) => preset.id),
-    ['black', 'white', 'checker']
+    ['auto', 'black', 'white']
   );
-  assert.equal(DOCK_WALLPAPER_PRESETS[0].label, 'Чёрный');
-  assert.equal(DOCK_WALLPAPER_PRESETS[1].label, 'Белый');
-  assert.equal(DOCK_WALLPAPER_PRESETS[1].backgroundCss, '#ffffff');
-  assert.equal(DOCK_WALLPAPER_PRESETS[2].label, 'Сетка');
+  assert.equal(DOCK_WALLPAPER_PRESETS[0].label, 'Авто');
+  assert.match(DOCK_WALLPAPER_PRESETS[0].backgroundCss, /linear-gradient/);
+  assert.equal(DOCK_WALLPAPER_PRESETS[1].label, 'Чёрный');
+  assert.equal(DOCK_WALLPAPER_PRESETS[2].label, 'Белый');
+  assert.equal(DOCK_WALLPAPER_PRESETS[2].backgroundCss, '#ffffff');
 
-  for (const id of ['black', 'white', 'checker', 'custom'] as const) {
+  for (const id of ['auto', 'black', 'white', 'custom'] as const) {
     assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, id);
   }
-  // Old wallpaper choices safely fall back to the remaining default grid.
+  // The removed checker selection and obsolete preset IDs migrate to theme-aware auto.
+  assert.equal(sanitizeDockSettings({ bgPreset: 'checker' }).bgPreset, 'auto');
   for (const id of ['ios26', 'neon', 'ocean']) {
-    assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'checker');
+    assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'auto');
   }
   assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'solid');
   assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
