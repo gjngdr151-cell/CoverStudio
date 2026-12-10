@@ -269,7 +269,7 @@ export function sanitizeIconLayer(raw: unknown, index = 0): IconLayer | null {
     overlayStyleLight: sanitizeNumber(obj.overlayStyleLight, 0, 360, d.overlayStyleLight),
   };
 
-  // Old baked 3D output was already an image; retain its baked asset as a normal raster layer.
+  // Old rendered output was already an image; retain its baked asset as a normal raster layer.
   return {
     ...baseFields,
     kind: 'raster',
