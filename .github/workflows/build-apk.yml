@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/local-isnet-cutout-ai
 
 permissions:
   contents: read
@@ -55,6 +56,23 @@ jobs:
           mkdir -p "$ASSETS"
           find "$ASSETS" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
           cp -R dist/. "$ASSETS/"
+
+      - name: Download pinned offline IS-Net model
+        run: |
+          set -euo pipefail
+          MODEL_DIR="android/app/src/main/assets/models"
+          mkdir -p "$MODEL_DIR"
+          MODEL_PATH="$MODEL_DIR/isnet-general-use.fp16w.onnx"
+          MODEL_URL="https://raw.githubusercontent.com/aruiki/stemstudio-isnet-onnx/992ec4c5c04ed607b83d6abe7060f2a0820a627f/isnet-general-use.fp16w.onnx"
+          curl --fail --location --retry 3 --retry-delay 2 "$MODEL_URL" -o "$MODEL_PATH"
+          test -s "$MODEL_PATH"
+          ACTUAL_GIT_BLOB="$(git hash-object "$MODEL_PATH")"
+          EXPECTED_GIT_BLOB="6240c9da2be90046f797bb2227a82b41aa2f507b"
+          if [ "$ACTUAL_GIT_BLOB" != "$EXPECTED_GIT_BLOB" ]; then
+            echo "::error::IS-Net model integrity check failed: expected $EXPECTED_GIT_BLOB, got $ACTUAL_GIT_BLOB" >&2
+            exit 1
+          fi
+          echo "Pinned IS-Net model downloaded and verified ($ACTUAL_GIT_BLOB)."
 
       - name: Set up Java
         uses: actions/setup-java@v4
