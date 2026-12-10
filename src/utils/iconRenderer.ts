@@ -1492,7 +1492,7 @@ export function drawIconPlateLayer(
   ctx.restore();
 }
 
-export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth'> & {
+export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode'> & {
   bgMode: IconSettings['bgMode'] | 'glass';
 };
 

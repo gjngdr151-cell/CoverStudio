@@ -61,7 +61,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   // Touch gestures use the native touch lifecycle without Pointer Capture.
   // In Android WebView, capturing a touch on the handle and releasing it while
-  // the sheet is being unmounted can swallow/delay the next tap on the fixed
+  // the sheet is being hidden can swallow/delay the next tap on the fixed
   // bottom navigation. The handle is touch-action:none, so its touch sequence
   // remains local and does not scroll the settings panel.
   const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
@@ -122,34 +122,31 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
       style={{
         top: topOffset,
         bottom: bottomOffset,
-        display: open ? 'flex' : 'none',
+        // Keep the fixed sheet laid out while closed. `display:none` makes
+        // Android WebView discard the sheet's layout/compositor surfaces; the
+        // next open then has to rebuild a long settings panel before it can
+        // respond. Opacity plus inert/focus handling preserves the warm layout without
+        // allowing hidden controls to receive taps or focus.
+        opacity: open ? 1 : 0,
+        pointerEvents: open ? 'auto' : 'none',
+        willChange: keepContentMounted ? 'opacity' : 'auto',
       }}
       role="dialog"
       aria-modal={open ? true : undefined}
       aria-hidden={!open}
+      inert={!open}
       aria-labelledby={headingId}
     >
       {hasPreview && keepContentMounted ? (
-        <div
-          className={`${previewHeightClass} overflow-hidden rounded-b-[24px]`}
-          style={{
-            borderBottomLeftRadius: 24,
-            borderBottomRightRadius: 24,
-            clipPath: 'inset(0 round 0 0 24px 24px)',
-            WebkitClipPath: 'inset(0 round 0 0 24px 24px)',
-          }}
-        >
+        // Keep the surface square at its lower edge. The sheet overlaps it by
+        // 24px and supplies the only visible rounded contour; clipping both
+        // adjoining surfaces creates doubled/jagged edge fragments in WebView.
+        <div className={previewHeightClass}>
           {pinnedPreview}
         </div>
       ) : !splitBelowPinned && keepContentMounted ? (
         <div
-          className="flex-1 min-h-0 bg-black/20 overflow-hidden rounded-b-[24px]"
-          style={{
-            borderBottomLeftRadius: 24,
-            borderBottomRightRadius: 24,
-            clipPath: 'inset(0 round 0 0 24px 24px)',
-            WebkitClipPath: 'inset(0 round 0 0 24px 24px)',
-          }}
+          className="flex-1 min-h-0 bg-black/20"
           onClick={onClose}
         />
       ) : null}
@@ -164,19 +161,12 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
           overflow: 'hidden',
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
-          // Overlap the preceding rounded backdrop/stage by one radius so
-          // the two opposite corner arcs meet without square exposed corners.
+          // The sheet is the single rounded surface at this join. Its 24px
+          // overlap covers the square lower edge of the preceding preview.
           marginTop: -24,
         }}
       >
-        <div
-          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[24px]"
-          style={{
-            clipPath: 'inset(0 round 24px 24px 0 0)',
-            WebkitClipPath: 'inset(0 round 24px 24px 0 0)',
-            isolation: 'isolate',
-          }}
-        >
+        <div className="flex min-h-0 flex-1 flex-col">
           <div
             className="relative h-10 shrink-0 flex items-center justify-center touch-none select-none"
             style={{ touchAction: 'none' }}

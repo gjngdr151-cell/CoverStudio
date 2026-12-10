@@ -1908,7 +1908,7 @@ export function IconEditor({
           data-testid="icon-stage-section"
           className={`relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:rounded-b-2xl max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
               : 'rounded-2xl p-5 sm:p-10 justify-center'
           } ${
             isDragOver ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]' : 'border-[var(--cs-border)]'
@@ -1925,10 +1925,6 @@ export function IconEditor({
               ? {
                   height: 'calc(clamp(172px, 33dvh, 256px) + 24px)',
                   paddingBottom: 36,
-                  borderBottomLeftRadius: 24,
-                  borderBottomRightRadius: 24,
-                  clipPath: 'inset(0 round 0 0 24px 24px)',
-                  WebkitClipPath: 'inset(0 round 0 0 24px 24px)',
                 }
               : {}),
           }}
