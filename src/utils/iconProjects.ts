@@ -1,6 +1,5 @@
 import type {
   IconAssetRecord,
-  IconCutout3DLayer,
   IconDocument,
   IconExportedAsset,
   IconHistorySnapshot,
@@ -270,22 +269,7 @@ export function sanitizeIconLayer(raw: unknown, index = 0): IconLayer | null {
     overlayStyleLight: sanitizeNumber(obj.overlayStyleLight, 0, 360, d.overlayStyleLight),
   };
 
-  if (obj.kind === 'cutout3d') {
-    const layer3d: IconCutout3DLayer = {
-      ...baseFields,
-      kind: 'cutout3d',
-      sourceAssetId:
-        typeof obj.sourceAssetId === 'string' && obj.sourceAssetId.trim()
-          ? obj.sourceAssetId.trim()
-          : null,
-      params3d:
-        obj.params3d && typeof obj.params3d === 'object' && !Array.isArray(obj.params3d)
-          ? { ...(obj.params3d as Record<string, unknown>) }
-          : {},
-    };
-    return layer3d;
-  }
-
+  // Old baked 3D output was already an image; retain its baked asset as a normal raster layer.
   return {
     ...baseFields,
     kind: 'raster',
@@ -299,12 +283,6 @@ function normalizeLayersOrder(layers: IconLayer[]): IconLayer[] {
 }
 
 export function cloneIconLayer(layer: IconLayer): IconLayer {
-  if (layer.kind === 'cutout3d') {
-    return {
-      ...layer,
-      params3d: { ...layer.params3d },
-    };
-  }
   return { ...layer };
 }
 
@@ -486,9 +464,6 @@ export function collectDocumentAssetIds(doc: IconDocument): string[] {
   if (doc.customPlateAssetId) ids.add(doc.customPlateAssetId);
   for (const layer of doc.layers) {
     if (layer.assetId) ids.add(layer.assetId);
-    if (layer.kind === 'cutout3d' && layer.sourceAssetId) {
-      ids.add(layer.sourceAssetId);
-    }
   }
   return Array.from(ids);
 }
@@ -514,38 +489,6 @@ export function addIconLayer(
     ...doc,
     layers: normalizeLayersOrder([...doc.layers, layer]),
     activeLayerId: layer.id,
-    updatedAt: Date.now(),
-  };
-  return syncActiveLayerToBaseSettings(nextDoc);
-}
-
-export function addCutout3DLayer(
-  doc: IconDocument,
-  input: Partial<Omit<IconCutout3DLayer, 'kind'>> & {
-    assetId: string | null;
-    sourceAssetId: string | null;
-    params3d: Record<string, unknown>;
-  },
-): IconDocument {
-  if (doc.layers.length >= MAX_ICON_LAYERS) {
-    return doc;
-  }
-  const nextOrder = doc.layers.reduce((m, l) => Math.max(m, l.order + 1), 0);
-  const baseRaster = createDefaultRasterLayer({
-    ...input,
-    name: input.name || `3D-объект ${doc.layers.length + 1}`,
-    order: nextOrder,
-  });
-  const layer3d: IconCutout3DLayer = {
-    ...baseRaster,
-    kind: 'cutout3d',
-    sourceAssetId: input.sourceAssetId ?? null,
-    params3d: input.params3d && typeof input.params3d === 'object' ? { ...input.params3d } : {},
-  };
-  const nextDoc: IconDocument = {
-    ...doc,
-    layers: normalizeLayersOrder([...doc.layers, layer3d]),
-    activeLayerId: layer3d.id,
     updatedAt: Date.now(),
   };
   return syncActiveLayerToBaseSettings(nextDoc);
@@ -649,10 +592,7 @@ export function selectIconLayer(doc: IconDocument, layerId: string | null): Icon
 export function updateIconLayer(
   doc: IconDocument,
   layerId: string,
-  patch: Partial<Omit<IconRasterLayer, 'id' | 'kind' | 'order'>> & {
-    sourceAssetId?: string | null;
-    params3d?: Record<string, unknown>;
-  },
+  patch: Partial<Omit<IconRasterLayer, 'id' | 'kind' | 'order'>>,
   options?: { allowLockedMeta?: boolean },
 ): IconDocument {
   const idx = doc.layers.findIndex((l) => l.id === layerId);
@@ -1377,20 +1317,10 @@ export async function importIconProjectFromJson(
     customPlateAssetId: validated.document.customPlateAssetId
       ? idMap.get(validated.document.customPlateAssetId) ?? null
       : null,
-    layers: validated.document.layers.map((layer) => {
-      const remappedAssetId = layer.assetId ? idMap.get(layer.assetId) ?? null : null;
-      if (layer.kind === 'cutout3d') {
-        return {
-          ...layer,
-          assetId: remappedAssetId,
-          sourceAssetId: layer.sourceAssetId ? idMap.get(layer.sourceAssetId) ?? null : null,
-        };
-      }
-      return {
-        ...layer,
-        assetId: remappedAssetId,
-      };
-    }),
+    layers: validated.document.layers.map((layer) => ({
+      ...layer,
+      assetId: layer.assetId ? idMap.get(layer.assetId) ?? null : null,
+    })),
     createdAt: now,
     updatedAt: now,
   };

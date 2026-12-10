@@ -67,7 +67,7 @@ export const ICON_PLATE_MATERIAL_OPTIONS: {
 }[] = [
   { id: 'matte', label: 'Матовый', sub: 'Ровная мягкая поверхность' },
   { id: 'glossy', label: 'Глянец', sub: 'Верхний блик и чёткий край' },
-  { id: 'volume', label: 'Объём 3D', sub: 'Глубокая фаска и рельеф' },
+  { id: 'volume', label: 'Рельеф', sub: 'Глубокая фаска и рельеф' },
   { id: 'glass', label: 'Стекло', sub: 'Прозрачная линза и кант' },
   { id: 'metallic', label: 'Металл', sub: 'Сатиновый отлив и кромка' },
   { id: 'neon', label: 'Неон', sub: 'Светящийся контурный ореол' },
@@ -248,7 +248,7 @@ export const ICON_FIT_OPTIONS: { id: Exclude<IconOverlayFit, 'manual'>; label: s
 
 export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
   { id: 'none', label: 'Оригинал', hint: 'Без обработки' },
-  { id: 'bevel', label: 'Объём 3D', hint: 'Мягкий глянцевый рельеф и блик по краям' },
+  { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
   { id: 'enamel', label: 'Эмаль', hint: 'Насыщенный влажный глянец и чёткий блик' },
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
@@ -1412,7 +1412,7 @@ export function drawIconPlateLayer(
       ctx.fillStyle = lower;
       ctx.fillRect(x, y + h * 0.72, w, h * 0.28);
     } else if (resolved.material === 'volume') {
-      // Sculpted 3D pillow bevel (top-left light + bottom-right depth)
+      // Sculpted raster pillow bevel (top-left light + bottom-right depth)
       const dome = ctx.createRadialGradient(
         x + w * 0.34,
         y + h * 0.22,

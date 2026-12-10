@@ -1,6 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Box,
   Crosshair,
   Download,
   FileUp,
@@ -33,13 +32,11 @@ import {
   MAX_ICON_LAYERS,
   IconAssetRegistry,
   type IconHistoryState,
-  addCutout3DLayer,
   addIconLayer,
   cloneIconDocument,
   collectDocumentAssetIds,
   createDefaultIconDocument,
   createInitialIconHistory,
-  dataUrlToBlob,
   duplicateIconLayer,
   getActiveIconLayer,
   hydrateDocumentAssets,
@@ -85,7 +82,6 @@ import { clamp } from '../utils/color';
 import {
   BTN_PRIMARY,
   BTN_SECONDARY,
-  BTN_STAGE_ACCENT_SOFT,
   BTN_STAGE_PRIMARY,
   BTN_STAGE_SECONDARY,
   CARD_INSET,
@@ -110,12 +106,8 @@ import {
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from '../utils/zip';
-import type { Cutout3DApplyResult } from './Cutout3DModal';
 import { CutoutModal } from './CutoutModal';
 
-const Cutout3DModal = lazy(() =>
-  import('./Cutout3DModal').then((m) => ({ default: m.Cutout3DModal }))
-);
 import { IconLayersPanel } from './IconLayersPanel';
 import { IconShapeSelector } from './IconShapeSelector';
 import { IconSizeControl } from './IconSizeControl';
@@ -260,22 +252,6 @@ export function IconEditor({
   const [cutoutName, setCutoutName] = useState('');
   const cutoutModeRef = useRef<{ mode: 'add' } | { mode: 'replace'; layerId: string }>({
     mode: 'add',
-  });
-
-  const [cutout3dState, setCutout3dState] = useState<{
-    open: boolean;
-    sourceImg: HTMLImageElement | null;
-    sourceAssetId: string | null;
-    sourceName: string;
-    editingLayerId: string | null;
-    initialParams: Record<string, unknown> | null;
-  }>({
-    open: false,
-    sourceImg: null,
-    sourceAssetId: null,
-    sourceName: '',
-    editingLayerId: null,
-    initialParams: null,
   });
 
   const [showGuide, setShowGuide] = useState(false);
@@ -900,111 +876,6 @@ export function IconEditor({
     [bumpAssets, commitDocument, isDesktop, registry]
   );
 
-  const openCutout3DForLayer = useCallback(
-    async (layerId: string) => {
-      const layer = docRef.current.layers.find((l) => l.id === layerId);
-      if (!layer) return;
-      if (layer.kind !== 'cutout3d' && docRef.current.layers.length >= MAX_ICON_LAYERS) {
-        onToast(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`, 'error');
-        return;
-      }
-      const sourceAssetId =
-        layer.kind === 'cutout3d' ? layer.sourceAssetId || layer.assetId : layer.assetId;
-      if (!sourceAssetId) {
-        onToast('У слоя отсутствует исходное изображение для 3D', 'error');
-        return;
-      }
-      let img = registry.getImage(sourceAssetId);
-      if (!img) {
-        img = await registry.ensureDecoded(sourceAssetId);
-      }
-      if (!img) {
-        onToast('Не удалось загрузить исходник слоя для 3D-редактора', 'error');
-        return;
-      }
-      setCutout3dState({
-        open: true,
-        sourceImg: img,
-        sourceAssetId,
-        sourceName: layer.sourceName || layer.name || 'object.png',
-        editingLayerId: layer.kind === 'cutout3d' ? layer.id : null,
-        initialParams: layer.kind === 'cutout3d' ? layer.params3d : null,
-      });
-    },
-    [onToast, registry]
-  );
-
-  const handleApplyCutout3D = useCallback(
-    async (result: Cutout3DApplyResult) => {
-      try {
-        const blob = dataUrlToBlob(result.dataUrl);
-        const bakedAsset = await registry.registerBlob(blob, {
-          name: `${result.layerName}.png`,
-          retain: false,
-        });
-        const bakedImg = registry.getImage(bakedAsset.id) ?? (await registry.ensureDecoded(bakedAsset.id));
-        const editingId = cutout3dState.editingLayerId;
-        const srcAssetId = cutout3dState.sourceAssetId;
-
-        if (editingId) {
-          const existing = docRef.current.layers.find((l) => l.id === editingId);
-          if (existing && !existing.locked) {
-            const fit = existing.fit === 'manual' ? 'auto' : existing.fit;
-            const computed = bakedImg
-              ? computeIconFitFromImage(bakedImg, docRef.current.base.shape, fit)
-              : { overlayScale: existing.scale, overlayX: existing.x, overlayY: existing.y };
-            commitDocument((prev) =>
-              updateIconLayer(prev, existing.id, {
-                assetId: bakedAsset.id,
-                sourceAssetId: srcAssetId,
-                params3d: { ...result.params },
-                fit,
-                scale: computed.overlayScale,
-                x: computed.overlayX,
-                y: computed.overlayY,
-              })
-            );
-            setCutout3dState((prev) => ({ ...prev, open: false }));
-            bumpAssets();
-            onToast('3D-слой обновлён', 'success');
-            return;
-          }
-        }
-
-        if (docRef.current.layers.length >= MAX_ICON_LAYERS) {
-          onToast(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`, 'error');
-          return;
-        }
-
-        const computed = bakedImg
-          ? computeIconFitFromImage(bakedImg, docRef.current.base.shape, 'auto')
-          : { overlayScale: 64, overlayX: 0, overlayY: 0 };
-
-        commitDocument((prev) =>
-          addCutout3DLayer(prev, {
-            name: result.layerName,
-            assetId: bakedAsset.id,
-            sourceAssetId: srcAssetId,
-            sourceName: `${result.layerName}.png`,
-            params3d: { ...result.params },
-            fit: 'auto',
-            scale: computed.overlayScale,
-            x: computed.overlayX,
-            y: computed.overlayY,
-          })
-        );
-        setCutout3dState((prev) => ({ ...prev, open: false }));
-        setActiveTab('overlay');
-        if (!isDesktop) setMobileSheetTab('overlay');
-        bumpAssets();
-        onToast('3D-объект добавлен на новый слой', 'success');
-      } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Не удалось применить 3D-слой', 'error');
-      }
-    },
-    [bumpAssets, commitDocument, cutout3dState.editingLayerId, cutout3dState.sourceAssetId, isDesktop, onToast, registry]
-  );
-
   // Live gradient thumbnails
   useEffect(() => {
     const visible = activeTab === 'bg' || mobileSheetTab === 'bg';
@@ -1612,7 +1483,6 @@ export function IconEditor({
           }
           onCommitDraft={commitCurrentDraft}
           onApplyFit={(layerId, fit) => applyLayerFitMode(layerId, fit)}
-          onConvertLayerTo3D={(layerId) => void openCutout3DForLayer(layerId)}
         />
       )}
 
@@ -1992,17 +1862,6 @@ export function IconEditor({
             <ImageIcon className="w-3.5 h-3.5 shrink-0" />
             <span>Свой фон</span>
           </button>
-          {activeLayer && (activeLayer.assetId || (activeLayer.kind === 'cutout3d' && activeLayer.sourceAssetId)) && (
-            <button
-              type="button"
-              data-testid="stage-to-3d-btn"
-              onClick={() => void openCutout3DForLayer(activeLayer.id)}
-              className={BTN_STAGE_ACCENT_SOFT}
-            >
-              <Box className="w-3.5 h-3.5 shrink-0" />
-              <span>{activeLayer.kind === 'cutout3d' ? 'Настроить 3D' : 'В 3D'}</span>
-            </button>
-          )}
           {activeLayer && !activeLayer.locked && (
             <button
               type="button"
@@ -2179,42 +2038,8 @@ export function IconEditor({
             onToast(err instanceof Error ? err.message : 'Не удалось применить вырезку', 'error');
           }
         }}
-        onOpen3D={async (img, fileName) => {
-          try {
-            const sourceAssetId = await applyCutoutImageToLayers(img, fileName, false);
-            setCutout3dState({
-              open: true,
-              sourceImg: img,
-              sourceAssetId,
-              sourceName: fileName,
-              editingLayerId: null,
-              initialParams: null,
-            });
-          } catch (err) {
-            onToast(err instanceof Error ? err.message : 'Не удалось открыть 3D-редактор', 'error');
-          }
-        }}
       />
 
-      {cutout3dState.open && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs text-white flex items-center justify-center text-xs">
-              Загрузка 3D-редактора…
-            </div>
-          }
-        >
-          <Cutout3DModal
-            open={cutout3dState.open}
-            sourceImg={cutout3dState.sourceImg}
-            sourceName={cutout3dState.sourceName}
-            initialParams={cutout3dState.initialParams}
-            isEditing={Boolean(cutout3dState.editingLayerId)}
-            onClose={() => setCutout3dState((prev) => ({ ...prev, open: false }))}
-            onApply={handleApplyCutout3D}
-          />
-        </Suspense>
-      )}
     </div>
   );
 }

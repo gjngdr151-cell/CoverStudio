@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  Box,
   Copy,
   Crosshair,
   Eye,
@@ -141,7 +140,6 @@ interface IconLayersPanelProps {
   onCommitLayerPatch: (layerId: string, patch: Partial<IconLayer>) => void;
   onCommitDraft: () => void;
   onApplyFit: (layerId: string, fit: IconOverlayFit) => void;
-  onConvertLayerTo3D?: (layerId: string) => void;
 }
 
 export function IconLayersPanel({
@@ -163,7 +161,6 @@ export function IconLayersPanel({
   onCommitLayerPatch,
   onCommitDraft,
   onApplyFit,
-  onConvertLayerTo3D,
 }: IconLayersPanelProps) {
   const orderedTopFirst = [...layers].sort((a, b) => b.order - a.order);
   const activeLayer =
@@ -285,11 +282,6 @@ export function IconLayersPanel({
                         >
                           {layer.name}
                         </span>
-                        {layer.kind === 'cutout3d' && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[9.5px] font-bold uppercase shrink-0">
-                            3D
-                          </span>
-                        )}
                       </span>
                       <span className="block text-[10.5px] text-[var(--cs-text-muted)] truncate tabular-nums">
                         {metaParts.join(' · ')}
@@ -430,27 +422,6 @@ export function IconLayersPanel({
               <span>Заменить</span>
             </button>
           </div>
-
-          {onConvertLayerTo3D && (activeLayer.assetId || (activeLayer.kind === 'cutout3d' && activeLayer.sourceAssetId)) && (
-            <button
-              type="button"
-              data-testid="layer-to-3d-btn"
-              disabled={
-                activeLayer.kind === 'cutout3d'
-                  ? activeLayer.locked
-                  : !canAddMore
-              }
-              onClick={() => onConvertLayerTo3D(activeLayer.id)}
-              className="w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] hover:opacity-90 text-[var(--cs-accent-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
-            >
-              <Box className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {activeLayer.kind === 'cutout3d'
-                  ? 'Настроить 3D-материал и форму'
-                  : 'Преобразовать в 3D-объект'}
-              </span>
-            </button>
-          )}
 
           {activeLayer.locked && (
             <div className="p-2.5 rounded-xl border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/25 flex items-center justify-between gap-2">

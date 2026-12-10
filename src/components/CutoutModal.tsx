@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Box,
   Check,
   Download,
   Eraser,
@@ -47,7 +46,6 @@ interface CutoutModalProps {
   sourceName: string;
   onClose: () => void;
   onApply: (img: HTMLImageElement, fileName: string) => void;
-  onOpen3D?: (img: HTMLImageElement, fileName: string) => void;
 }
 
 const MAX_CUTOUT_DIM = 800;
@@ -59,7 +57,6 @@ export function CutoutModal({
   sourceName,
   onClose,
   onApply,
-  onOpen3D,
 }: CutoutModalProps) {
   const [tool, setTool] = useState<'wand' | 'erase' | 'restore'>('wand');
   const [tolerance, setTolerance] = useState(32);
@@ -384,19 +381,6 @@ export function CutoutModal({
     img.src = dataUrl;
   };
 
-  const handleSendTo3D = () => {
-    if (!onOpen3D) return;
-    const dataUrl = exportCutoutDataUrl();
-    if (!dataUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const base = (sourceName || 'cutout').replace(/\.[^.]+$/, '');
-      onClose();
-      onOpen3D(img, `${base}_cutout.png`);
-    };
-    img.src = dataUrl;
-  };
-
   const handleDownloadPng = () => {
     const dataUrl = exportCutoutDataUrl();
     if (!dataUrl) return;
@@ -694,17 +678,6 @@ export function CutoutModal({
             >
               Отмена
             </button>
-            {onOpen3D && (
-              <button
-                type="button"
-                data-testid="cutout-to-3d-btn"
-                onClick={handleSendTo3D}
-                className="min-h-[38px] px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] hover:opacity-90 text-[var(--cs-accent-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Box className="w-4 h-4" />
-                <span>В 3D</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={handleApply}

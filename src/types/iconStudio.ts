@@ -5,7 +5,7 @@ import type {
   IconSettings,
 } from './studio';
 
-export type IconLayerKind = 'raster' | 'cutout3d';
+export type IconLayerKind = 'raster';
 
 export interface IconLayerBase {
   id: string;
@@ -37,13 +37,7 @@ export interface IconRasterLayer extends IconLayerBase {
   kind: 'raster';
 }
 
-export interface IconCutout3DLayer extends IconLayerBase {
-  kind: 'cutout3d';
-  sourceAssetId: string | null;
-  params3d: Record<string, unknown>;
-}
-
-export type IconLayer = IconRasterLayer | IconCutout3DLayer;
+export type IconLayer = IconRasterLayer;
 
 export interface IconDocument {
   schemaVersion: 1;
