@@ -5,7 +5,6 @@ import type {
   FavoriteGradient,
 } from '../types/studio';
 import { cloneCoverOverrides, cloneReferenceGradient, sanitizeSettings } from './presets';
-import { sanitizeLiquidLayerEffects } from './liquidLayerEffects';
 
 export const MAX_COVERS = 9;
 export const MAX_LEGACY_RESTORE_COVERS = 100;
@@ -358,7 +357,6 @@ export function loadImageFile(
 }
 
 const webpBlobCache = new WeakMap<HTMLImageElement, Blob>();
-const pngBlobCache = new WeakMap<HTMLImageElement, Blob>();
 
 function imageToDataUrl(img: HTMLImageElement): string {
   const w = img.naturalWidth || img.width;
@@ -412,58 +410,6 @@ async function imageToWebpBlob(img: HTMLImageElement): Promise<Blob> {
     c.width = 0;
     c.height = 0;
   }
-}
-
-export async function imageToPngBlob(img: HTMLImageElement): Promise<Blob> {
-  const cached = pngBlobCache.get(img);
-  if (cached) return cached;
-
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  if (w <= 0 || h <= 0) {
-    throw new Error('3D-слой ещё не декодирован');
-  }
-
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  try {
-    const ctx = c.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas недоступен');
-    }
-    ctx.clearRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      c.toBlob(
-        (result) => (result ? resolve(result) : reject(new Error('Не удалось подготовить PNG Blob'))),
-        'image/png'
-      );
-    });
-    pngBlobCache.set(img, blob);
-    return blob;
-  } finally {
-    c.width = 0;
-    c.height = 0;
-  }
-}
-
-export function sanitizeLiquidLayerTransform(raw: {
-  offsetX?: unknown;
-  offsetY?: unknown;
-  scale?: unknown;
-  rotation?: unknown;
-}): { offsetX: number; offsetY: number; scale: number; rotation: number } {
-  const ox = Number(raw.offsetX);
-  const oy = Number(raw.offsetY);
-  const sc = Number(raw.scale);
-  const rot = Number(raw.rotation);
-  return {
-    offsetX: Number.isFinite(ox) ? Math.max(-500, Math.min(500, Math.round(ox))) : 0,
-    offsetY: Number.isFinite(oy) ? Math.max(-500, Math.min(500, Math.round(oy))) : 0,
-    scale: Number.isFinite(sc) ? Math.round(Math.max(0.25, Math.min(2.2, sc)) * 100) / 100 : 0.88,
-    rotation: Number.isFinite(rot) ? Math.max(-180, Math.min(180, Math.round(rot))) : 0,
-  };
 }
 
 export interface StudioDbStoreLike {
@@ -617,16 +563,6 @@ export function serializeProjectJson(
       referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
       classicSeed: item.classicSeed,
       overrides: item.overrides,
-      liquidLayer: item.liquidLayer
-        ? {
-            image: imageToDataUrl(item.liquidLayer.img),
-            offsetX: item.liquidLayer.offsetX,
-            offsetY: item.liquidLayer.offsetY,
-            scale: item.liquidLayer.scale,
-            rotation: item.liquidLayer.rotation,
-            effects: sanitizeLiquidLayerEffects(item.liquidLayer.effects),
-          }
-        : null,
     })),
   };
 }
@@ -641,7 +577,6 @@ export async function saveWorkspaceToIndexedDb(
   const serializedItems = [];
   for (const item of items) {
     const imageBlob = await imageToWebpBlob(item.img);
-    const liquidBlob = item.liquidLayer ? await imageToPngBlob(item.liquidLayer.img) : null;
     serializedItems.push({
       id: item.id,
       title: item.title,
@@ -657,16 +592,6 @@ export async function saveWorkspaceToIndexedDb(
       referenceGradientConfig: cloneReferenceGradient(item.referenceGradientConfig),
       classicSeed: item.classicSeed,
       overrides: cloneCoverOverrides(item.overrides),
-      liquidLayer: item.liquidLayer && liquidBlob
-        ? {
-            image: liquidBlob,
-            offsetX: item.liquidLayer.offsetX,
-            offsetY: item.liquidLayer.offsetY,
-            scale: item.liquidLayer.scale,
-            rotation: item.liquidLayer.rotation,
-            effects: sanitizeLiquidLayerEffects(item.liquidLayer.effects),
-          }
-        : null,
     });
   }
 
@@ -845,7 +770,7 @@ export async function loadDockAssetsFromDb(): Promise<
 
 function loadImageFromSource(
   src: string | Blob,
-  blobCacheKind?: 'webp' | 'png'
+  blobCacheKind?: 'webp'
 ): Promise<{ img: HTMLImageElement; objectUrl: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -854,8 +779,6 @@ function loadImageFromSource(
       if (src instanceof Blob) {
         if (blobCacheKind === 'webp' && src.type === 'image/webp') {
           webpBlobCache.set(img, src);
-        } else if (blobCacheKind === 'png' && src.type === 'image/png') {
-          pngBlobCache.set(img, src);
         }
       }
       resolve({ img, objectUrl: objUrl });
@@ -918,24 +841,6 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
           ? [palRaw[0], palRaw[1], palRaw[2]]
           : null;
 
-      let liquidLayer: CoverItem['liquidLayer'] = null;
-      if (item.liquidLayer && typeof item.liquidLayer === 'object' && !Array.isArray(item.liquidLayer)) {
-        const rawLayer = item.liquidLayer as Record<string, unknown>;
-        const lIsStr = typeof rawLayer.image === 'string' && rawLayer.image.startsWith('data:image/');
-        const lIsBlob = rawLayer.image instanceof Blob;
-        if (lIsBlob || (lIsStr && (rawLayer.image as string).length <= MAX_IMAGE_DATA_LENGTH)) {
-          const loaded = await loadImageFromSource(rawLayer.image as string | Blob, 'png');
-          if (loaded.objectUrl) createdObjectUrls.push(loaded.objectUrl);
-          const tr = sanitizeLiquidLayerTransform(rawLayer);
-          liquidLayer = {
-            img: loaded.img,
-            objectUrl: loaded.objectUrl || null,
-            ...tr,
-            effects: sanitizeLiquidLayerEffects(rawLayer.effects),
-          };
-        }
-      }
-
       items.push({
         id: typeof item.id === 'string' ? item.id : `cover_${Date.now()}_${idx}`,
         title: typeof item.title === 'string' ? item.title : '',
@@ -957,7 +862,6 @@ export async function hydrateProjectPayload(raw: unknown): Promise<{
           item.overrides && typeof item.overrides === 'object' && !Array.isArray(item.overrides)
             ? cloneCoverOverrides(item.overrides as CoverItem['overrides'])
             : {},
-        liquidLayer,
       });
     }
   } catch (err) {

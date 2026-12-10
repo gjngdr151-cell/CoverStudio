@@ -8,10 +8,6 @@ import {
   roundedRectPath,
   smoothstep,
 } from './color';
-import {
-  buildLiquidLayerFilterString,
-  resolveLiquidEffectFlags,
-} from './liquidLayerEffects';
 import { drawCoverStudioWave } from './coverWaveLogo';
 
 export function applyLiquidGlassRefraction(
@@ -1040,9 +1036,6 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     applyDuotone(ctx, w, h, photo.duotoneDark, photo.duotoneLight);
   }
 
-  const hasLiquid = Boolean(item.liquidLayer?.img);
-  const liquidResolved = hasLiquid ? resolveLiquidEffectFlags(item.liquidLayer?.effects) : null;
-
   const drawShadeOverlay = () => {
     const shadeMode = settings.shadeMode;
     const shadeAlpha = settings.shadePower / 100;
@@ -1163,11 +1156,10 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     }
   };
 
-  // Run non-inherited global effects on the background BEFORE compositing the 3D layer
-  if (!liquidResolved?.inheritShade) drawShadeOverlay();
-  if (!liquidResolved?.inheritLiquidGlass) drawLiquidGlassPass();
-  if (!liquidResolved?.inheritGrain) drawFilmGrainPass();
-  if (!liquidResolved?.inheritTexture) drawTexturePass();
+  drawShadeOverlay();
+  drawLiquidGlassPass();
+  drawFilmGrainPass();
+  drawTexturePass();
 
   if (!fastMode && settings.geometryMode !== 'none') {
     const gAlpha = settings.geometryOpacity / 100;
@@ -1301,126 +1293,6 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     ctx.lineWidth = 2 * s;
     drawGeometryPaths(true);
     ctx.restore();
-  }
-
-  // Alpha-safe, non-destructive 3D liquid layer compositing
-  if (item.liquidLayer?.img && liquidResolved) {
-    const layer = item.liquidLayer;
-    const lImg = layer.img;
-    const lw = lImg.naturalWidth || lImg.width || 1000;
-    const lh = lImg.naturalHeight || lImg.height || 1000;
-    const minDim = Math.min(w, h);
-    const layerScale = clamp(layer.scale || 1, 0.25, 2.2);
-    const fit = Math.min(minDim / lw, minDim / lh);
-    const drawLW = lw * fit * layerScale;
-    const drawLH = lh * fit * layerScale;
-    const lRot = ((layer.rotation || 0) * Math.PI) / 180;
-
-    const eff = liquidResolved.effects;
-    const k = liquidResolved.strength;
-    const filterStr = buildLiquidLayerFilterString(liquidResolved, photo, s);
-    const needsDuotone = !fastMode && liquidResolved.inheritColor && photo.duotone;
-    const ambientAmt = liquidResolved.customActive ? (eff.ambientMatch / 100) * k : 0;
-    const glowAmt = liquidResolved.customActive ? (eff.glow / 100) * k : 0;
-    const shadowAmt = liquidResolved.customActive ? (eff.shadow / 100) * k : 0;
-    const layerAlpha = liquidResolved.customActive ? clamp(eff.opacity / 100, 0.15, 1) : 1;
-    const needsOffscreen = Boolean(filterStr) || needsDuotone || ambientAmt > 0.005 || glowAmt > 0.005 || shadowAmt > 0.005;
-
-    if (!needsOffscreen) {
-      ctx.save();
-      ctx.globalAlpha = layerAlpha;
-      ctx.translate(w / 2 + (layer.offsetX || 0) * s, h / 2 + (layer.offsetY || 0) * s);
-      if (lRot !== 0) ctx.rotate(lRot);
-      ctx.drawImage(lImg, -drawLW / 2, -drawLH / 2, drawLW, drawLH);
-      ctx.restore();
-    } else {
-      const ambientRgb = ambientAmt > 0.005 || glowAmt > 0.005 ? sampleAmbientRgb(ctx, w, h) : null;
-      const off = document.createElement('canvas');
-      try {
-        off.width = w;
-        off.height = h;
-        const oCtx = off.getContext('2d', { willReadFrequently: needsDuotone });
-        if (oCtx) {
-          oCtx.clearRect(0, 0, w, h);
-          oCtx.save();
-          if (filterStr && 'filter' in oCtx) {
-            oCtx.filter = filterStr;
-          }
-          oCtx.translate(w / 2 + (layer.offsetX || 0) * s, h / 2 + (layer.offsetY || 0) * s);
-          if (lRot !== 0) oCtx.rotate(lRot);
-          oCtx.drawImage(lImg, -drawLW / 2, -drawLH / 2, drawLW, drawLH);
-          oCtx.restore();
-
-          // Alpha-safe duotone mapped strictly onto non-transparent 3D pixels (no edge fringe)
-          if (needsDuotone) {
-            applyDuotone(oCtx, w, h, photo.duotoneDark, photo.duotoneLight);
-          }
-
-          // Subtle color-temperature harmony sampled from backdrop (source-atop preserves exact alpha)
-          if (ambientAmt > 0.005 && ambientRgb) {
-            const tintColor = `rgb(${ambientRgb.r},${ambientRgb.g},${ambientRgb.b})`;
-            oCtx.save();
-            oCtx.globalCompositeOperation = 'source-atop';
-            oCtx.globalAlpha = clamp(ambientAmt * 0.28, 0, 0.32);
-            oCtx.fillStyle = tintColor;
-            oCtx.fillRect(0, 0, w, h);
-            oCtx.restore();
-
-            // Preserve specular metallic highlights & volume by gently blending filtered luminance
-            oCtx.save();
-            oCtx.globalCompositeOperation = 'soft-light';
-            oCtx.globalAlpha = clamp(ambientAmt * 0.22, 0, 0.25);
-            oCtx.drawImage(off, 0, 0);
-            oCtx.restore();
-          }
-
-          // 1. Natural soft drop shadow behind the 3D object (shadow-only pass so opacity < 100% never double-stacks)
-          if (shadowAmt > 0.005) {
-            const offShift = w * 2 + 128;
-            ctx.save();
-            ctx.globalAlpha = layerAlpha;
-            ctx.shadowColor = `rgba(6,8,14,${(0.56 * shadowAmt).toFixed(3)})`;
-            ctx.shadowBlur = (16 + 44 * shadowAmt) * s;
-            ctx.shadowOffsetX = offShift;
-            ctx.shadowOffsetY = (8 + 20 * shadowAmt) * s;
-            ctx.drawImage(off, -offShift, 0);
-            ctx.restore();
-          }
-
-          // 2. Soft volumetric luminous aura (screen blend, zero hard border)
-          if (glowAmt > 0.005) {
-            const gr = ambientRgb ? Math.round(ambientRgb.r * 0.45 + 255 * 0.55) : 235;
-            const gg = ambientRgb ? Math.round(ambientRgb.g * 0.45 + 255 * 0.55) : 242;
-            const gb = ambientRgb ? Math.round(ambientRgb.b * 0.45 + 255 * 0.55) : 255;
-            const offShift = w * 2 + 128;
-            ctx.save();
-            ctx.globalCompositeOperation = 'screen';
-            ctx.globalAlpha = clamp(layerAlpha * (0.22 + 0.5 * glowAmt), 0, 0.78);
-            ctx.shadowColor = `rgba(${gr},${gg},${gb},${(0.85 * glowAmt).toFixed(3)})`;
-            ctx.shadowBlur = (18 + 48 * glowAmt) * s;
-            ctx.shadowOffsetX = offShift;
-            ctx.shadowOffsetY = 0;
-            ctx.drawImage(off, -offShift, 0);
-            ctx.restore();
-          }
-
-          // 3. Crisp primary 3D layer pass (preserves highlights, reflections & exact alpha anti-aliasing)
-          ctx.save();
-          ctx.globalAlpha = layerAlpha;
-          ctx.drawImage(off, 0, 0);
-          ctx.restore();
-        }
-      } finally {
-        off.width = 0;
-        off.height = 0;
-      }
-    }
-
-    // Run inherited global effects AFTER compositing so shade, glass, grain & analog film unify seamlessly
-    if (liquidResolved.inheritShade) drawShadeOverlay();
-    if (liquidResolved.inheritLiquidGlass) drawLiquidGlassPass();
-    if (liquidResolved.inheritGrain) drawFilmGrainPass();
-    if (liquidResolved.inheritTexture) drawTexturePass();
   }
 
   let tone: 'light' | 'dark' = 'light';

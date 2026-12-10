@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Box,
   Copy,
   Download,
   Image as ImageIcon,
@@ -16,19 +15,10 @@ import {
 } from 'lucide-react';
 import type {
   CoverItem,
-  CoverLiquidLayer,
   CoverSettings,
-  LiquidLayerEffectMode,
-  LiquidLayerEffects,
-  LiquidLayerInheritedFlags,
 } from '../types/studio';
 import { clamp } from '../utils/color';
 import { renderCoverCanvas } from '../utils/coverRenderer';
-import {
-  createDefaultLiquidLayerEffects,
-  hasCustomLiquidEffectsModified,
-  sanitizeLiquidLayerEffects,
-} from '../utils/liquidLayerEffects';
 import {
   type CanvasGestureSnapshot,
   type ScrollOffsetSnapshot,
@@ -64,12 +54,6 @@ interface CoverCardProps {
     commitHistory?: boolean
   ) => void;
   onUpdateTextOffset: (x: number, y: number, commitHistory?: boolean) => void;
-  onUpdateLiquidLayer: (
-    patch: Partial<Pick<CoverLiquidLayer, 'offsetX' | 'offsetY' | 'scale' | 'rotation' | 'effects'>>,
-    commitHistory?: boolean
-  ) => void;
-  onRemoveLiquidLayer: () => void;
-  onOpenLiquid3D: () => void;
   onCycleTextContrast: () => void;
   onReplacePhoto: (file: File) => void;
   onRandomGradient: () => void;
@@ -93,7 +77,6 @@ interface InteractionState extends CanvasGestureSnapshot {
   startY: number;
   pinchDist: number;
   pinchZoom: number;
-  pinchLiquidScale: number;
 }
 
 export function CoverCard({
@@ -111,9 +94,6 @@ export function CoverCard({
   onCommitText,
   onUpdateTransform,
   onUpdateTextOffset,
-  onUpdateLiquidLayer,
-  onRemoveLiquidLayer,
-  onOpenLiquid3D,
   onCycleTextContrast,
   onReplacePhoto,
   onRandomGradient,
@@ -125,11 +105,10 @@ export function CoverCard({
 }: CoverCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [dragTarget, setDragTarget] = useState<'bg' | 'liquid' | 'text'>('bg');
+  const [dragTarget, setDragTarget] = useState<'bg' | 'text'>('bg');
   const [showFrameControls, setShowFrameControls] = useState(false);
   const [touchDragArmed, setTouchDragArmed] = useState(false);
   const [snapGuide, setSnapGuide] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
-  const prevHasLiquidRef = useRef(Boolean(item.liquidLayer));
   const touchCanvasEdit = showFrameControls || (isSelected && touchDragArmed);
   const pointersRef = useRef<Map<number, PointerPos>>(new Map());
   const pendingTouchTapRef = useRef<{
@@ -164,26 +143,9 @@ export function CoverCard({
     origTextY: 0,
     lastTextX: 0,
     lastTextY: 0,
-    origLiquidX: 0,
-    origLiquidY: 0,
-    origLiquidScale: 0.88,
-    lastLiquidX: 0,
-    lastLiquidY: 0,
-    lastLiquidScale: 0.88,
     pinchDist: 0,
     pinchZoom: 1,
-    pinchLiquidScale: 0.88,
   });
-
-  useEffect(() => {
-    const hasNow = Boolean(item.liquidLayer);
-    if (hasNow && !prevHasLiquidRef.current) {
-      setDragTarget('liquid');
-    } else if (!hasNow && dragTarget === 'liquid') {
-      setDragTarget('bg');
-    }
-    prevHasLiquidRef.current = hasNow;
-  }, [item.liquidLayer, dragTarget]);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -197,7 +159,7 @@ export function CoverCard({
         targetWidth: 640,
         customLogoImg,
         customFontFamily,
-        showSnapGuides: dragTarget === 'text' || dragTarget === 'liquid' ? snapGuide : undefined,
+        showSnapGuides: dragTarget === 'text' ? snapGuide : undefined,
       });
     });
     return () => cancelAnimationFrame(raf);
@@ -285,30 +247,18 @@ export function CoverCard({
     if (pointersRef.current.size === 2) {
       const [p1, p2] = Array.from(pointersRef.current.values());
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const isLiquidPinch = dragTarget === 'liquid' && Boolean(item.liquidLayer);
       const prev = gestureRef.current;
       gestureRef.current = {
         ...prev,
-        mode: isLiquidPinch ? 'pinch-liquid' : 'pinch',
+        mode: 'pinch',
         pinchMoved: false,
         pinchDist: Math.max(1, dist),
         pinchZoom: prev.mode === 'none' ? item.zoom : prev.lastZoom,
-        pinchLiquidScale:
-          prev.mode === 'none' ? (item.liquidLayer?.scale ?? 0.88) : prev.lastLiquidScale,
       };
       return;
     }
 
-    const activeMode =
-      dragTarget === 'text'
-        ? 'text'
-        : dragTarget === 'liquid' && item.liquidLayer
-          ? 'liquid'
-          : 'pan';
-
-    const initLiquidX = item.liquidLayer?.offsetX ?? 0;
-    const initLiquidY = item.liquidLayer?.offsetY ?? 0;
-    const initLiquidScale = item.liquidLayer?.scale ?? 0.88;
+    const activeMode = dragTarget === 'text' ? 'text' : 'pan';
 
     gestureRef.current = {
       mode: activeMode,
@@ -326,15 +276,8 @@ export function CoverCard({
       origTextY: effectiveSettings.textOffsetY,
       lastTextX: effectiveSettings.textOffsetX,
       lastTextY: effectiveSettings.textOffsetY,
-      origLiquidX: initLiquidX,
-      origLiquidY: initLiquidY,
-      origLiquidScale: initLiquidScale,
-      lastLiquidX: initLiquidX,
-      lastLiquidY: initLiquidY,
-      lastLiquidScale: initLiquidScale,
       pinchDist: 0,
       pinchZoom: item.zoom,
-      pinchLiquidScale: initLiquidScale,
     };
   };
 
@@ -355,19 +298,6 @@ export function CoverCard({
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const g = gestureRef.current;
-    if (g.mode === 'pinch-liquid') {
-      if (pointersRef.current.size < 2 || !item.liquidLayer) return;
-      const [p1, p2] = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      if (!g.pinchMoved && !exceedsPinchDeadzone(dist, g.pinchDist)) return;
-      g.pinchMoved = true;
-      g.moved = true;
-      const nextScale = Number(clamp(g.pinchLiquidScale * (dist / g.pinchDist), 0.25, 2.2).toFixed(2));
-      if (nextScale === g.lastLiquidScale) return;
-      g.lastLiquidScale = nextScale;
-      onUpdateLiquidLayer({ scale: nextScale }, false);
-      return;
-    }
     if (g.mode === 'pinch') {
       if (pointersRef.current.size < 2) return;
       const [p1, p2] = Array.from(pointersRef.current.values());
@@ -404,18 +334,6 @@ export function CoverCard({
       g.lastTextX = nx;
       g.lastTextY = ny;
       onUpdateTextOffset(nx, ny, false);
-    } else if (g.mode === 'liquid' && item.liquidLayer) {
-      let nx = clamp(Math.round(g.origLiquidX + dx), -500, 500);
-      let ny = clamp(Math.round(g.origLiquidY + dy), -500, 500);
-      const snapX = Math.abs(nx) <= 10;
-      const snapY = Math.abs(ny) <= 10;
-      if (snapX) nx = 0;
-      if (snapY) ny = 0;
-      setSnapGuide({ x: snapX, y: snapY });
-      if (nx === g.lastLiquidX && ny === g.lastLiquidY) return;
-      g.lastLiquidX = nx;
-      g.lastLiquidY = ny;
-      onUpdateLiquidLayer({ offsetX: nx, offsetY: ny }, false);
     } else if (g.mode === 'pan') {
       const nx = clamp(Math.round(g.origOffsetX + dx), -500, 500);
       const ny = clamp(Math.round(g.origOffsetY + dy), -500, 500);
@@ -464,15 +382,6 @@ export function CoverCard({
       if (hasCanvasGestureChanged(g)) {
         if (g.mode === 'text') {
           onUpdateTextOffset(g.lastTextX, g.lastTextY, true);
-        } else if ((g.mode === 'liquid' || g.mode === 'pinch-liquid') && item.liquidLayer) {
-          onUpdateLiquidLayer(
-            {
-              offsetX: g.lastLiquidX,
-              offsetY: g.lastLiquidY,
-              scale: g.lastLiquidScale,
-            },
-            true
-          );
         } else {
           onUpdateTransform(
             { offsetX: g.lastOffsetX, offsetY: g.lastOffsetY, zoom: g.lastZoom },
@@ -490,26 +399,8 @@ export function CoverCard({
     if (!e.ctrlKey && !e.metaKey && !showFrameControls) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.08 : -0.08;
-    if (dragTarget === 'liquid' && item.liquidLayer) {
-      const nextScale = clamp(Number((item.liquidLayer.scale + delta).toFixed(2)), 0.25, 2.2);
-      onUpdateLiquidLayer({ scale: nextScale }, true);
-      return;
-    }
     const nextZoom = clamp(Number((item.zoom + delta).toFixed(2)), 1, 3);
     onUpdateTransform({ zoom: nextZoom }, true);
-  };
-
-  const liquidEffects = item.liquidLayer
-    ? sanitizeLiquidLayerEffects(item.liquidLayer.effects)
-    : null;
-
-  const updateLiquidEffects = (
-    updater: (cur: LiquidLayerEffects) => LiquidLayerEffects,
-    commitHistory: boolean
-  ) => {
-    if (!item.liquidLayer) return;
-    const cur = sanitizeLiquidLayerEffects(item.liquidLayer.effects);
-    onUpdateLiquidLayer({ effects: updater(cur) }, commitHistory);
   };
 
   const hasOverrides = Object.keys(item.overrides || {}).length > 0;
@@ -579,19 +470,6 @@ export function CoverCard({
           >
             Фон
           </button>
-          {item.liquidLayer && (
-            <button
-              type="button"
-              onClick={() => setDragTarget('liquid')}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                dragTarget === 'liquid'
-                  ? 'bg-[var(--cs-surface)] text-[var(--cs-accent2-text)] shadow-xs'
-                  : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-              }`}
-            >
-              3D
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setDragTarget('text')}
@@ -606,7 +484,7 @@ export function CoverCard({
         </div>
       </div>
 
-      {/* Preview Canvas (sticky below mobile header while inline 3D / Frame drawer is open) */}
+      {/* Preview Canvas (sticky below mobile header while the Frame drawer is open) */}
       <div
         data-cs-slider-preserve={isSelected && !hideSliderPreserve ? '' : undefined}
         data-testid={`cover-preview-wrap-${index}`}
@@ -646,22 +524,16 @@ export function CoverCard({
           <span className="hidden lg:inline">
             {dragTarget === 'text'
               ? 'Перетаскивайте текст по обложке · внизу «Кадр / Зум» для точной настройки'
-              : dragTarget === 'liquid' && item.liquidLayer
-                ? 'Перетаскивайте 3D-фигуру по обложке · «Настроить» для размера и эффектов'
-                : 'Перетаскивайте фон по обложке · для масштаба нажмите «Кадр / Зум»'}
+              : 'Перетаскивайте фон по обложке · для масштаба нажмите «Кадр / Зум»'}
           </span>
           <span className="lg:hidden">
             {dragTarget === 'text'
               ? touchCanvasEdit
                 ? 'Перетаскивайте текст пальцем · двумя пальцами изменяйте масштаб фона'
                 : 'Нажмите «Двигать» или дважды по обложке, чтобы сдвинуть текст'
-              : dragTarget === 'liquid' && item.liquidLayer
-                ? touchCanvasEdit
-                  ? 'Перетаскивайте 3D-фигуру пальцем · двумя пальцами изменяйте размер'
-                  : 'Нажмите «Двигать» или «Настроить», чтобы сдвинуть 3D-фигуру'
-                : touchCanvasEdit
-                  ? 'Перетаскивайте фон пальцем · двумя пальцами изменяйте масштаб'
-                  : 'Прокрутка безопасна · нажмите «Двигать» для настройки кадра'}
+              : touchCanvasEdit
+                ? 'Перетаскивайте фон пальцем · двумя пальцами изменяйте масштаб'
+                : 'Прокрутка безопасна · нажмите «Двигать» для настройки кадра'}
           </span>
         </p>
         {!showFrameControls && (
@@ -685,295 +557,12 @@ export function CoverCard({
         )}
       </div>
 
-      {item.liquidLayer && (
-        <div
-          className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[11px]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cs-accent2-text)] truncate">
-            <Box className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              3D-слой · {Math.round(item.liquidLayer.scale * 100)}% · {liquidModeLabel}
-            </span>
-          </span>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setDragTarget('liquid');
-                setShowFrameControls((prev) => !prev);
-              }}
-              className="px-2 py-1 rounded-lg bg-[var(--cs-surface)] border border-[var(--cs-accent2-border)] text-[var(--cs-accent2-text)] font-medium hover:bg-[var(--cs-surface-hover)]"
-            >
-              Настроить
-            </button>
-            <button
-              type="button"
-              onClick={onRemoveLiquidLayer}
-              aria-label="Удалить 3D-слой"
-              title="Удалить 3D-слой"
-              className="p-1 rounded-lg text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)] hover:bg-[var(--cs-danger-soft)]"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Context-aware Frame / 3D Layer drawer */}
+      {/* Context-aware Frame drawer */}
       {showFrameControls && (
         <div
           className="pt-2.5 pb-1.5 border-t border-b border-[var(--cs-border)] space-y-2.5"
           onClick={(e) => e.stopPropagation()}
         >
-          {dragTarget === 'liquid' && item.liquidLayer && liquidEffects ? (
-            <div className="space-y-3" data-testid={`l3d-panel-${index}`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold text-[var(--cs-accent2-text)]">
-                  Параметры 3D-слоя
-                </div>
-                <span className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
-                  X: {item.liquidLayer.offsetX} · Y: {item.liquidLayer.offsetY}
-                </span>
-              </div>
-
-              <RangeSlider
-                id={`l3d-scale-${item.id}`}
-                label="Размер 3D"
-                accent="secondary"
-                value={Math.round(item.liquidLayer.scale * 100)}
-                min={25}
-                max={220}
-                unit="%"
-                onChange={(v) => onUpdateLiquidLayer({ scale: v / 100 }, false)}
-                onCommit={(v) => onUpdateLiquidLayer({ scale: v / 100 }, true)}
-              />
-
-              <RangeSlider
-                id={`l3d-rot-${item.id}`}
-                label="Поворот 3D"
-                accent="secondary"
-                value={item.liquidLayer.rotation}
-                min={-180}
-                max={180}
-                unit="°"
-                onChange={(v) => onUpdateLiquidLayer({ rotation: v }, false)}
-                onCommit={(v) => onUpdateLiquidLayer({ rotation: v }, true)}
-              />
-
-              <div className="grid grid-cols-2 gap-2">
-                <RangeSlider
-                  id={`l3d-ox-${item.id}`}
-                  label="Смещение X"
-                  compact
-                  accent="secondary"
-                  value={item.liquidLayer.offsetX}
-                  min={-500}
-                  max={500}
-                  onChange={(v) => onUpdateLiquidLayer({ offsetX: v }, false)}
-                  onCommit={(v) => onUpdateLiquidLayer({ offsetX: v }, true)}
-                />
-                <RangeSlider
-                  id={`l3d-oy-${item.id}`}
-                  label="Смещение Y"
-                  compact
-                  accent="secondary"
-                  value={item.liquidLayer.offsetY}
-                  min={-500}
-                  max={500}
-                  onChange={(v) => onUpdateLiquidLayer({ offsetY: v }, false)}
-                  onCommit={(v) => onUpdateLiquidLayer({ offsetY: v }, true)}
-                />
-              </div>
-
-              {/* Эффекты 3D-слоя */}
-              <div className="pt-2.5 border-t border-[var(--cs-border)] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[var(--cs-text)]">
-                    Эффекты 3D-слоя
-                  </span>
-                  {hasCustomLiquidEffectsModified(liquidEffects) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateLiquidEffects(
-                          (cur) => ({
-                            ...createDefaultLiquidLayerEffects(),
-                            mode: cur.mode,
-                            inherited: { ...cur.inherited },
-                          }),
-                          true
-                        )
-                      }
-                      className="text-[10px] font-medium text-[var(--cs-accent2-text)] hover:underline"
-                    >
-                      Сбросить эффекты
-                    </button>
-                  )}
-                </div>
-
-                <div
-                  role="radiogroup"
-                  aria-label="Режим эффектов 3D-слоя"
-                  className="grid grid-cols-3 p-0.5 rounded-lg bg-[var(--cs-surface-elevated)] border border-[var(--cs-border)] gap-0.5"
-                >
-                  {(
-                    [
-                      { id: 'inherit', label: 'Общие' },
-                      { id: 'custom', label: 'Свои' },
-                      { id: 'combined', label: 'Комбо' },
-                    ] as { id: LiquidLayerEffectMode; label: string }[]
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={liquidEffects.mode === opt.id}
-                      data-testid={`l3d-mode-${opt.id}-${index}`}
-                      onClick={() =>
-                        updateLiquidEffects((cur) => ({ ...cur, mode: opt.id }), true)
-                      }
-                      className={`min-h-[30px] px-1.5 rounded-md text-[11px] font-medium transition-colors ${
-                        liquidEffects.mode === opt.id
-                          ? 'bg-[var(--cs-surface)] text-[var(--cs-accent2-text)] shadow-xs'
-                          : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                <p className="text-[10px] leading-snug text-[var(--cs-text-muted)]">
-                  {liquidEffects.mode === 'inherit'
-                    ? 'Фигура наследует выбранные общие эффекты обложки.'
-                    : liquidEffects.mode === 'custom'
-                      ? 'Только индивидуальные настройки 3D-слоя, без общих эффектов.'
-                      : 'Общие эффекты обложки + индивидуальная доводка 3D-слоя.'}
-                </p>
-
-                {(liquidEffects.mode === 'inherit' || liquidEffects.mode === 'combined') && (
-                  <div className="space-y-1.5">
-                    <div className="text-[10px] font-medium text-[var(--cs-text-muted)]">
-                      Наследовать от обложки:
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(
-                        [
-                          { key: 'colorMode', label: 'Цвет и тон' },
-                          { key: 'texture', label: 'Текстура / плёнка' },
-                          { key: 'grain', label: 'Зерно' },
-                          { key: 'shade', label: 'Затемнение' },
-                          { key: 'liquidGlass', label: 'Жидкое стекло' },
-                        ] as { key: keyof LiquidLayerInheritedFlags; label: string }[]
-                      ).map((flag) => {
-                        const active = liquidEffects.inherited[flag.key];
-                        return (
-                          <button
-                            key={flag.key}
-                            type="button"
-                            aria-pressed={active}
-                            data-testid={`l3d-inh-${flag.key}-${index}`}
-                            onClick={() =>
-                              updateLiquidEffects(
-                                (cur) => ({
-                                  ...cur,
-                                  inherited: {
-                                    ...cur.inherited,
-                                    [flag.key]: !cur.inherited[flag.key],
-                                  },
-                                }),
-                                true
-                              )
-                            }
-                            className={`px-2 py-1 rounded-md border text-[10px] font-medium transition-colors ${
-                              active
-                                ? 'border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)]'
-                                : 'border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-                            }`}
-                          >
-                            {flag.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {(liquidEffects.mode === 'custom' || liquidEffects.mode === 'combined') && (
-                  <div className="space-y-2 pt-1">
-                    {(
-                      [
-                        { key: 'intensity', label: 'Интенсивность', min: 0, max: 100, unit: '%' },
-                        { key: 'opacity', label: 'Прозрачность', min: 15, max: 100, unit: '%' },
-                        { key: 'brightness', label: 'Яркость', min: 50, max: 160, unit: '%' },
-                        { key: 'contrast', label: 'Контраст', min: 50, max: 160, unit: '%' },
-                        { key: 'saturation', label: 'Насыщенность', min: 0, max: 200, unit: '%' },
-                        { key: 'hue', label: 'Оттенок', min: -180, max: 180, unit: '°' },
-                        { key: 'ambientMatch', label: 'Тон под фон', min: 0, max: 100, unit: '%' },
-                        { key: 'glow', label: 'Свечение', min: 0, max: 100, unit: '%' },
-                        { key: 'shadow', label: 'Тень', min: 0, max: 100, unit: '%' },
-                        { key: 'blur', label: 'Размытие', min: 0, max: 16, unit: ' px' },
-                      ] as const
-                    ).map((s) => (
-                      <RangeSlider
-                        key={s.key}
-                        id={`l3d-${s.key}-${item.id}`}
-                        label={s.label}
-                        compact
-                        accent="secondary"
-                        value={liquidEffects[s.key]}
-                        min={s.min}
-                        max={s.max}
-                        unit={s.unit}
-                        onChange={(val) =>
-                          updateLiquidEffects((cur) => ({ ...cur, [s.key]: val }), false)
-                        }
-                        onCommit={(val) =>
-                          updateLiquidEffects((cur) => ({ ...cur, [s.key]: val }), true)
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenLiquid3D}
-                  className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[11px] font-medium text-[var(--cs-accent2-text)] hover:brightness-95 dark:hover:brightness-110 transition-all"
-                >
-                  Заменить
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateLiquidLayer(
-                      {
-                        offsetX: 0,
-                        offsetY: 0,
-                        scale: 0.88,
-                        rotation: 0,
-                        effects: createDefaultLiquidLayerEffects(),
-                      },
-                      true
-                    )
-                  }
-                  className={`!min-h-[34px] !px-2 !rounded-lg text-[11px] ${BTN_SECONDARY}`}
-                >
-                  Сбросить
-                </button>
-                <button
-                  type="button"
-                  onClick={onRemoveLiquidLayer}
-                  className="min-h-[34px] px-2 rounded-lg border border-[var(--cs-danger)]/30 bg-[var(--cs-danger-soft)] text-[11px] font-medium text-[var(--cs-danger)] hover:opacity-90"
-                >
-                  Удалить
-                </button>
-              </div>
-            </div>
-          ) : (
             <div className="space-y-2.5" data-testid={`bg-frame-panel-${index}`}>
               <RangeSlider
                 id={`zoom-${item.id}`}
@@ -1004,7 +593,6 @@ export function CoverCard({
                 <span>Сбросить кадр</span>
               </button>
             </div>
-          )}
         </div>
       )}
 
