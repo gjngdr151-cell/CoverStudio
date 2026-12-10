@@ -40,6 +40,7 @@ import java.io.FileOutputStream
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var isNetCutoutBridge: IsNetCutoutBridge? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingLegacyBytes: ByteArray? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -74,6 +75,8 @@ class MainActivity : Activity() {
         webView.settings.setSupportMultipleWindows(false)
         webView.addJavascriptInterface(DownloadBridge(), "AndroidDownload")
         webView.addJavascriptInterface(ThemeBridge(), "AndroidTheme")
+        isNetCutoutBridge = IsNetCutoutBridge(this, webView)
+        webView.addJavascriptInterface(isNetCutoutBridge!!, "AndroidCutoutAI")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
@@ -193,6 +196,8 @@ class MainActivity : Activity() {
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         pendingLegacyBytes = null
+        isNetCutoutBridge?.close()
+        isNetCutoutBridge = null
         super.onDestroy()
     }
 
