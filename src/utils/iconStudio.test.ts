@@ -862,7 +862,7 @@ test('Adaptive icon guide follows selected shape, padding, and mask geometry and
   }
 });
 
-test('Supersampled single-pass masking renders 4x at 192px and 2x at 500px with high smoothing', () => {
+test('Icon exports keep high-quality supersampling while live previews use a lighter render scale', () => {
   const sizesSeen: { w: number; h: number; composites: string[]; fills: number }[] = [];
   const origDoc = globalThis.document;
   const makeFullCtx = (rec: { w: number; h: number; composites: string[]; fills: number }) => {
@@ -931,16 +931,28 @@ test('Supersampled single-pass masking renders 4x at 192px and 2x at 500px with 
     );
 
     sizesSeen.length = 0;
-    const out500Rec = { w: 500, h: 500, composites: [] as string[], fills: 0 };
+    const out500ExportRec = { w: 500, h: 500, composites: [] as string[], fills: 0 };
     renderIconCanvas({
-      ctx: makeFullCtx(out500Rec),
+      ctx: makeFullCtx(out500ExportRec),
+      size: 500,
+      settings: doc.base,
+      bgPhotoImg: null,
+      overlayImg: null,
+      highQuality: true,
+    });
+    assert.ok(sizesSeen.some((s) => s.w === 1000 && s.h === 1000), '500px high-quality export must supersample 2x to 1000px');
+
+    sizesSeen.length = 0;
+    const out500PreviewRec = { w: 500, h: 500, composites: [] as string[], fills: 0 };
+    renderIconCanvas({
+      ctx: makeFullCtx(out500PreviewRec),
       size: 500,
       settings: doc.base,
       bgPhotoImg: null,
       overlayImg: null,
       highQuality: false,
     });
-    assert.ok(sizesSeen.some((s) => s.w === 1000 && s.h === 1000), '500px preview/export must supersample 2x to 1000px');
+    assert.ok(sizesSeen.some((s) => s.w === 500 && s.h === 500), '500px live preview must render at its target size without export supersampling');
   } finally {
     globalThis.document = origDoc;
   }
