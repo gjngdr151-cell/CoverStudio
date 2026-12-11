@@ -763,9 +763,20 @@ export default function App() {
 
   const selectedCover = items[selectedIndex] ?? null;
 
+  // Keep effective settings stable across UI-only state changes. A sheet close
+  // must not hand fresh objects to every CoverCard or trigger canvas rerenders.
+  const effectiveSettingsById = useMemo(
+    () => new Map(items.map((item) => [item.id, mergeSettings(settings, item.overrides)])),
+    [items, settings]
+  );
   const getEffectiveSettings = useCallback(
-    (item: CoverItem) => mergeSettings(settings, item.overrides),
-    [settings]
+    (item: CoverItem) =>
+      effectiveSettingsById.get(item.id) ?? mergeSettings(settings, item.overrides),
+    [effectiveSettingsById, settings]
+  );
+  const pinnedCoverSettings = useMemo(
+    () => (selectedCover ? getEffectiveSettings(selectedCover) : null),
+    [selectedCover, getEffectiveSettings]
   );
 
   const activeInspectorSettings = useMemo(
@@ -2552,7 +2563,7 @@ export default function App() {
               item={selectedCover}
               index={Math.max(0, items.findIndex((x) => x.id === selectedCover.id))}
               total={items.length}
-              settings={getEffectiveSettings(selectedCover)}
+              settings={pinnedCoverSettings ?? DEFAULT_COVER_SETTINGS}
               customLogoImg={customLogoImg}
               customFontFamily={customFont?.family ?? null}
               onDismiss={() => setMobileSheetTab(null)}

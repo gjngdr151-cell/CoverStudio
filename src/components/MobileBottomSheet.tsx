@@ -1,4 +1,4 @@
-import React, { useId, useRef } from 'react';
+import React, { useId } from 'react';
 import { X } from 'lucide-react';
 import { useEscapeKey } from '../utils/uiConstants';
 
@@ -23,9 +23,10 @@ export interface MobileBottomSheetProps {
 }
 
 /**
- * Shared mobile (< lg) split-screen bottom sheet shell.
- * Supports an optional configurable top preview area on an opaque surface
- * without transforms on fixed ancestors (safe for Android WebView).
+ * Shared mobile bottom sheet.
+ * Mount only while open: closing immediately releases the settings subtree,
+ * canvas thumbnails and sheet surface instead of animating a large fixed layer.
+ * The editor workspace remains outside this component and stays mounted.
  */
 export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   open,
@@ -47,89 +48,33 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 }) => {
   const generatedTitleId = useId();
   const headingId = titleId ?? generatedTitleId;
-  const hasBeenOpenedRef = useRef(false);
-  if (open) hasBeenOpenedRef.current = true;
-  const keepContentMounted = hasBeenOpenedRef.current;
-
   useEscapeKey(open, onClose);
+
+  if (!open) return null;
 
   const hasPreview = Boolean(pinnedPreview);
   const fillsSpace = hasPreview || splitBelowPinned;
   const resolvedBackdrop = backdropClassName ?? (hasPreview ? 'bg-[var(--cs-bg)]' : '');
 
-
-
   return (
     <div
       className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
-      style={{
-        top: topOffset,
-        bottom: bottomOffset,
-        // Keep the fixed sheet laid out while closed. `display:none` makes
-        // Android WebView discard the sheet's layout/compositor surfaces; the
-        // next open then has to rebuild a long settings panel before it can
-        // respond. Visibility is delayed until the small surface transitions
-        // finish; inert/focus handling prevents hidden controls receiving input.
-        // Do not fade the entire full-screen shell: on Android WebView that
-        // composites the preview canvas, long settings tree and sheet shadow
-        // into one large surface during every close. Fade only the visible
-        // surfaces below, and hide the shell after their exit transition.
-        visibility: open ? 'visible' : 'hidden',
-        pointerEvents: open ? 'auto' : 'none',
-        transition: `visibility 0s linear ${open ? '0ms' : 'var(--cs-dur-panel)'}`,
-        backgroundColor: hasPreview ? (open ? 'var(--cs-bg)' : 'transparent') : undefined,
-        transitionProperty: 'visibility, background-color',
-        transitionDuration: 'var(--cs-dur-panel), var(--cs-dur-ui)',
-        transitionTimingFunction: 'linear, var(--cs-ease-standard)',
-        transitionDelay: `${open ? '0ms' : 'var(--cs-dur-panel)'}, 0ms`,
-      }}
+      style={{ top: topOffset, bottom: bottomOffset }}
       role="dialog"
-      aria-modal={open ? true : undefined}
-      aria-hidden={!open}
-      inert={!open}
+      aria-modal="true"
       aria-labelledby={headingId}
     >
-      {hasPreview && keepContentMounted ? (
-        // Keep the surface square at its lower edge. The sheet overlaps it by
-        // 24px and supplies the only visible rounded contour; clipping both
-        // adjoining surfaces creates doubled/jagged edge fragments in WebView.
-        <div
-          className={`cs-mobile-sheet-preview ${previewHeightClass}`}
-          style={{
-            opacity: open ? 1 : 0,
-            transition: 'opacity var(--cs-dur-panel) var(--cs-ease-standard)',
-          }}
-        >
+      {hasPreview ? (
+        <div className={`cs-mobile-sheet-preview ${previewHeightClass}`}>
           {pinnedPreview}
         </div>
-      ) : !splitBelowPinned && keepContentMounted ? (
-        <div
-          className="cs-mobile-sheet-scrim flex-1 min-h-0 bg-black/20"
-          style={{
-            opacity: open ? 1 : 0,
-            transition: 'opacity var(--cs-dur-panel) var(--cs-ease-standard)',
-          }}
-          onClick={onClose}
-        />
+      ) : !splitBelowPinned ? (
+        <div className="cs-mobile-sheet-scrim flex-1 min-h-0 bg-black/20" onClick={onClose} />
       ) : null}
 
       <section
-        className={`${
-          fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass
-        } flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-2xl ${panelClassName}`}
-        style={{
-          isolation: 'isolate',
-          backgroundClip: 'padding-box',
-          overflow: 'hidden',
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          opacity: open ? 1 : 0,
-          transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 14px, 0)',
-          transition: 'transform var(--cs-dur-panel) var(--cs-ease-emphasized), opacity var(--cs-dur-ui) var(--cs-ease-standard)',
-          // The sheet is the single rounded surface at this join. Its 24px
-          // overlap covers the square lower edge of the preceding preview.
-          marginTop: -24,
-        }}
+        className={`${fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass} flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-lg ${panelClassName}`}
+        style={{ backgroundClip: 'padding-box', marginTop: -24 }}
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-[52px] px-4 py-2 flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] shrink-0">
@@ -147,7 +92,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             </button>
           </div>
           <div data-testid={scrollTestId} className={contentClassName}>
-            {keepContentMounted ? children : null}
+            {children}
           </div>
         </div>
       </section>
