@@ -1,6 +1,6 @@
 import React, { useId, useRef } from 'react';
-import { X } from 'lucide-react';
 import { useEscapeKey } from '../utils/uiConstants';
+import { shouldDismissMobileSheet } from '../utils/mobileBottomSheetGesture';
 
 export interface MobileBottomSheetProps {
   open: boolean;
@@ -47,87 +47,95 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 }) => {
   const generatedTitleId = useId();
   const headingId = titleId ?? generatedTitleId;
-  const hasBeenOpenedRef = useRef(false);
-  if (open) hasBeenOpenedRef.current = true;
-  const keepContentMounted = hasBeenOpenedRef.current;
+  const dragStartRef = useRef<{ pointerId: number; startY: number } | null>(null);
 
   useEscapeKey(open, onClose);
+
+  if (!open) return null;
 
   const hasPreview = Boolean(pinnedPreview);
   const fillsSpace = hasPreview || splitBelowPinned;
   const resolvedBackdrop = backdropClassName ?? (hasPreview ? 'bg-[var(--cs-bg)]' : '');
 
+  const handleDragStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    dragStartRef.current = { pointerId: event.pointerId, startY: event.clientY };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      dragStartRef.current = null;
+    }
+  };
 
+  const handleDragEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const shouldClose = shouldDismissMobileSheet(drag.startY, event.clientY);
+
+    // Clear our gesture state and let the browser/WebView release pointer
+    // capture naturally after pointerup. Releasing it synchronously here can
+    // interfere with the next touch/click on the fixed bottom navigation.
+    dragStartRef.current = null;
+    if (shouldClose) onClose();
+  };
+
+  const handleDragCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartRef.current?.pointerId === event.pointerId) {
+      dragStartRef.current = null;
+    }
+  };
 
   return (
     <div
-      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+      className={`lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       style={{
         top: topOffset,
         bottom: bottomOffset,
-        // Keep the fixed sheet laid out while closed. `display:none` makes
-        // Android WebView discard the sheet's layout/compositor surfaces; the
-        // next open then has to rebuild a long settings panel before it can
-        // respond. Opacity plus inert/focus handling preserves the warm layout without
-        // allowing hidden controls to receive taps or focus.
-        opacity: open ? 1 : 0,
-        pointerEvents: open ? 'auto' : 'none',
-        willChange: keepContentMounted ? 'opacity' : 'auto',
       }}
       role="dialog"
-      aria-modal={open ? true : undefined}
-      aria-hidden={!open}
-      inert={!open}
+      aria-modal="true"
       aria-labelledby={headingId}
     >
-      {hasPreview && keepContentMounted ? (
-        // Keep the surface square at its lower edge. The sheet overlaps it by
-        // 24px and supplies the only visible rounded contour; clipping both
-        // adjoining surfaces creates doubled/jagged edge fragments in WebView.
-        <div className={previewHeightClass}>
-          {pinnedPreview}
-        </div>
-      ) : !splitBelowPinned && keepContentMounted ? (
-        <div
-          className="flex-1 min-h-0 bg-black/20"
-          onClick={onClose}
-        />
+      {hasPreview ? (
+        <div className={previewHeightClass}>{pinnedPreview}</div>
+      ) : !splitBelowPinned ? (
+        <div className="flex-1 min-h-0 bg-black/20" onClick={onClose} />
       ) : null}
 
       <section
         className={`${
           fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass
-        } flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-2xl ${panelClassName}`}
+        } flex flex-col rounded-t-2xl overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-2xl ${panelClassName}`}
         style={{
           isolation: 'isolate',
           backgroundClip: 'padding-box',
-          overflow: 'hidden',
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          transform: open ? 'translate3d(0, 0, 0)' : 'translate3d(0, 18px, 0)',
-          transition: 'transform var(--cs-dur-panel) var(--cs-ease-emphasized)',
-          // The sheet is the single rounded surface at this join. Its 24px
-          // overlap covers the square lower edge of the preceding preview.
-          marginTop: -24,
+          clipPath: 'inset(0 round 1rem 1rem 0 0)',
+          WebkitClipPath: 'inset(0 round 1rem 1rem 0 0)',
         }}
       >
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-[52px] px-4 py-2 flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] shrink-0">
-            <h2 id={headingId} className="min-w-0 flex-1 text-sm font-semibold text-[var(--cs-text)] truncate">
+        <div
+          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl"
+          style={{ clipPath: 'inset(0 round 1rem 1rem 0 0)', isolation: 'isolate' }}
+        >
+          <div
+            className="relative h-10 shrink-0 flex items-center justify-center touch-none select-none"
+            style={{ touchAction: 'none' }}
+            onPointerDown={handleDragStart}
+            onPointerUp={handleDragEnd}
+            onPointerCancel={handleDragCancel}
+            onLostPointerCapture={handleDragCancel}
+            aria-hidden="true"
+          >
+            <span className="absolute top-2 w-9 h-1 rounded-full bg-[var(--cs-border-strong)]" />
+          </div>
+          <div className="px-4 pb-2.5 flex items-center justify-between border-b border-[var(--cs-border-subtle)] shrink-0">
+            <h2 id={headingId} className="text-sm font-semibold text-[var(--cs-text)] truncate">
               {title}
             </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={`Закрыть меню: ${title}`}
-              className="min-h-[36px] shrink-0 px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-hover)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-            >
-              <X className="w-4 h-4 shrink-0" />
-              <span>Закрыть</span>
-            </button>
           </div>
           <div data-testid={scrollTestId} className={contentClassName}>
-            {keepContentMounted ? children : null}
+            {children}
           </div>
         </div>
       </section>
