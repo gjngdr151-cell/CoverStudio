@@ -7,6 +7,7 @@ on:
       - main
       - feature/icon-samsung-shape-cutout-performance
       - fix/icon-samsung-parity-cover-panel-motion
+      - fix/scroll-performance-90hz
 
 permissions:
   contents: read
