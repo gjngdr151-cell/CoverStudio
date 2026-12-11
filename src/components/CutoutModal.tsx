@@ -38,7 +38,7 @@ import {
   getSubTabClass,
   useEscapeKey,
 } from '../utils/uiConstants';
-import { triggerDataUrlDownload } from '../utils/zip';
+import { triggerBlobDownload } from '../utils/zip';
 import { RangeSlider } from './RangeSlider';
 
 interface CutoutModalProps {
@@ -46,7 +46,7 @@ interface CutoutModalProps {
   sourceImg: HTMLImageElement | null;
   sourceName: string;
   onClose: () => void;
-  onApply: (img: HTMLImageElement, fileName: string) => void;
+  onApply: (img: HTMLImageElement, fileName: string, blob: Blob) => Promise<void> | void;
 }
 
 // Keep editing substantially sharper than the old 800px ceiling while bounding
@@ -75,6 +75,7 @@ export function CutoutModal({
   const [compareOrig, setCompareOrig] = useState(false);
   const [zoom2x, setZoom2x] = useState(false);
   const [historyLen, setHistoryLen] = useState(0);
+  const [isApplying, setIsApplying] = useState(false);
   const [dims, setDims] = useState({ w: 0, h: 0 });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -82,6 +83,7 @@ export function CutoutModal({
   const origAlphaRef = useRef<Uint8ClampedArray | null>(null);
   const maskRef = useRef<Uint8ClampedArray | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
+  const previewIsOriginalRef = useRef(false);
   const historyRef = useRef<Uint8ClampedArray[]>([]);
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
@@ -101,8 +103,10 @@ export function CutoutModal({
       }
       const out = imgDataRef.current.data;
       if (forceOriginal ?? compareOrig) {
+        previewIsOriginalRef.current = true;
         out.set(orig);
       } else {
+        previewIsOriginalRef.current = false;
         const amt = (overrideDefringe ?? defringe) / 100;
         defringeEdges(orig, mask, w, h, amt, out);
         smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
@@ -322,49 +326,51 @@ export function CutoutModal({
     }
   };
 
-  const exportCutoutDataUrl = (): string => {
+  const exportCutoutBlob = async (): Promise<Blob> => {
     const orig = origRgbaRef.current;
     const mask = maskRef.current;
     const { w, h } = dimsRef.current;
-    if (!orig || !mask || !w || !h) return '';
+    if (!orig || !mask || !w || !h) throw new Error('Нет готовой вырезки');
 
     const fullCanvas = document.createElement('canvas');
     fullCanvas.width = w;
     fullCanvas.height = h;
     let cropCanvas: HTMLCanvasElement | null = null;
+    const encode = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Не удалось подготовить PNG')), 'image/png');
+    });
     try {
       const fullCtx = fullCanvas.getContext('2d');
-      if (!fullCtx) return '';
+      if (!fullCtx) throw new Error('Canvas недоступен');
+      // The preview already contains the full-resolution defringed + smoothed result.
+      // Reuse it instead of running both expensive pixel passes a second time on Apply.
+      if (
+        previewIsOriginalRef.current ||
+        !imgDataRef.current ||
+        imgDataRef.current.width !== w ||
+        imgDataRef.current.height !== h
+      ) {
+        renderPreview(undefined, false);
+      }
+      const renderedData = imgDataRef.current;
+      if (!renderedData) throw new Error('Предпросмотр вырезки ещё не готов');
+      fullCtx.putImageData(renderedData, 0, 0);
 
-      const imgData = fullCtx.createImageData(w, h);
-      const out = defringeEdges(orig, mask, w, h, defringe / 100, imgData.data);
-      smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
-      fullCtx.putImageData(imgData, 0, 0);
-
-      if (!autoCrop) return fullCanvas.toDataURL('image/png');
-
+      if (!autoCrop) return await encode(fullCanvas);
       const total = w * h;
       const finalAlpha = new Uint8ClampedArray(total);
-      for (let i = 0; i < total; i++) finalAlpha[i] = out[i * 4 + 3];
+      const renderedPixels = renderedData.data;
+      for (let i = 0; i < total; i++) finalAlpha[i] = renderedPixels[i * 4 + 3];
       const bounds = findAlphaBounds(finalAlpha, w, h, 14, 2);
-
       cropCanvas = document.createElement('canvas');
       cropCanvas.width = bounds.width;
       cropCanvas.height = bounds.height;
       const cropCtx = cropCanvas.getContext('2d');
-      if (!cropCtx) return fullCanvas.toDataURL('image/png');
-      cropCtx.drawImage(
-        fullCanvas,
-        bounds.x,
-        bounds.y,
-        bounds.width,
-        bounds.height,
-        0,
-        0,
-        bounds.width,
-        bounds.height
-      );
-      return cropCanvas.toDataURL('image/png');
+      if (!cropCtx) throw new Error('Canvas обрезки недоступен');
+      cropCtx.imageSmoothingEnabled = true;
+      cropCtx.imageSmoothingQuality = 'high';
+      cropCtx.drawImage(fullCanvas, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+      return await encode(cropCanvas);
     } finally {
       fullCanvas.width = 0;
       fullCanvas.height = 0;
@@ -375,23 +381,36 @@ export function CutoutModal({
     }
   };
 
-  const handleApply = () => {
-    const dataUrl = exportCutoutDataUrl();
-    if (!dataUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const base = (sourceName || 'cutout').replace(/\.[^.]+$/, '');
-      onApply(img, `${base}_cutout.png`);
+  const handleApply = async () => {
+    if (isApplying) return;
+    setIsApplying(true);
+    let objectUrl: string | null = null;
+    try {
+      const blob = await exportCutoutBlob();
+      objectUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Не удалось декодировать вырезанный объект'));
+        img.src = objectUrl!;
+      });
+      const base = (sourceName || 'cutout').replace(/\\.[^.]+$/, '');
+      await onApply(img, `${base}_cutout.png`, blob);
       onClose();
-    };
-    img.src = dataUrl;
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setIsApplying(false);
+    }
   };
 
-  const handleDownloadPng = () => {
-    const dataUrl = exportCutoutDataUrl();
-    if (!dataUrl) return;
-    const base = (sourceName || 'object').replace(/\.[^.]+$/, '');
-    triggerDataUrlDownload(dataUrl, `${base}_cutout.png`);
+  const handleDownloadPng = async () => {
+    try {
+      const blob = await exportCutoutBlob();
+      const base = (sourceName || 'object').replace(/\\.[^.]+$/, '');
+      await triggerBlobDownload(blob, `${base}_cutout.png`);
+    } catch {
+      // Keep the editor open; the user can retry the export.
+    }
   };
 
   if (!open || !sourceImg) return null;
@@ -699,7 +718,8 @@ export function CutoutModal({
             </button>
             <button
               type="button"
-              onClick={handleApply}
+              onClick={() => void handleApply()}
+              disabled={isApplying}
               className={`!min-h-[38px] ${BTN_PRIMARY}`}
             >
               <Check className="w-4 h-4" />

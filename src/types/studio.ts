@@ -147,7 +147,7 @@ export interface HistoryHandler {
   redo: () => void;
 }
 
-export type IconShape = 'magicos' | 'squircle' | 'ios' | 'circle' | 'square';
+export type IconShape = 'magicos' | 'squircle' | 'ios' | 'circle' | 'square' | 'samsung';
 export type IconBgMode = 'live' | 'solid' | 'photo' | 'plate';
 export type IconPlatePresetId = 'borderAlt' | 'border' | 'both' | 'dark' | 'glass' | 'pearl' | 'neon' | 'ceramic' | 'aurora' | 'titanium' | 'custom';
 export type IconPlateMode = 'background' | 'frame';

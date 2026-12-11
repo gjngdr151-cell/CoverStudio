@@ -32,6 +32,7 @@ export const ICON_SHAPE_OPTICAL_INSET: Record<IconShape, number> = {
   ios: 0.04, // 92.0% span
   square: 0.056, // 88.8% span
   magicos: MAGICOS_INSET_RATIO, // Preserved strictly for legacy/Dock compatibility
+  samsung: 0, // Its exact 1px/192px inset is encoded in the supplied contour itself.
 };
 
 export const ICON_SHAPE_SAFE_RATIOS: Record<IconShape, number> = {
@@ -40,6 +41,7 @@ export const ICON_SHAPE_SAFE_RATIOS: Record<IconShape, number> = {
   ios: 0.76,
   circle: 0.7,
   square: 0.8,
+  samsung: 0.72,
 };
 
 export type VectorCommand =
@@ -234,6 +236,34 @@ const SQUARE_COMMANDS: VectorCommand[] = [
 ];
 const MAGICOS_COMPAT_COMMANDS: VectorCommand[] = buildFourSegmentBezierLoop(0.845);
 
+/**
+ * Samsung One UI squircle from the supplied reference algorithm:
+ * 192px canvas, 1px inset, superellipse exponent n=2.9, 360 contour steps.
+ * The normalized coordinates preserve those exact proportions at every render size.
+ */
+export const SAMSUNG_ICON_CANVAS_PX = 192;
+export const SAMSUNG_ICON_PADDING_PX = 1;
+export const SAMSUNG_ICON_EXPONENT = 2.9;
+export const SAMSUNG_ICON_CONTOUR_STEPS = 360;
+
+function buildSamsungCommands(): VectorCommand[] {
+  const half = SAMSUNG_ICON_CANVAS_PX / 2;
+  const radius = half - SAMSUNG_ICON_PADDING_PX;
+  const commands: VectorCommand[] = [];
+  for (let i = 0; i <= SAMSUNG_ICON_CONTOUR_STEPS; i++) {
+    const theta = (i / SAMSUNG_ICON_CONTOUR_STEPS) * Math.PI * 2;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const x = (half + radius * Math.sign(cos) * Math.pow(Math.abs(cos), 2 / SAMSUNG_ICON_EXPONENT)) / SAMSUNG_ICON_CANVAS_PX;
+    const y = (half + radius * Math.sign(sin) * Math.pow(Math.abs(sin), 2 / SAMSUNG_ICON_EXPONENT)) / SAMSUNG_ICON_CANVAS_PX;
+    commands.push(i === 0 ? { type: 'M', x, y } : { type: 'L', x, y });
+  }
+  commands.push({ type: 'Z' });
+  return commands;
+}
+
+const SAMSUNG_COMMANDS: VectorCommand[] = buildSamsungCommands();
+
 export function getNormalizedIconCommands(
   kind: UnifiedGeometryKind,
   radiusPct = 28
@@ -251,6 +281,8 @@ export function getNormalizedIconCommands(
       return buildRoundedCommands(clamp(radiusPct, 0, 50) / 100);
     case 'magicos':
       return MAGICOS_COMPAT_COMMANDS;
+    case 'samsung':
+      return SAMSUNG_COMMANDS;
   }
 }
 

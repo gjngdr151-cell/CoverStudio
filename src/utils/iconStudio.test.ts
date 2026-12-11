@@ -52,6 +52,8 @@ import {
   exportIconDocumentDataUrl,
   renderIconCanvas,
   renderIconDocumentCanvas,
+  resolveLiquidGlassShapeParams,
+  createIconSolidFillStyle,
   resolveProceduralPlate,
 } from './iconRenderer';
 import {
@@ -66,6 +68,51 @@ import {
   WORKSPACE_STORE_NAME,
   applyStudioDbUpgrade,
 } from './storage';
+
+test('Icon solid fill color and depth use the same path for Samsung as for every mask', () => {
+  const stops: Array<[number, string]> = [];
+  let gradientArgs: number[] = [];
+  const context = {
+    createLinearGradient: (x0: number, y0: number, x1: number, y1: number) => {
+      gradientArgs = [x0, y0, x1, y1];
+      return {
+        addColorStop: (offset: number, color: string) => stops.push([offset, color]),
+      } as unknown as CanvasGradient;
+    },
+  } as unknown as Pick<CanvasRenderingContext2D, 'createLinearGradient'>;
+
+  // The selected solid color is passed through unchanged, including the default graphite swatch.
+  assert.equal(createIconSolidFillStyle(context, 500, '#e11d48', false), '#e11d48');
+  assert.equal(createIconSolidFillStyle(context, 500, '#1b1c1f', false), '#1b1c1f');
+
+  const depthFill = createIconSolidFillStyle(context, 500, '#e11d48', true) as CanvasGradient;
+  assert.ok(depthFill);
+  assert.deepEqual(gradientArgs, [0, 0, 0, 500]);
+  assert.deepEqual(stops, [
+    [0, '#f12d58'],
+    [0.42, '#e11d48'],
+    [1, '#d30f3a'],
+  ]);
+
+  const samsungGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'samsung',
+  });
+  const squircleGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'squircle',
+  });
+  const samsungPlateMatchGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'samsung',
+    bgMode: 'plate',
+    plateMatchShape: false,
+    plateShape: 'match',
+  });
+  assert.deepEqual(samsungGlass, squircleGlass);
+  assert.deepEqual(samsungPlateMatchGlass, squircleGlass);
+  assert.deepEqual(samsungGlass, { cornerR: 180, isRounded: true });
+});
 
 test('IndexedDB schema constants and additive v1->v2->v3 migration preserve existing stores', () => {
   assert.equal(STUDIO_DB_NAME, 'cover-generator-projects');
@@ -609,7 +656,7 @@ test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values norm
   assert.ok(!ICON_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)));
   assert.deepEqual(
     ICON_SHAPE_OPTIONS.map((o) => o.id),
-    ['squircle', 'ios', 'circle', 'square']
+    ['squircle', 'ios', 'circle', 'square', 'samsung']
   );
 
   assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
@@ -685,6 +732,11 @@ test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy p
     plateMaterial: 'volume',
   });
   assert.equal(sanitized.shape, 'ios');
+
+  // Samsung must survive every settings update (e.g. selecting a solid color).
+  const samsungColorUpdate = sanitizeIconSettings({ shape: 'samsung', solidColor: '#e11d48' });
+  assert.equal(samsungColorUpdate.shape, 'samsung');
+  assert.equal(samsungColorUpdate.solidColor, '#e11d48');
   assert.equal(sanitized.plateShape, 'rounded');
   assert.equal(sanitized.plateRadius, 0);
   assert.equal(sanitized.plateFillMode, 'solid');
@@ -959,7 +1011,7 @@ test('Icon exports keep high-quality supersampling while live previews use a lig
 });
 
 test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silhouette individuality, and Canvas/SVG parity', () => {
-  const shapes = ['squircle', 'ios', 'circle', 'square'] as const;
+  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung'] as const;
 
   for (const kind of [...shapes, 'rounded'] as const) {
     const pts = sampleIconGeometryContour(kind, {
@@ -983,6 +1035,16 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
       assert.ok(nearestMirrorY < 1e-4, `${kind} failed Y symmetry at (${px}, ${py})`);
       assert.ok(nearestDiag < 1e-4, `${kind} failed diagonal symmetry at (${px}, ${py})`);
     }
+  }
+
+  const samsungCommands = getNormalizedIconCommands('samsung');
+  assert.equal(samsungCommands.filter((command) => command.type === 'L').length, 360);
+  const samsungStart = samsungCommands[0];
+  assert.equal(samsungStart.type, 'M');
+  if (samsungStart.type === 'M') {
+    const expectedInset = 1 / 192;
+    assert.ok(Math.abs(samsungStart.x - (1 - expectedInset)) < 1e-12);
+    assert.ok(Math.abs(samsungStart.y - 0.5) < 1e-12);
   }
 
   // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded

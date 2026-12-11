@@ -823,8 +823,14 @@ export function IconEditor({
   };
 
   const applyCutoutImageToLayers = useCallback(
-    async (img: HTMLImageElement, fileName: string, openPanel = true): Promise<string> => {
-      const asset = await registry.registerImageElement(img, fileName, { retain: false });
+    async (img: HTMLImageElement, fileName: string, blob: Blob, openPanel = true): Promise<string> => {
+      const asset = await registry.registerBlob(blob, {
+        name: fileName,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        img,
+        retain: false,
+      });
       const mode = cutoutModeRef.current;
 
       if (mode.mode === 'replace') {
@@ -2024,10 +2030,10 @@ export function IconEditor({
         sourceImg={cutoutImg}
         sourceName={cutoutName}
         onClose={() => setCutoutOpen(false)}
-        onApply={async (img, fileName) => {
+        onApply={async (img, fileName, blob) => {
           try {
             const wasReplace = cutoutModeRef.current.mode === 'replace';
-            await applyCutoutImageToLayers(img, fileName, true);
+            await applyCutoutImageToLayers(img, fileName, blob, true);
             onToast(
               wasReplace ? 'Объект вырезан и обновлён в слое' : 'Вырезанный объект добавлен новым слоем',
               'success'

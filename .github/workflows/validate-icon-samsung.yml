@@ -1,0 +1,52 @@
+name: Validate Icon Shape and Cutout
+
+on:
+  push:
+    branches:
+      - feature/icon-samsung-shape-cutout-performance
+      - fix/icon-samsung-parity-cover-panel-motion
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/components/CutoutModal.tsx"
+      - "src/components/IconEditor.tsx"
+      - "src/utils/iconGeometry.ts"
+      - "src/utils/iconRenderer.ts"
+      - "src/types/studio.ts"
+      - "src/utils/iconStudio.test.ts"
+      - "package.json"
+      - "bun.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: TypeScript validation
+        run: bun run lint
+
+      - name: Production web build
+        run: bun run build
