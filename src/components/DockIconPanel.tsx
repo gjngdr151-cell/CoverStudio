@@ -164,7 +164,6 @@ export function DockIconPanel({
             buttonTestIdPrefix="dock-icon-shape-btn"
           />
 
-          <hr className="border-[var(--cs-border)]" />
           <div className="space-y-3">
             <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
               <input
