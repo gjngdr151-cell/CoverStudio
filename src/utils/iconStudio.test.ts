@@ -991,7 +991,7 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
   assert.equal(samsungStart.type, 'M');
   if (samsungStart.type === 'M') {
     const expectedInset = 1 / 192;
-    assert.ok(Math.abs(samsungStart.x - expectedInset) < 1e-12);
+    assert.ok(Math.abs(samsungStart.x - (1 - expectedInset)) < 1e-12);
     assert.ok(Math.abs(samsungStart.y - 0.5) < 1e-12);
   }
 
