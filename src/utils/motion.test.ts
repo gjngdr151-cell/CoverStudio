@@ -54,7 +54,15 @@ test('workspace, panel and dialog motion use strengthened durations without movi
 
 
 test('mobile sheets avoid full-shell opacity compositing on close across all editor modes', () => {
-  assert.match(mobileBottomSheet, /visibility: open \? 'visible' : 'hidden'/);
+  const shellStyle = mobileBottomSheet
+    .split('className={`cs-mobile-sheet-shell')[1]
+    ?.split('role="dialog"')[0] ?? '';
+  assert.match(shellStyle, /visibility: open \? 'visible' : 'hidden'/);
+  assert.doesNotMatch(shellStyle, /opacity:/);
+  assert.doesNotMatch(shellStyle, /willChange:/);
+  assert.match(app, /<MobileBottomSheet/);
+  assert.match(iconEditor, /<MobileBottomSheet/);
+  assert.match(dockEditor, /<MobileBottomSheet/);
   assert.match(mobileBottomSheet, /transition: `visibility 0s linear/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
