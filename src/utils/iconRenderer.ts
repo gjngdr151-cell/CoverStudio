@@ -2126,7 +2126,7 @@ export function renderIconDocumentCanvas(params: {
     typeof ctx.rect === 'function';
 
   if (canSupersample) {
-    const ss = resolveSupersampleFactor(baseRect.fullSize);
+    const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
     const ssPad = baseRect.padPx * ss;
     const ssInner = baseRect.innerSize * ss;
