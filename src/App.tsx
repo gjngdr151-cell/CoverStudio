@@ -2234,6 +2234,7 @@ export default function App() {
                 { id: 'covers', label: 'Обложки' },
                 { id: 'icons', label: 'Иконки' },
                 { id: 'dock', label: 'Док-бар' },
+                { id: 'collections', label: 'Наборы' },
               ] as const
             ).map((m) => {
               const active = studioMode === m.id;
