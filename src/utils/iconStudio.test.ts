@@ -985,8 +985,18 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
     }
   }
 
+  const samsungCommands = getNormalizedIconCommands('samsung');
+  assert.equal(samsungCommands.filter((command) => command.type === 'L').length, 360);
+  const samsungStart = samsungCommands[0];
+  assert.equal(samsungStart.type, 'M');
+  if (samsungStart.type === 'M') {
+    const expectedInset = 1 / 192;
+    assert.ok(Math.abs(samsungStart.x - expectedInset) < 1e-12);
+    assert.ok(Math.abs(samsungStart.y - 0.5) < 1e-12);
+  }
+
   // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded
-  for (const kind of ['squircle', 'ios', 'circle', 'samsung', 'rounded'] as const) {
+  for (const kind of ['squircle', 'ios', 'circle', 'rounded'] as const) {
     const cmds = getNormalizedIconCommands(kind, 28);
     type Seg = { p0: [number, number]; p1: [number, number]; p2: [number, number]; p3: [number, number] };
     const segs: Seg[] = [];
