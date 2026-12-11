@@ -692,9 +692,14 @@ export function applyDocumentTheme(
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  const animatorScaleRaw =
+    typeof window !== 'undefined'
+      ? Number.parseFloat(window.getComputedStyle(root).getPropertyValue('--cs-motion-animator-scale'))
+      : 1;
+  const animatorScale = Number.isFinite(animatorScaleRaw) ? Math.max(0, animatorScaleRaw) : 1;
   const sliderActive = document.body?.classList.contains('cs-slider-active') ?? false;
 
-  if (animate && changed && !reducedMotion && !sliderActive) {
+  if (animate && changed && !reducedMotion && !sliderActive && animatorScale > 0) {
     root.classList.add(THEME_TRANSITION_CLASS);
     if (themeTransitionTimer !== null && typeof window !== 'undefined') {
       window.clearTimeout(themeTransitionTimer);
@@ -703,9 +708,9 @@ export function applyDocumentTheme(
       themeTransitionTimer = window.setTimeout(() => {
         root.classList.remove(THEME_TRANSITION_CLASS);
         themeTransitionTimer = null;
-      }, THEME_TRANSITION_MS);
+      }, THEME_TRANSITION_MS * animatorScale + 32);
     }
-  } else if (!animate || reducedMotion || sliderActive) {
+  } else if (!animate || reducedMotion || sliderActive || animatorScale === 0) {
     root.classList.remove(THEME_TRANSITION_CLASS);
   }
 
