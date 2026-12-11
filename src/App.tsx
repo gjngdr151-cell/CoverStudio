@@ -2279,7 +2279,7 @@ export default function App() {
       {/* Mobile On-Demand Help Dialog */}
       {helpOpen && (
         <div
-          className="cs-motion-overlay md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-[var(--cs-overlay)] backdrop-blur-xs px-3 pt-[calc(var(--cs-header-h,124px)+8px)] pb-[calc(24px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
+          className="cs-motion-overlay md:hidden fixed inset-0 z-[110] flex items-start justify-center bg-[var(--cs-overlay)] px-3 pt-[calc(var(--cs-header-h,124px)+8px)] pb-[calc(24px+env(safe-area-inset-bottom))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
           role="presentation"
           onClick={() => setHelpOpen(false)}
         >
