@@ -1,4 +1,4 @@
-export type StudioMode = 'covers' | 'icons' | 'dock';
+export type StudioMode = 'covers' | 'icons' | 'dock' | 'collections';
 
 export type SidebarTabId = 'effects' | 'background' | 'text' | 'export';
 export type IconTabId = 'bg' | 'overlay' | 'shape' | 'export';
