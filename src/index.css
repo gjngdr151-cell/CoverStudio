@@ -215,7 +215,8 @@
 }
 
 .cs-mobile-sheet-shell {
-  transition: visibility 0s linear var(--cs-dur-panel);
+  /* Sheets are mounted only while open; no fixed-shell exit transition. */
+  transition: none;
 }
 
 /*
