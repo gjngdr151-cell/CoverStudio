@@ -959,7 +959,7 @@ test('Icon exports keep high-quality supersampling while live previews use a lig
 });
 
 test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silhouette individuality, and Canvas/SVG parity', () => {
-  const shapes = ['squircle', 'ios', 'circle', 'square'] as const;
+  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung'] as const;
 
   for (const kind of [...shapes, 'rounded'] as const) {
     const pts = sampleIconGeometryContour(kind, {
@@ -986,7 +986,7 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
   }
 
   // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded
-  for (const kind of ['squircle', 'ios', 'circle', 'rounded'] as const) {
+  for (const kind of ['squircle', 'ios', 'circle', 'samsung', 'rounded'] as const) {
     const cmds = getNormalizedIconCommands(kind, 28);
     type Seg = { p0: [number, number]; p1: [number, number]; p2: [number, number]; p3: [number, number] };
     const segs: Seg[] = [];
