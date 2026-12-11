@@ -42,11 +42,11 @@
   --cs-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
   --cs-ease-inout: cubic-bezier(0.2, 0, 0, 1);
   /* Motion is intentionally compact: about 8/14/20 frames at 90 Hz. */
-  --cs-dur-press: 90ms;
-  --cs-dur-ui: 160ms;
-  --cs-dur-panel: 220ms;
+  --cs-dur-press: 110ms;
+  --cs-dur-ui: 210ms;
+  --cs-dur-panel: 280ms;
   --cs-dur-theme: 180ms;
-  --cs-dur-toast: 190ms;
+  --cs-dur-toast: 230ms;
 }
 
 .dark {
@@ -185,7 +185,7 @@
 @keyframes cs-dialog-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.985);
+    transform: translate3d(0, 18px, 0) scale(0.965);
   }
   to {
     opacity: 1;
@@ -196,7 +196,7 @@
 @keyframes cs-toast-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.985);
+    transform: translate3d(0, 10px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -392,6 +392,12 @@ textarea:focus-visible {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  [class*="rounded-2xl"][class*="p-3.5"][class*="border"] {
+    transition: transform var(--cs-dur-ui) var(--cs-ease-standard), box-shadow var(--cs-dur-ui) var(--cs-ease-standard);
+  }
+  [class*="rounded-2xl"][class*="p-3.5"][class*="border"]:hover {
+    transform: translateY(-2px);
+  }
   [class*="rounded-2xl"][class*="p-3.5"][class*="border"]:hover {
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
   }
@@ -409,7 +415,8 @@ textarea:focus-visible {
 }
 
 .cs-studio-mode-enter {
-  animation: cs-studio-mode-enter 190ms var(--cs-ease-emphasized) both;
+  /* Opacity only: fixed mobile workspaces remain viewport-anchored. */
+  animation: cs-studio-mode-enter 250ms var(--cs-ease-emphasized) both;
 }
 
 /* Re-mounted settings panels and expandable content share the same motion curve. */
@@ -429,13 +436,52 @@ a:focus-visible {
    a tab change, never on every slider/state update. This small movement stays
    inside the scrolling panel and never transforms fixed editor ancestors. */
 @keyframes cs-panel-enter {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .cs-panel-enter {
-  animation: cs-panel-enter 170ms var(--cs-ease-standard) both;
+  animation: cs-panel-enter 230ms var(--cs-ease-standard) both;
 }
+
+/* Selected tabs and mobile navigation get a clear, one-shot activation cue. */
+@keyframes cs-tab-select {
+  0% { opacity: 0.72; transform: scale(0.965); }
+  68% { opacity: 1; transform: scale(1.025); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes cs-mobile-nav-select {
+  0% { opacity: 0.72; transform: scale(0.94); }
+  70% { opacity: 1; transform: scale(1.035); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes cs-icon-select {
+  0% { opacity: 0.55; transform: scale(0.78) rotate(-8deg); }
+  72% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+button[role="tab"][aria-selected="true"] {
+  animation: cs-tab-select 240ms var(--cs-ease-emphasized) both;
+}
+
+.cs-mobile-nav-item[aria-expanded="true"] {
+  animation: cs-mobile-nav-select 250ms var(--cs-ease-emphasized) both;
+}
+
+button[role="tab"][aria-selected="true"] > svg,
+.cs-mobile-nav-item[aria-expanded="true"] > svg {
+  animation: cs-icon-select 260ms var(--cs-ease-emphasized) both;
+}
+
+/* A more tactile press response; no permanent transform is applied. */
+button:active:not(:disabled),
+[role="button"]:active {
+  transform: scale(0.97);
+}
+
 
 /* Dialogs and notifications use the same Material You entrance language. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
@@ -469,6 +515,10 @@ a:focus-visible {
   .cs-motion-panel,
   .cs-studio-mode-enter,
   .cs-panel-enter,
+  button[role="tab"][aria-selected="true"],
+  .cs-mobile-nav-item[aria-expanded="true"],
+  button[role="tab"][aria-selected="true"] > svg,
+  .cs-mobile-nav-item[aria-expanded="true"] > svg,
   .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
