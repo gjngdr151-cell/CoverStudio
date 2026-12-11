@@ -193,6 +193,11 @@ class MainActivity : Activity() {
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         pendingLegacyBytes = null
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.removeAllViews()
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
