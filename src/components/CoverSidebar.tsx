@@ -257,7 +257,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* TAB 2: EFFECTS & LAYOUT */}
       {activeTab === 'effects' && (
-        <div className="space-y-5">
+        <div key={activeTab} className="cs-panel-enter space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Стекло и преломление</h3>
             <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer">
@@ -708,7 +708,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* TAB 3: BACKGROUND */}
       {activeTab === 'background' && (
-        <div className="space-y-5">
+        <div key={activeTab} className="cs-panel-enter space-y-5">
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--cs-text)]">Живые градиенты</h3>
@@ -1070,7 +1070,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* TAB 4: TEXT */}
       {activeTab === 'text' && (
-        <div className="space-y-5">
+        <div key={activeTab} className="cs-panel-enter space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Композиция текста</h3>
             <div className="grid grid-cols-3 gap-2">
@@ -1310,7 +1310,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* TAB 5: EXPORT */}
       {activeTab === 'export' && (
-        <div className="space-y-5">
+        <div key={activeTab} className="cs-panel-enter space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Параметры экспорта</h3>
             <div className="space-y-2">

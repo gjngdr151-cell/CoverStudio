@@ -867,7 +867,7 @@ export function DockEditor({
   };
 
   const renderPanelContent = (tab: DockTabId) => (
-    <div className="space-y-4">
+    <div key={tab} className="cs-panel-enter space-y-4">
       {tab === 'optics' && (
         <DockBarPanel
           settings={settings}

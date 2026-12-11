@@ -2352,7 +2352,7 @@ export default function App() {
 
         {(visitedModes.icons || studioMode === 'icons') && (
           <div
-            className={studioMode === 'icons' ? '' : 'hidden'}
+            className={studioMode === 'icons' ? 'cs-studio-mode-enter' : 'hidden'}
             aria-hidden={studioMode !== 'icons' || undefined}
           >
             <Suspense fallback={<EditorModeSkeleton mode="icons" />}>
@@ -2367,7 +2367,7 @@ export default function App() {
 
         {(visitedModes.dock || studioMode === 'dock') && (
           <div
-            className={studioMode === 'dock' ? '' : 'hidden'}
+            className={studioMode === 'dock' ? 'cs-studio-mode-enter' : 'hidden'}
             aria-hidden={studioMode !== 'dock' || undefined}
           >
             <Suspense fallback={<EditorModeSkeleton mode="dock" />}>
@@ -2383,7 +2383,7 @@ export default function App() {
 
         <div
           className={
-            studioMode === 'covers' ? 'flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
+            studioMode === 'covers' ? 'cs-studio-mode-enter flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
           }
           aria-hidden={studioMode !== 'covers' || undefined}
         >

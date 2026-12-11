@@ -400,6 +400,43 @@ textarea:focus-visible {
   }
 }
 
+/* Studio mode changes: restrained opacity entrance only.
+   Avoid translating/scaling the editor root because it contains fixed mobile
+   sheets and pinned workspaces; opacity keeps their viewport anchoring intact. */
+@keyframes cs-studio-mode-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.cs-studio-mode-enter {
+  animation: cs-studio-mode-enter 190ms var(--cs-ease-emphasized) both;
+}
+
+/* Re-mounted settings panels and expandable content share the same motion curve. */
+[role="tabpanel"],
+details[open] > :not(summary) {
+  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
+}
+
+/* Focus feedback for keyboard and switch-access users remains visible. */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible {
+  scroll-margin-block: 12px;
+}
+
+/* Inner editor panels: keyed by active tab so the entrance runs only on
+   a tab change, never on every slider/state update. This small movement stays
+   inside the scrolling panel and never transforms fixed editor ancestors. */
+@keyframes cs-panel-enter {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.cs-panel-enter {
+  animation: cs-panel-enter 170ms var(--cs-ease-standard) both;
+}
+
 /* Dialogs and notifications use the same Material You entrance language. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
   animation: cs-toast-enter var(--cs-dur-toast) var(--cs-ease-emphasized) both;
@@ -430,6 +467,8 @@ textarea:focus-visible {
   .cs-overlay-enter,
   .cs-motion-overlay,
   .cs-motion-panel,
+  .cs-studio-mode-enter,
+  .cs-panel-enter,
   .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
