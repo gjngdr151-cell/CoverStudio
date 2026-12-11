@@ -974,6 +974,23 @@ export interface RenderCoverParams {
   showSnapGuides?: { x: boolean; y: boolean };
 }
 
+// Keep pixel-read-heavy rendering isolated from the canvas presented by the UI.
+// Chromium may choose a software-backed surface for contexts created with
+// willReadFrequently. A separate reusable work surface lets the visible canvas
+// retain its normal compositor-friendly context while preserving pixel effects.
+const coverRenderSurfaces = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+function getCoverRenderSurface(target: HTMLCanvasElement, width: number, height: number): HTMLCanvasElement {
+  let surface = coverRenderSurfaces.get(target);
+  if (!surface) {
+    surface = document.createElement('canvas');
+    coverRenderSurfaces.set(target, surface);
+  }
+  if (surface.width !== width) surface.width = width;
+  if (surface.height !== height) surface.height = height;
+  return surface;
+}
+
 export function renderCoverCanvas(params: RenderCoverParams): void {
   const {
     canvas,
@@ -992,7 +1009,8 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     canvas.width = w;
     canvas.height = h;
   }
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const renderSurface = getCoverRenderSurface(canvas, w, h);
+  const ctx = renderSurface.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
 
   const s = w / 1000;
@@ -1089,7 +1107,7 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
         const tCtx = tmp.getContext('2d', { willReadFrequently: true });
         if (tCtx) {
           const scaledCornerR = Math.round(cornerRadius * (gw / w));
-          tCtx.drawImage(canvas, 0, 0, gw, gh);
+          tCtx.drawImage(renderSurface, 0, 0, gw, gh);
           applyLiquidGlassRefraction(
             tCtx,
             gw,
@@ -1560,6 +1578,15 @@ export function renderCoverCanvas(params: RenderCoverParams): void {
     ctx.fillStyle = opaqueBackdrop;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
+  }
+
+  // Upload the completed frame once to the normal display canvas. The expensive
+  // getImageData/putImageData passes above never force the visible surface itself
+  // onto a readback-optimized rendering path.
+  const displayCtx = canvas.getContext('2d');
+  if (displayCtx) {
+    displayCtx.clearRect(0, 0, w, h);
+    displayCtx.drawImage(renderSurface, 0, 0, w, h);
   }
 }
 
