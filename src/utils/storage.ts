@@ -152,12 +152,13 @@ export const THEME_MODE_STORAGE_KEY = 'coverStudioThemeMode';
 export const ACTIVE_ICON_PROJECT_KEY = 'cover_studio_active_icon_project_v1';
 
 export const STUDIO_DB_NAME = 'cover-generator-projects';
-export const STUDIO_DB_VERSION = 3;
+export const STUDIO_DB_VERSION = 4;
 export const WORKSPACE_STORE_NAME = 'workspace';
 export const ICON_PROJECTS_STORE_NAME = 'icon_projects';
 export const ICON_STYLES_STORE_NAME = 'icon_styles';
 export const ICON_ASSETS_STORE_NAME = 'icon_assets';
 export const DOCK_ASSETS_STORE_NAME = 'dock_assets';
+export const GRAPHIC_COLLECTIONS_STORE_NAME = 'graphic_collections';
 
 export type DockAssetSlot = 'barBg' | 'iconBg' | 'iconOverlay' | 'wallpaper';
 
@@ -475,6 +476,10 @@ export function applyStudioDbUpgrade(db: StudioDbLike): void {
   }
   if (!db.objectStoreNames.contains(DOCK_ASSETS_STORE_NAME)) {
     db.createObjectStore(DOCK_ASSETS_STORE_NAME, { keyPath: 'key' });
+  }
+  if (!db.objectStoreNames.contains(GRAPHIC_COLLECTIONS_STORE_NAME)) {
+    const collectionsStore = db.createObjectStore(GRAPHIC_COLLECTIONS_STORE_NAME, { keyPath: 'id' });
+    collectionsStore.createIndex('by_updatedAt', 'updatedAt', { unique: false });
   }
 }
 
