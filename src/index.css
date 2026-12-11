@@ -236,7 +236,7 @@
 }
 
 /*
- * Coordinated light/dark theme transition (short-lived 280ms class added only
+ * Coordinated light/dark theme transition (short-lived class added only
  * during an active theme change). Excludes artwork canvases, images,
  * liquid-glass optics, and range sliders so editing stays instant and sharp.
  */
@@ -414,8 +414,7 @@ textarea:focus-visible {
 
 /* Tailwind transition utilities follow Android's animator-duration scale too.
    Explicit component timings above remain authoritative for buttons and controls. */
-:where([class~="transition"], [class*=" transition-"], [class^="transition-"])
-  :not(button):not([role="button"]):not(select):not(textarea):not(input) {
+:where([class~="transition"], [class*=" transition-"], [class^="transition-"]):not(button):not([role="button"]):not(select):not(textarea):not(input) {
   transition-duration:
     calc(var(--tw-duration, 150ms) * var(--cs-motion-animator-scale, 1)) !important;
 }
