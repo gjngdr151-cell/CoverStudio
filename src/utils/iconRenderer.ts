@@ -1573,7 +1573,11 @@ export function createIconBackdropCanvas(
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = innerSize;
   bgCanvas.height = innerSize;
-  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+  const needsPixelReadback =
+    settings.showLiquidGlass &&
+    settings.bgMode !== 'glass' &&
+    (settings.glassEdge > 0 || settings.glassWave > 0);
+  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: needsPixelReadback });
   if (!bgCtx) return null;
 
   if (settings.bgMode === 'live') {
