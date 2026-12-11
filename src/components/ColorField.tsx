@@ -34,7 +34,7 @@ export function ColorField({
   const normalizedValue = normalizeHex(value) ?? '#000000';
 
   return (
-    <div className="inline-flex min-w-0 items-center gap-2" onClick={(event) => event.stopPropagation()}>
+    <div className="inline-flex min-w-0 flex-wrap items-center justify-center gap-1" onClick={(event) => event.stopPropagation()}>
       <input
         type="color"
         aria-label={ariaLabel}
@@ -53,7 +53,7 @@ export function ColorField({
         onBlur={() => setDraft(normalizeHex(draft) ?? normalizedValue)}
         placeholder="#047A5A"
         maxLength={7}
-        className="w-[86px] min-w-0 rounded-md border border-[var(--cs-border)] bg-[var(--cs-surface)] px-2 py-1.5 font-mono text-[11px] uppercase text-[var(--cs-text)] outline-none focus:border-[var(--cs-accent)]"
+        className="w-[72px] min-w-0 rounded-md border border-[var(--cs-border)] bg-[var(--cs-surface)] px-1.5 py-1 font-mono text-[11px] uppercase text-[var(--cs-text)] outline-none focus:border-[var(--cs-accent)]"
       />
     </div>
   );
