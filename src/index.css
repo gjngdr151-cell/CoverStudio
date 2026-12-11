@@ -425,6 +425,18 @@ a:focus-visible {
   scroll-margin-block: 12px;
 }
 
+/* Inner editor panels: keyed by active tab so the entrance runs only on
+   a tab change, never on every slider/state update. This small movement stays
+   inside the scrolling panel and never transforms fixed editor ancestors. */
+@keyframes cs-panel-enter {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.cs-panel-enter {
+  animation: cs-panel-enter 170ms var(--cs-ease-standard) both;
+}
+
 /* Dialogs and notifications use the same Material You entrance language. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
   animation: cs-toast-enter var(--cs-dur-toast) var(--cs-ease-emphasized) both;
@@ -456,6 +468,7 @@ a:focus-visible {
   .cs-motion-overlay,
   .cs-motion-panel,
   .cs-studio-mode-enter,
+  .cs-panel-enter,
   .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
