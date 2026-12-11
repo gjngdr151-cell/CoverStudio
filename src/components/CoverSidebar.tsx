@@ -19,6 +19,7 @@ import {
   Type,
   Upload,
 } from 'lucide-react';
+import { ColorField } from './ColorField';
 import type {
   CoverItem,
   CoverSettings,
@@ -469,21 +470,11 @@ export function CoverSidebar(props: CoverSidebarProps) {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)]">
-                    <input
-                      type="color"
-                      value={settings.photo.duotoneDark}
-                      onChange={(e) => onUpdatePhoto({ duotoneDark: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                    />
+                    <ColorField value={settings.photo.duotoneDark} onChange={(value) => onUpdatePhoto({ duotoneDark: value })} ariaLabel="Цвет теней" />
                     <span>Тени</span>
                   </label>
                   <label className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)]">
-                    <input
-                      type="color"
-                      value={settings.photo.duotoneLight}
-                      onChange={(e) => onUpdatePhoto({ duotoneLight: e.target.value })}
-                      className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                    />
+                    <ColorField value={settings.photo.duotoneLight} onChange={(value) => onUpdatePhoto({ duotoneLight: value })} ariaLabel="Цвет светов" />
                     <span>Света</span>
                   </label>
                 </div>
@@ -762,12 +753,12 @@ export function CoverSidebar(props: CoverSidebarProps) {
               <div className="grid grid-cols-3 gap-2">
                 {(['Цвет 1', 'Цвет 2', 'Фон'] as const).map((label, cIdx) => (
                   <label key={label} className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]">
-                    <input
-                      type="color"
+                    <ColorField
                       value={liveCfg.colors[cIdx]}
-                      onChange={(e) => {
+                      ariaLabel={label}
+                      onChange={(value) => {
                         const nextColors = [...liveCfg.colors] as [string, string, string];
-                        nextColors[cIdx] = e.target.value;
+                        nextColors[cIdx] = value;
                         onApplyLiveGradient({
                           style: liveCfg.style === 'classic' ? 'soft' : liveCfg.style,
                           colors: nextColors,
@@ -1264,11 +1255,10 @@ export function CoverSidebar(props: CoverSidebarProps) {
             {settings.textColorMode === 'custom' && (
               <label className="flex items-center justify-between text-xs text-[var(--cs-text-muted)]">
                 <span>Пользовательский цвет текста</span>
-                <input
-                  type="color"
+                <ColorField
                   value={settings.customTextColor}
-                  onChange={(e) => onUpdateSettings({ customTextColor: e.target.value })}
-                  className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                  onChange={(value) => onUpdateSettings({ customTextColor: value })}
+                  ariaLabel="Пользовательский цвет текста"
                 />
               </label>
             )}
