@@ -481,8 +481,8 @@ button[role="tab"][aria-selected="true"] {
   animation: cs-mobile-nav-select 250ms var(--cs-ease-emphasized) both;
 }
 
-button[role="tab"][aria-selected="true"] > svg,
-.cs-mobile-nav-item[aria-expanded="true"] > svg {
+button[role="tab"][aria-selected="true"] svg,
+.cs-mobile-nav-item[aria-expanded="true"] svg {
   animation: cs-icon-select 260ms var(--cs-ease-emphasized) both;
 }
 
@@ -527,8 +527,8 @@ button:active:not(:disabled),
   .cs-panel-enter,
   button[role="tab"][aria-selected="true"],
   .cs-mobile-nav-item[aria-expanded="true"],
-  button[role="tab"][aria-selected="true"] > svg,
-  .cs-mobile-nav-item[aria-expanded="true"] > svg,
+  button[role="tab"][aria-selected="true"] svg,
+  .cs-mobile-nav-item[aria-expanded="true"] svg,
   .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
