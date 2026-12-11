@@ -89,9 +89,9 @@ test('Icon solid fill color and depth use the same path for Samsung as for every
   assert.ok(depthFill);
   assert.deepEqual(gradientArgs, [0, 0, 0, 500]);
   assert.deepEqual(stops, [
-    [0, '#f14d70'],
+    [0, '#f12d58'],
     [0.42, '#e11d48'],
-    [1, '#b80f3c'],
+    [1, '#d30f3a'],
   ]);
 
   const samsungGlass = resolveLiquidGlassShapeParams(500, {
