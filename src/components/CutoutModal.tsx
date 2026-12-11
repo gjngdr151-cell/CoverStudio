@@ -83,6 +83,7 @@ export function CutoutModal({
   const origAlphaRef = useRef<Uint8ClampedArray | null>(null);
   const maskRef = useRef<Uint8ClampedArray | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
+  const previewIsOriginalRef = useRef(false);
   const historyRef = useRef<Uint8ClampedArray[]>([]);
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
@@ -102,8 +103,10 @@ export function CutoutModal({
       }
       const out = imgDataRef.current.data;
       if (forceOriginal ?? compareOrig) {
+        previewIsOriginalRef.current = true;
         out.set(orig);
       } else {
+        previewIsOriginalRef.current = false;
         const amt = (overrideDefringe ?? defringe) / 100;
         defringeEdges(orig, mask, w, h, amt, out);
         smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
@@ -339,15 +342,25 @@ export function CutoutModal({
     try {
       const fullCtx = fullCanvas.getContext('2d');
       if (!fullCtx) throw new Error('Canvas недоступен');
-      const imgData = fullCtx.createImageData(w, h);
-      const out = defringeEdges(orig, mask, w, h, defringe / 100, imgData.data);
-      smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
-      fullCtx.putImageData(imgData, 0, 0);
+      // The preview already contains the full-resolution defringed + smoothed result.
+      // Reuse it instead of running both expensive pixel passes a second time on Apply.
+      if (
+        previewIsOriginalRef.current ||
+        !imgDataRef.current ||
+        imgDataRef.current.width !== w ||
+        imgDataRef.current.height !== h
+      ) {
+        renderPreview(undefined, false);
+      }
+      const renderedData = imgDataRef.current;
+      if (!renderedData) throw new Error('Предпросмотр вырезки ещё не готов');
+      fullCtx.putImageData(renderedData, 0, 0);
 
       if (!autoCrop) return await encode(fullCanvas);
       const total = w * h;
       const finalAlpha = new Uint8ClampedArray(total);
-      for (let i = 0; i < total; i++) finalAlpha[i] = out[i * 4 + 3];
+      const renderedPixels = renderedData.data;
+      for (let i = 0; i < total; i++) finalAlpha[i] = renderedPixels[i * 4 + 3];
       const bounds = findAlphaBounds(finalAlpha, w, h, 14, 2);
       cropCanvas = document.createElement('canvas');
       cropCanvas.width = bounds.width;
