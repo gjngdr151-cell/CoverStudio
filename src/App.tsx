@@ -2072,7 +2072,7 @@ export default function App() {
       {/* Sticky Header */}
       <header
         ref={headerRef}
-        className="fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)]/92 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        className="fixed top-0 left-0 right-0 z-40 bg-[var(--cs-bg)]/96 backdrop-blur-md pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
         <div className="max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[46px] md:min-h-[56px] lg:min-h-[60px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 lg:gap-4 min-w-0">
@@ -2560,17 +2560,15 @@ export default function App() {
           ) : undefined
         }
       >
-        {mobileSheetTab && (
-          <CoverSidebar
-            activeTab={mobileSheetTab}
-            onChangeTab={(t) => {
-              setActiveTab(t);
-              setMobileSheetTab(t);
-            }}
-            hideTabs
-            {...sidebarSharedProps}
-          />
-        )}
+        <CoverSidebar
+          activeTab={activeTab}
+          onChangeTab={(t) => {
+            setActiveTab(t);
+            setMobileSheetTab(t);
+          }}
+          hideTabs
+          {...sidebarSharedProps}
+        />
       </MobileBottomSheet>
 
       <GridPreviewModal

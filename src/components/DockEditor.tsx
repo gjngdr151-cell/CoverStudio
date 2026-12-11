@@ -960,9 +960,7 @@ export function DockEditor({
             )}
           </section>
 
-          <hr className="border-[var(--cs-border-subtle)]" />
-
-        </>
+          </>
       )}
 
       {tab === 'icon' && (
@@ -1013,8 +1011,6 @@ export function DockEditor({
             onCommit={(v) => commitSettings({ iconSize: v })}
           />
 
-          <hr className="border-[var(--cs-border-subtle)]" />
-
           <section className="space-y-2.5">
             <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Сохранить готовые файлы 1:1
@@ -1051,8 +1047,6 @@ export function DockEditor({
           <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
             Экспорт док-бара и иконки в PNG 1:1 с поддержкой альфа-канала и прозрачности.
           </p>
-
-          <hr className="border-[var(--cs-border-subtle)]" />
 
           <button
             type="button"
@@ -1187,14 +1181,23 @@ export function DockEditor({
           data-testid="dock-stage-section"
           className={`dock-preview-static relative border touch-pan-y transition-[border-color] flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:rounded-none max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
               : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
               ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]'
               : 'border-[var(--cs-border)]'
           }`}
-          style={{ ...stageBgStyle, ...(cssVars as CSSProperties) }}
+          style={{
+            ...stageBgStyle,
+            ...(cssVars as CSSProperties),
+            ...(mobileSheetTab
+              ? {
+                  height: 'calc(clamp(192px, 35dvh, 268px) + 24px)',
+                  paddingBottom: 32,
+                }
+              : {}),
+          }}
         >
           {settings.bgPreset === 'custom' && customBgUrl && (
             <img
@@ -1498,11 +1501,12 @@ export function DockEditor({
         title={mobileSheetTab ? DOCK_TAB_TITLES[mobileSheetTab] : ''}
         titleId="dock-mobile-sheet-title"
         splitBelowPinned
+        zIndexClass="z-[42]"
         topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px) + 24px)"
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-dock-sheet-scroll"
       >
-        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
+        {renderPanelContent(activeTab)}
       </MobileBottomSheet>
 
       <CutoutModal

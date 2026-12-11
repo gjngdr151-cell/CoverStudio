@@ -211,7 +211,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
 
       {/* Scope toggle */}
       {activeTab !== 'export' && items.length > 0 && (
-        <div className="space-y-1.5 pb-3 border-b border-[var(--cs-border)]">
+        <div className="space-y-1.5 pb-3">
           <p className="px-0.5 text-[11px] font-medium text-[var(--cs-text-muted)]">
             К каким обложкам применить изменения?
           </p>
@@ -258,8 +258,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {/* TAB 2: EFFECTS & LAYOUT */}
       {activeTab === 'effects' && (
         <div className="space-y-5">
-          <hr className="border-[var(--cs-border)]" />
-
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Стекло и преломление</h3>
             <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer">
@@ -294,8 +292,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </div>
             )}
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Форма и элементы макета</h3>
@@ -370,8 +366,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               )}
             </div>
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Цветокоррекция фона</h3>
@@ -497,8 +491,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
             )}
           </section>
 
-          <hr className="border-[var(--cs-border)]" />
-
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Затемнение и зерно</h3>
             <select
@@ -532,8 +524,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               onChange={(v) => onUpdateSettings({ grainAmount: v })}
             />
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Текстуры и геометрия</h3>
@@ -591,8 +581,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               />
             )}
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Логотип / стикер</h3>
@@ -698,8 +686,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </div>
             )}
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-2">
             {items.length > MAX_COVERS ? (
@@ -851,8 +837,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </div>
             </div>
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Классические палитры</h3>
@@ -1136,8 +1120,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
             </div>
           </section>
 
-          <hr className="border-[var(--cs-border)]" />
-
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Шрифт</h3>
             <select
@@ -1257,8 +1239,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               onChange={(v) => onUpdateSettings({ lineSpacing: v })}
             />
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Цвет и читаемость</h3>
@@ -1384,8 +1364,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
             </button>
           </section>
 
-          <hr className="border-[var(--cs-border)]" />
-
           <section className="space-y-2.5">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Пресеты настроек</h3>
             <div className="grid grid-cols-2 gap-2">
@@ -1438,8 +1416,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
               </div>
             )}
           </section>
-
-          <hr className="border-[var(--cs-border)]" />
 
           <section className="space-y-2.5">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Резервная копия проекта</h3>
