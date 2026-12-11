@@ -552,10 +552,20 @@ export default function App() {
       setCustomLogoImg(null);
       return;
     }
+    let active = true;
     const img = new Image();
-    img.onload = () => setCustomLogoImg(img);
-    img.onerror = () => setCustomLogoImg(null);
+    img.onload = () => {
+      if (active) setCustomLogoImg(img);
+    };
+    img.onerror = () => {
+      if (active) setCustomLogoImg(null);
+    };
     img.src = customLogoDataUrl;
+    return () => {
+      active = false;
+      img.onload = null;
+      img.onerror = null;
+    };
   }, [customLogoDataUrl]);
 
   const pushCoversHistory = useCallback(
