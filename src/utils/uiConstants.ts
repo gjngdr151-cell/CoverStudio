@@ -70,7 +70,7 @@ export function getOptionChip2Class(active: boolean): string {
 }
 
 export const MOBILE_NAV_BAR =
-  'lg:hidden fixed bottom-[calc(10px+env(safe-area-inset-bottom))] left-[calc(10px+env(safe-area-inset-left))] right-[calc(10px+env(safe-area-inset-right))] z-50 h-[58px] rounded-[22px] bg-[var(--cs-surface)]/72 backdrop-blur-2xl shadow-[0_8px_28px_rgba(0,0,0,0.12)] grid items-center gap-0.5 px-1.5';
+  'lg:hidden fixed bottom-0 left-0 right-0 z-50 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] pl-[calc(4px+env(safe-area-inset-left))] pr-[calc(4px+env(safe-area-inset-right))] bg-[var(--cs-bg)]/96 backdrop-blur-md grid items-center gap-0.5 px-1';
 
 export const BTN_STAGE_PRIMARY =
   'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-xs transition-colors whitespace-nowrap disabled:opacity-45';
