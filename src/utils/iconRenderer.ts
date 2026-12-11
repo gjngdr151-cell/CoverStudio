@@ -1573,7 +1573,11 @@ export function createIconBackdropCanvas(
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = innerSize;
   bgCanvas.height = innerSize;
-  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+  const needsPixelReadback =
+    settings.showLiquidGlass &&
+    settings.bgMode !== 'glass' &&
+    (settings.glassEdge > 0 || settings.glassWave > 0);
+  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: needsPixelReadback });
   if (!bgCtx) return null;
 
   if (settings.bgMode === 'live') {
@@ -1771,7 +1775,14 @@ export function drawIconOverlayLayer(
   ctx.restore();
 }
 
-function resolveSupersampleFactor(targetSize: number): number {
+function resolveSupersampleFactor(targetSize: number, highQuality: boolean): number {
+  // Live editor previews already render at device-pixel dimensions. Keep a
+  // modest 2x edge-quality buffer for small previews, but avoid the 3x/2x
+  // supersampling used for exports on every slider-driven preview update.
+  if (!highQuality) {
+    if (targetSize <= 384) return 2;
+    return 1;
+  }
   if (targetSize <= 256) return 4;
   if (targetSize <= 384) return 3;
   if (targetSize <= 800) return 2;
@@ -1836,7 +1847,7 @@ export function renderIconCanvas(params: {
     typeof ctx.rect === 'function';
 
   if (canSupersample) {
-    const ss = resolveSupersampleFactor(baseRect.fullSize);
+    const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
     const ssPad = baseRect.padPx * ss;
     const ssInner = baseRect.innerSize * ss;
@@ -2115,7 +2126,7 @@ export function renderIconDocumentCanvas(params: {
     typeof ctx.rect === 'function';
 
   if (canSupersample) {
-    const ss = resolveSupersampleFactor(baseRect.fullSize);
+    const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
     const ssPad = baseRect.padPx * ss;
     const ssInner = baseRect.innerSize * ss;
