@@ -215,7 +215,7 @@
 }
 
 .cs-mobile-sheet-shell {
-  transition: opacity var(--cs-dur-ui) var(--cs-ease-standard);
+  transition: visibility 0s linear var(--cs-dur-panel);
 }
 
 /*
