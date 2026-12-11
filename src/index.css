@@ -225,6 +225,11 @@
   transition: opacity var(--cs-dur-window) var(--cs-ease-standard);
 }
 
+/* Mode navigation follows Android's transition-animation scale. */
+.cs-mobile-nav-item {
+  transition-duration: calc(160ms * var(--cs-motion-transition-scale, 1)) !important;
+}
+
 /*
  * IMPORTANT:
  * Never transform the app root. A transformed ancestor becomes the containing
