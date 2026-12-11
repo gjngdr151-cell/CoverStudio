@@ -102,7 +102,15 @@ test('Icon solid fill color and depth use the same path for Samsung as for every
     ...DEFAULT_ICON_SETTINGS,
     shape: 'squircle',
   });
+  const samsungPlateMatchGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'samsung',
+    bgMode: 'plate',
+    plateMatchShape: false,
+    plateShape: 'match',
+  });
   assert.deepEqual(samsungGlass, squircleGlass);
+  assert.deepEqual(samsungPlateMatchGlass, squircleGlass);
   assert.deepEqual(samsungGlass, { cornerR: 180, isRounded: true });
 });
 
