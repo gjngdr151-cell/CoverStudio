@@ -5,6 +5,7 @@ import {
   Shapes,
   Trash2,
 } from 'lucide-react';
+import { ColorField } from './ColorField';
 import type {
   DockBarBgMode,
   DockBarStyleSettings,
@@ -142,11 +143,10 @@ export function DockBarPanel({
                   <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                     {barStyle.solidColor}
                   </span>
-                  <input
-                    type="color"
+                  <ColorField
                     value={barStyle.solidColor}
-                    onChange={(e) => onCommitBarStyle({ solidColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                    onChange={(value) => onCommitBarStyle({ solidColor: value })}
+                    ariaLabel="Цвет фона док-бара"
                   />
                 </div>
               </label>
