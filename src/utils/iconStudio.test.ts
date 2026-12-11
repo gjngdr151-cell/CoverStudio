@@ -56,6 +56,7 @@ import {
 } from './iconRenderer';
 import {
   DOCK_ASSETS_STORE_NAME,
+  GRAPHIC_COLLECTIONS_STORE_NAME,
   ICON_ASSETS_STORE_NAME,
   ICON_PROJECTS_STORE_NAME,
   ICON_STYLES_STORE_NAME,
@@ -67,14 +68,15 @@ import {
   applyStudioDbUpgrade,
 } from './storage';
 
-test('IndexedDB schema constants and additive v1->v2->v3 migration preserve existing stores', () => {
+test('IndexedDB schema constants and additive v1->v2->v3->v4 migration preserve existing stores', () => {
   assert.equal(STUDIO_DB_NAME, 'cover-generator-projects');
-  assert.equal(STUDIO_DB_VERSION, 3);
+  assert.equal(STUDIO_DB_VERSION, 4);
   assert.equal(WORKSPACE_STORE_NAME, 'workspace');
   assert.equal(ICON_PROJECTS_STORE_NAME, 'icon_projects');
   assert.equal(ICON_STYLES_STORE_NAME, 'icon_styles');
   assert.equal(ICON_ASSETS_STORE_NAME, 'icon_assets');
   assert.equal(DOCK_ASSETS_STORE_NAME, 'dock_assets');
+  assert.equal(GRAPHIC_COLLECTIONS_STORE_NAME, 'graphic_collections');
 
   // Simulate an existing v1 database that already has 'workspace' with saved cover data
   const stores = new Map<string, { keyPath?: unknown; indexes: { name: string; keyPath: string }[] }>();
@@ -106,6 +108,11 @@ test('IndexedDB schema constants and additive v1->v2->v3 migration preserve exis
   assert.ok(stores.has(ICON_STYLES_STORE_NAME));
   assert.ok(stores.has(ICON_ASSETS_STORE_NAME));
   assert.ok(stores.has(DOCK_ASSETS_STORE_NAME));
+  assert.ok(stores.has(GRAPHIC_COLLECTIONS_STORE_NAME));
+  assert.equal(stores.get(GRAPHIC_COLLECTIONS_STORE_NAME)?.keyPath, 'id');
+  assert.deepEqual(stores.get(GRAPHIC_COLLECTIONS_STORE_NAME)?.indexes, [
+    { name: 'by_updatedAt', keyPath: 'updatedAt' },
+  ]);
   assert.equal(stores.get(ICON_PROJECTS_STORE_NAME)?.keyPath, 'id');
   assert.equal(stores.get(ICON_STYLES_STORE_NAME)?.keyPath, 'id');
   assert.equal(stores.get(ICON_ASSETS_STORE_NAME)?.keyPath, 'id');
@@ -117,7 +124,7 @@ test('IndexedDB schema constants and additive v1->v2->v3 migration preserve exis
     { name: 'by_updatedAt', keyPath: 'updatedAt' },
   ]);
 
-  // Idempotent on subsequent upgrade checks (including v2 -> v3 where icon_* already exist)
+  // Idempotent on subsequent upgrade checks after all additive stores exist.
   assert.doesNotThrow(() => applyStudioDbUpgrade(mockDb));
 });
 
