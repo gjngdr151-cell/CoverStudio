@@ -685,6 +685,11 @@ test('Stage 1: procedural backdrop disables bundled PNG templates, maps legacy p
     plateMaterial: 'volume',
   });
   assert.equal(sanitized.shape, 'ios');
+
+  // Samsung must survive every settings update (e.g. selecting a solid color).
+  const samsungColorUpdate = sanitizeIconSettings({ shape: 'samsung', solidColor: '#e11d48' });
+  assert.equal(samsungColorUpdate.shape, 'samsung');
+  assert.equal(samsungColorUpdate.solidColor, '#e11d48');
   assert.equal(sanitized.plateShape, 'rounded');
   assert.equal(sanitized.plateRadius, 0);
   assert.equal(sanitized.plateFillMode, 'solid');
