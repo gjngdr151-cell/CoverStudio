@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { ColorField } from './ColorField';
 import type {
   DockIconBgMode,
   DockIconStyleSettings,
@@ -127,11 +128,10 @@ export function DockIconPanel({
                 <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                   {iconStyle.solidColor}
                 </span>
-                <input
-                  type="color"
+                <ColorField
                   value={iconStyle.solidColor}
-                  onChange={(e) => onCommitStyle({ bgMode: 'solid', solidColor: e.target.value })}
-                  className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                  onChange={(value) => onCommitStyle({ bgMode: 'solid', solidColor: value })}
+                  ariaLabel="Цвет фона иконок док-бара"
                 />
               </div>
             </label>
@@ -415,12 +415,10 @@ export function DockIconPanel({
                 <span>Перекрасить PNG в цвет</span>
               </label>
               {iconStyle.overlayTintEnabled && (
-                <input
-                  type="color"
-                  aria-label="Цвет перекраски PNG иконки"
+                <ColorField
                   value={iconStyle.overlayTintColor}
-                  onChange={(e) => onCommitStyle({ overlayTintColor: e.target.value })}
-                  className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                  onChange={(value) => onCommitStyle({ overlayTintColor: value })}
+                  ariaLabel="Цвет перекраски PNG иконки"
                 />
               )}
             </div>
