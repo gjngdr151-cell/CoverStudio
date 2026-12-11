@@ -215,7 +215,7 @@
 }
 
 .cs-mobile-sheet-shell {
-  transition: opacity var(--cs-dur-ui) var(--cs-ease-standard);
+  transition: visibility 0s linear var(--cs-dur-panel);
 }
 
 /*
@@ -367,6 +367,15 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--cs-focus-ring);
   outline-offset: 2px;
+}
+
+/* Bottom navigation state changes must include the exit of the selected surface,
+   not only its entrance. Keep the shadow and accent wash on the same short curve. */
+.cs-mobile-nav-item {
+  transition:
+    color var(--cs-dur-ui) var(--cs-ease-standard),
+    background-color var(--cs-dur-ui) var(--cs-ease-standard),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-standard);
 }
 
 /* Selected item in the bottom navigation: a calm, persistent accent surface. */

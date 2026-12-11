@@ -231,6 +231,26 @@ test('computeMonetCssVars maps accent1/2/3 and neutral1/2 in both light and dark
   assert.ok(getContrastRatio(yellowDarkVars['--cs-accent'], yellowDarkVars['--cs-accent-fg']) >= 7);
 });
 
+test('Monet semantic text and accent labels keep readable contrast in both themes', () => {
+  for (const [mode, vars] of [
+    ['light', computeMonetCssVars(SAMPLE_MONET_EMERALD, false)],
+    ['dark', computeMonetCssVars(SAMPLE_MONET_EMERALD, true)],
+  ] as const) {
+    for (const key of [
+      '--cs-text',
+      '--cs-text-muted',
+      '--cs-accent-text',
+      '--cs-accent2-text',
+      '--cs-accent3-text',
+    ]) {
+      assert.ok(
+        getContrastRatio(vars[key], vars['--cs-bg']) >= 4.5,
+        `${mode} Monet ${key} should meet WCAG AA against the app background`
+      );
+    }
+  }
+});
+
 test('detectSystemPalette reads AndroidTheme.getSystemPaletteJson safely', () => {
   assert.equal(detectSystemPalette({}), null);
   assert.equal(

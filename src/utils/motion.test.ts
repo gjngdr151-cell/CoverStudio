@@ -10,6 +10,7 @@ const app = readSource('../App.tsx');
 const coverSidebar = readSource('../components/CoverSidebar.tsx');
 const iconEditor = readSource('../components/IconEditor.tsx');
 const dockEditor = readSource('../components/DockEditor.tsx');
+const mobileBottomSheet = readSource('../components/MobileBottomSheet.tsx');
 
 test('workspace transitions use opacity only on editor roots', () => {
   assert.match(css, /@keyframes cs-studio-mode-enter\s*\{\s*from\s*\{\s*opacity:\s*0;/);
@@ -49,4 +50,24 @@ test('workspace, panel and dialog motion use strengthened durations without movi
   assert.match(css, /--cs-dur-panel: 280ms/);
   assert.match(css, /translate3d\(0, 18px, 0\) scale\(0\.965\)/);
   assert.match(css, /@media \(prefers-reduced-motion:\s*reduce\)/);
+});
+
+
+test('mobile sheets avoid full-shell opacity compositing on close across all editor modes', () => {
+  const shellStyle = mobileBottomSheet
+    .split('className={`cs-mobile-sheet-shell')[1]
+    ?.split('role="dialog"')[0] ?? '';
+  assert.match(shellStyle, /visibility: open \? 'visible' : 'hidden'/);
+  assert.doesNotMatch(shellStyle, /opacity:/);
+  assert.doesNotMatch(shellStyle, /willChange:/);
+  assert.match(app, /<MobileBottomSheet/);
+  assert.match(iconEditor, /<MobileBottomSheet/);
+  assert.match(dockEditor, /<MobileBottomSheet/);
+  assert.match(mobileBottomSheet, /transition: `visibility 0s linear/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
+  assert.match(mobileBottomSheet, /opacity: open \? 1 : 0/);
+  assert.match(mobileBottomSheet, /translate3d\(0, 14px, 0\)/);
+  assert.doesNotMatch(mobileBottomSheet, /willChange: keepContentMounted \? 'opacity'/);
+  assert.match(css, /\.cs-mobile-nav-item\s*\{[\s\S]*?box-shadow var\(--cs-dur-ui\)/);
 });
