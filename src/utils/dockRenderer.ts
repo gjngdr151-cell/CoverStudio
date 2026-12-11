@@ -1412,7 +1412,10 @@ function createDockBackdropCanvas(
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = boxW;
   bgCanvas.height = boxH;
-  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: true });
+  const needsPixelReadback =
+    barStyle.showLiquidGlass &&
+    (barStyle.glassEdge > 0 || barStyle.glassWave > 0);
+  const bgCtx = bgCanvas.getContext('2d', { willReadFrequently: needsPixelReadback });
   if (!bgCtx) return null;
 
   if (barStyle.bgMode === 'live') {
