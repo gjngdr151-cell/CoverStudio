@@ -92,6 +92,7 @@ import {
   ICON_ASSETS_STORE_NAME,
   ICON_PROJECTS_STORE_NAME,
   ICON_STYLES_STORE_NAME,
+  GRAPHIC_COLLECTIONS_STORE_NAME,
   MAX_COVERS,
   STUDIO_DB_VERSION,
   WORKSPACE_STORE_NAME,
@@ -1111,8 +1112,8 @@ test('selectDownscaleMime preserves alpha for transparent formats and keeps JPEG
   assert.deepEqual(selectDownscaleMime('IMAGE/JPG'), { mime: 'image/jpeg', quality: 0.92 });
 });
 
-test('applyStudioDbUpgrade v2->v3 adds dock_assets without touching existing workspace/icon stores (H2)', () => {
-  assert.equal(STUDIO_DB_VERSION, 3);
+test('applyStudioDbUpgrade adds graphic_collections without touching existing workspace/icon stores', () => {
+  assert.equal(STUDIO_DB_VERSION, 4);
   const existing = new Set<string>([
     WORKSPACE_STORE_NAME,
     ICON_PROJECTS_STORE_NAME,
@@ -1133,7 +1134,10 @@ test('applyStudioDbUpgrade v2->v3 adds dock_assets without touching existing wor
     },
   });
 
-  assert.deepEqual(created, [{ name: DOCK_ASSETS_STORE_NAME, keyPath: 'key' }]);
+  assert.deepEqual(created, [
+    { name: DOCK_ASSETS_STORE_NAME, keyPath: 'key' },
+    { name: GRAPHIC_COLLECTIONS_STORE_NAME, keyPath: 'id' },
+  ]);
 });
 
 test('hydrateProjectPayload decodes sequentially and revokes created objectUrls on error (L2)', async () => {
