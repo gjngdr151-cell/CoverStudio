@@ -109,7 +109,7 @@
   scrollbar-width: none;
 }
 
-/* Liquid Glass & Dock Bar Optics */
+/* Lightweight glass optics: keep translucent tint, rim and highlights without backdrop blur. */
 .dock-canvas-frame {
   width: 1024px;
   height: 318px;
@@ -137,8 +137,6 @@
   position: relative;
   overflow: hidden;
   background-color: var(--glass-bg, rgba(255, 255, 255, 0.08));
-  backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
-  -webkit-backdrop-filter: blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%);
   box-shadow:
     inset 0 var(--rim-y, 3px) var(--rim-blur, 5px) rgba(255, 255, 255, var(--rim-top, 0.92)),
     inset 0 calc(-1 * var(--rim-y, 3px)) var(--rim-blur, 5px) rgba(255, 255, 255, var(--rim-bottom, 0.55));
