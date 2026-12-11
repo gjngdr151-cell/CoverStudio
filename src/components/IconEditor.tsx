@@ -1180,7 +1180,7 @@ export function IconEditor({
   };
 
   const renderPanelContent = (tab: IconTabId) => (
-    <div className="space-y-4">
+    <div key={tab} className="cs-panel-enter space-y-4">
       {tab === 'bg' && (
         <>
           <div className={`space-y-2 ${CARD_INSET} p-3`}>
