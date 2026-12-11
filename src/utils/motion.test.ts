@@ -41,6 +41,10 @@ test('tab and mobile navigation activation have perceptible one-shot motion', ()
   assert.match(css, /@keyframes cs-tab-select/);
   assert.match(css, /button\[role="tab"\]\[aria-selected="true"\]\s*\{\s*animation:\s*cs-tab-select/);
   assert.match(css, /\.cs-mobile-nav-item\[aria-expanded="true"\]\s*\{\s*animation:\s*cs-mobile-nav-select/);
+  // Covers wraps its navigation icon in a span; the shared descendant selector must reach it.
+  assert.match(css, /\.cs-mobile-nav-item\[aria-expanded="true"\]\s+svg\s*\{\s*animation:\s*cs-icon-select/);
+  const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(reducedMotionBlock, /\.cs-mobile-nav-item\[aria-expanded="true"\]\s+svg/);
   assert.match(css, /@keyframes cs-icon-select/);
 });
 
