@@ -48,5 +48,5 @@ test('workspace, panel and dialog motion use strengthened durations without movi
   assert.match(css, /cs-panel-enter 230ms/);
   assert.match(css, /--cs-dur-panel: 280ms/);
   assert.match(css, /translate3d\(0, 18px, 0\) scale\(0\.965\)/);
-  assert.match(css, /prefers-reduced-motion:\\s\*reduce/);
+  assert.match(css, /@media \\(prefers-reduced-motion:\\s*reduce\\)/);
 });
