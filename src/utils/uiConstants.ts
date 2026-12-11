@@ -85,7 +85,7 @@ export const STAGE_SPEC_CHIP =
   'px-2.5 py-1 rounded-lg bg-[var(--cs-surface-elevated)] border border-[var(--cs-border)] font-medium text-[var(--cs-text-muted)] transition-colors';
 
 export const MODAL_OVERLAY =
-  'cs-motion-overlay fixed inset-0 z-[105] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]';
+  'cs-motion-overlay fixed inset-0 z-[105] flex items-center justify-center bg-[var(--cs-overlay)] p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]';
 
 export const MODAL_PANEL =
   'cs-motion-panel w-full rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-2xl overflow-hidden';
