@@ -36,17 +36,24 @@
   --cs-focus-ring: rgba(59, 130, 246, 0.65);
   --cs-selection-bg: rgba(59, 130, 246, 0.28);
 
-  /* Android 12/13-inspired motion: standard controls + emphasized surfaces. */
+  /* Android Developer options: native scale values are supplied by MainActivity. */
+  --cs-motion-animator-scale: 1;
+  --cs-motion-window-scale: 1;
+  --cs-motion-transition-scale: 1;
+
+  /* Android 12/13-inspired motion, multiplied by the corresponding live system scale. */
   --cs-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --cs-ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
   --cs-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
   --cs-ease-inout: cubic-bezier(0.2, 0, 0, 1);
   /* Motion is intentionally compact: about 8/14/20 frames at 90 Hz. */
-  --cs-dur-press: 90ms;
-  --cs-dur-ui: 160ms;
-  --cs-dur-panel: 220ms;
-  --cs-dur-theme: 180ms;
-  --cs-dur-toast: 190ms;
+  --cs-dur-press: calc(90ms * var(--cs-motion-animator-scale, 1));
+  --cs-dur-ui: calc(160ms * var(--cs-motion-animator-scale, 1));
+  --cs-dur-panel: calc(220ms * var(--cs-motion-window-scale, 1));
+  --cs-dur-theme: calc(180ms * var(--cs-motion-animator-scale, 1));
+  --cs-dur-toast: calc(190ms * var(--cs-motion-window-scale, 1));
+  --cs-dur-window: calc(160ms * var(--cs-motion-window-scale, 1));
+  --cs-dur-transition: calc(160ms * var(--cs-motion-transition-scale, 1));
 }
 
 .dark {
@@ -206,7 +213,7 @@
 
 .cs-overlay-enter,
 .cs-motion-overlay {
-  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
+  animation: cs-fade-in var(--cs-dur-window) var(--cs-ease-standard) both;
 }
 
 .cs-motion-panel {
@@ -215,7 +222,7 @@
 }
 
 .cs-mobile-sheet-shell {
-  transition: opacity var(--cs-dur-ui) var(--cs-ease-standard);
+  transition: opacity var(--cs-dur-window) var(--cs-ease-standard);
 }
 
 /*
@@ -225,7 +232,7 @@
  * with the page instead of staying attached to the viewport.
  */
 #root > div {
-  animation: cs-fade-in var(--cs-dur-ui) var(--cs-ease-standard) both;
+  animation: cs-fade-in var(--cs-dur-transition) var(--cs-ease-standard) both;
 }
 
 /*
@@ -400,9 +407,22 @@ textarea:focus-visible {
   }
 }
 
-/* Dialogs and notifications use the same Material You entrance language. */
+/* Dialogs and notifications use the Android window-animation scale. */
 [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
   animation: cs-toast-enter var(--cs-dur-toast) var(--cs-ease-emphasized) both;
+}
+
+/* Tailwind transition utilities follow Android's animator-duration scale too.
+   Explicit component timings above remain authoritative for buttons and controls. */
+:where([class~="transition"], [class*=" transition-"], [class^="transition-"])
+  :not(button):not([role="button"]):not(select):not(textarea):not(input) {
+  transition-duration:
+    calc(var(--tw-duration, 150ms) * var(--cs-motion-animator-scale, 1)) !important;
+}
+
+/* The lazy-editor placeholder pulse is also governed by Android's animator scale. */
+.animate-pulse {
+  animation-duration: calc(2s * var(--cs-motion-animator-scale, 1)) !important;
 }
 
 /* Respect Android / OS accessibility reduced-motion preferences */
