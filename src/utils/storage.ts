@@ -456,7 +456,7 @@ export interface StudioDbLike {
 }
 
 /**
- * Pure additive schema migration v1 -> v2 -> v3.
+ * Pure additive schema migration v1 -> v2 -> v3 -> v4.
  * Never deletes, clears, or alters existing stores (`workspace`, `icon_*`) or their records.
  */
 export function applyStudioDbUpgrade(db: StudioDbLike): void {
