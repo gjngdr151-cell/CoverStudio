@@ -53,21 +53,17 @@ test('workspace, panel and dialog motion use strengthened durations without movi
 });
 
 
-test('mobile sheets avoid full-shell opacity compositing on close across all editor modes', () => {
-  const shellStyle = mobileBottomSheet
-    .split('className={`cs-mobile-sheet-shell')[1]
-    ?.split('role="dialog"')[0] ?? '';
-  assert.match(shellStyle, /visibility: open \? 'visible' : 'hidden'/);
-  assert.doesNotMatch(shellStyle, /opacity:/);
-  assert.doesNotMatch(shellStyle, /willChange:/);
-  assert.match(app, /<MobileBottomSheet/);
+test('mobile sheets unmount heavy surfaces immediately and avoid large-layer close animation', () => {
+  assert.match(mobileBottomSheet, /if \(!open\) return null/);
+  assert.match(mobileBottomSheet, /\{children\}/);
+  assert.doesNotMatch(mobileBottomSheet, /useRef|keepContentMounted|willChange|backdrop-filter|translate3d|opacity:/);
+  assert.doesNotMatch(mobileBottomSheet, /shadow-2xl|isolation: 'isolate'/);
+  assert.match(app, /effectiveSettingsById = useMemo/);
+  assert.match(app, /pinnedCoverSettings = useMemo/);
+  assert.match(app, /settings=\{pinnedCoverSettings \?\? DEFAULT_COVER_SETTINGS\}/);
   assert.match(iconEditor, /<MobileBottomSheet/);
   assert.match(dockEditor, /<MobileBottomSheet/);
-  assert.match(mobileBottomSheet, /transition: `visibility 0s linear/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
-  assert.match(mobileBottomSheet, /opacity: open \? 1 : 0/);
-  assert.match(mobileBottomSheet, /translate3d\(0, 14px, 0\)/);
-  assert.doesNotMatch(mobileBottomSheet, /willChange: keepContentMounted \? 'opacity'/);
   assert.match(css, /\.cs-mobile-nav-item\s*\{[\s\S]*?box-shadow var\(--cs-dur-ui\)/);
 });
