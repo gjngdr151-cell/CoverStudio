@@ -334,7 +334,7 @@ export function IconLayersPanel({
 
                 {/* Compact Layer Action Strip for selected layer (prevents accidental mis-taps on Android) */}
                 {selected && (
-                  <div className="mt-2 pt-2 grid grid-cols-4 gap-1">
+                  <div className="mt-2 pt-2 border-t border-[var(--cs-border-subtle)] grid grid-cols-4 gap-1">
                     <button
                       type="button"
                       disabled={isTopmost}
@@ -385,7 +385,7 @@ export function IconLayersPanel({
 
       {/* Active Layer Inspector */}
       {activeLayer && (
-        <div className="pt-2 space-y-3.5">
+        <div className="pt-2 border-t border-[var(--cs-border)] space-y-3.5">
           <div className="flex items-center gap-2">
             <label htmlFor="active-layer-name" className="sr-only">
               Название активного слоя

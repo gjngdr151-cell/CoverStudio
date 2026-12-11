@@ -1626,6 +1626,8 @@ export function IconEditor({
             <span>{isZipping ? 'Собираю набор…' : 'Скачать набор ZIP (192–500 px)'}</span>
           </button>
 
+          <hr className="border-[var(--cs-border-subtle)]" />
+
           <div className="space-y-2">
             <span className="text-xs font-semibold text-[var(--cs-text)]">
               Резервная копия JSON

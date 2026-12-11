@@ -960,7 +960,9 @@ export function DockEditor({
             )}
           </section>
 
-          </>
+          <hr className="border-[var(--cs-border-subtle)]" />
+
+        </>
       )}
 
       {tab === 'icon' && (
@@ -1011,6 +1013,8 @@ export function DockEditor({
             onCommit={(v) => commitSettings({ iconSize: v })}
           />
 
+          <hr className="border-[var(--cs-border-subtle)]" />
+
           <section className="space-y-2.5">
             <h3 className="text-xs font-semibold text-[var(--cs-text)]">
               Сохранить готовые файлы 1:1
@@ -1047,6 +1051,8 @@ export function DockEditor({
           <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
             Экспорт док-бара и иконки в PNG 1:1 с поддержкой альфа-канала и прозрачности.
           </p>
+
+          <hr className="border-[var(--cs-border-subtle)]" />
 
           <button
             type="button"
