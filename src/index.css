@@ -455,6 +455,7 @@ a:focus-visible {
   .cs-overlay-enter,
   .cs-motion-overlay,
   .cs-motion-panel,
+  .cs-studio-mode-enter,
   .cs-mobile-sheet-shell,
   [class*="pointer-events-auto"][class*="backdrop-blur-md"] {
     animation: none !important;
