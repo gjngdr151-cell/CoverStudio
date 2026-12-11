@@ -1194,16 +1194,7 @@ export function DockEditor({
               ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]'
               : 'border-[var(--cs-border)]'
           }`}
-          style={{
-            ...stageBgStyle,
-            ...(cssVars as CSSProperties),
-            ...(mobileSheetTab
-              ? {
-                  height: 'calc(clamp(192px, 35dvh, 268px))',
-                  paddingBottom: 32,
-                }
-              : {}),
-          }}
+          style={{ ...stageBgStyle, ...(cssVars as CSSProperties) }}
         >
           {settings.bgPreset === 'custom' && customBgUrl && (
             <img
@@ -1511,7 +1502,7 @@ export function DockEditor({
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-dock-sheet-scroll"
       >
-        {renderPanelContent(activeTab)}
+        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
       </MobileBottomSheet>
 
       <CutoutModal

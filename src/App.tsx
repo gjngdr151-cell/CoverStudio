@@ -2560,15 +2560,17 @@ export default function App() {
           ) : undefined
         }
       >
-        <CoverSidebar
-          activeTab={activeTab}
-          onChangeTab={(t) => {
-            setActiveTab(t);
-            setMobileSheetTab(t);
-          }}
-          hideTabs
-          {...sidebarSharedProps}
-        />
+        {mobileSheetTab && (
+          <CoverSidebar
+            activeTab={mobileSheetTab}
+            onChangeTab={(t) => {
+              setActiveTab(t);
+              setMobileSheetTab(t);
+            }}
+            hideTabs
+            {...sidebarSharedProps}
+          />
+        )}
       </MobileBottomSheet>
 
       <GridPreviewModal

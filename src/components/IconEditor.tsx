@@ -1789,15 +1789,7 @@ export function IconEditor({
                 ? 'bg-[#eef1f6]'
                 : 'bg-[#e5e7eb] dark:bg-[#111319]'
           }`}
-          style={{
-            ...(settings.stageBackdrop === 'checker' ? CHECKERBOARD_STYLE : {}),
-            ...(mobileSheetTab
-              ? {
-                  height: 'calc(clamp(172px, 33dvh, 256px))',
-                  paddingBottom: 36,
-                }
-              : {}),
-          }}
+          style={settings.stageBackdrop === 'checker' ? CHECKERBOARD_STYLE : undefined}
         >
           <div
             data-cs-slider-preserve
@@ -2017,7 +2009,7 @@ export function IconEditor({
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-icon-sheet-scroll"
       >
-        {renderPanelContent(activeTab)}
+        {mobileSheetTab ? renderPanelContent(mobileSheetTab) : null}
       </MobileBottomSheet>
 
       <CutoutModal
