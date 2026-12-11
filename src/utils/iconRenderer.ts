@@ -198,6 +198,7 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
   { id: 'ios', label: 'iOS', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
   { id: 'square', label: 'Квадрат', sub: 'Ровный' },
+  { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
 ];
 
 export interface IconSurfaceRect {
@@ -1612,7 +1613,14 @@ export function createIconBackdropCanvas(
     bgCtx.drawImage(bgPhotoImg, dx, dy, dw, dh);
     bgCtx.restore();
   } else if (settings.bgMode === 'solid') {
-    if (settings.solidDepth) {
+    if (settings.shape === 'samsung') {
+      const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
+      g.addColorStop(0, '#252525');
+      g.addColorStop(0.15, '#1C1C1C');
+      g.addColorStop(0.85, '#181818');
+      g.addColorStop(1, '#111111');
+      bgCtx.fillStyle = g;
+    } else if (settings.solidDepth) {
       const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
       g.addColorStop(0, adjustHexColor(settings.solidColor, 16));
       g.addColorStop(0.42, settings.solidColor);
