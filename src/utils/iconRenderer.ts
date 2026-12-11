@@ -1497,7 +1497,7 @@ export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBa
   bgMode: IconSettings['bgMode'] | 'glass';
 };
 
-function resolveLiquidGlassShapeParams(
+export function resolveLiquidGlassShapeParams(
   innerSize: number,
   settings: IconLayerStyleConfig
 ): { cornerR: number; isRounded: boolean } {
@@ -1518,7 +1518,7 @@ function resolveLiquidGlassShapeParams(
   if (settings.shape === 'square') return { cornerR: 0, isRounded: false };
   if (settings.shape === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
   if (settings.shape === 'magicos') return { cornerR: Math.round(innerSize * 0.408), isRounded: true };
-  if (settings.shape === 'squircle') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+  if (settings.shape === 'squircle' || settings.shape === 'samsung') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
   return { cornerR: Math.round(innerSize * 0.25), isRounded: true };
 }
 
@@ -1561,6 +1561,21 @@ function traceIconEffectivePlatePath(
     b.size,
     b.size
   );
+}
+
+export function createIconSolidFillStyle(
+  context: Pick<CanvasRenderingContext2D, 'createLinearGradient'>,
+  size: number,
+  solidColor: string,
+  solidDepth: boolean
+): string | CanvasGradient {
+  if (!solidDepth) return solidColor;
+
+  const gradient = context.createLinearGradient(0, 0, 0, size);
+  gradient.addColorStop(0, adjustHexColor(solidColor, 16));
+  gradient.addColorStop(0.42, solidColor);
+  gradient.addColorStop(1, adjustHexColor(solidColor, -14));
+  return gradient;
 }
 
 export function createIconBackdropCanvas(
@@ -1613,24 +1628,12 @@ export function createIconBackdropCanvas(
     bgCtx.drawImage(bgPhotoImg, dx, dy, dw, dh);
     bgCtx.restore();
   } else if (settings.bgMode === 'solid') {
-    // Keep the supplied Samsung One UI graphite gradient as its untouched default,
-    // but allow the regular solid-color controls to recolor the same Samsung contour.
-    if (settings.shape === 'samsung' && settings.solidColor.toLowerCase() === DEFAULT_ICON_SETTINGS.solidColor.toLowerCase() && !settings.solidDepth) {
-      const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
-      g.addColorStop(0, '#252525');
-      g.addColorStop(0.15, '#1C1C1C');
-      g.addColorStop(0.85, '#181818');
-      g.addColorStop(1, '#111111');
-      bgCtx.fillStyle = g;
-    } else if (settings.solidDepth) {
-      const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
-      g.addColorStop(0, adjustHexColor(settings.solidColor, 16));
-      g.addColorStop(0.42, settings.solidColor);
-      g.addColorStop(1, adjustHexColor(settings.solidColor, -14));
-      bgCtx.fillStyle = g;
-    } else {
-      bgCtx.fillStyle = settings.solidColor;
-    }
+    bgCtx.fillStyle = createIconSolidFillStyle(
+      bgCtx,
+      innerSize,
+      settings.solidColor,
+      settings.solidDepth
+    );
     bgCtx.fillRect(0, 0, innerSize, innerSize);
   }
 
