@@ -34,3 +34,19 @@ test('all added motion respects reduced-motion preference', () => {
   assert.match(reducedMotionBlock, /\.cs-studio-mode-enter/);
   assert.match(reducedMotionBlock, /\.cs-panel-enter/);
 });
+
+
+test('tab and mobile navigation activation have perceptible one-shot motion', () => {
+  assert.match(css, /@keyframes cs-tab-select/);
+  assert.match(css, /button\[role="tab"\]\[aria-selected="true"\]\s*\{\s*animation:\s*cs-tab-select/);
+  assert.match(css, /\.cs-mobile-nav-item\[aria-expanded="true"\]\s*\{\s*animation:\s*cs-mobile-nav-select/);
+  assert.match(css, /@keyframes cs-icon-select/);
+});
+
+test('workspace, panel and dialog motion use strengthened durations without moving fixed roots', () => {
+  assert.match(css, /cs-studio-mode-enter 250ms/);
+  assert.match(css, /cs-panel-enter 230ms/);
+  assert.match(css, /--cs-dur-panel: 280ms/);
+  assert.match(css, /translate3d\(0, 18px, 0\) scale\(0\.965\)/);
+  assert.match(css, /prefers-reduced-motion:\\s\*reduce/);
+});
