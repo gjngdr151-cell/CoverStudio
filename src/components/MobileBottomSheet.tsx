@@ -68,8 +68,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
         // Keep the fixed sheet laid out while closed. `display:none` makes
         // Android WebView discard the sheet's layout/compositor surfaces; the
         // next open then has to rebuild a long settings panel before it can
-        // respond. Opacity plus inert/focus handling preserves the warm layout without
-        // allowing hidden controls to receive taps or focus.
+        // respond. Visibility is delayed until the small surface transitions
+        // finish; inert/focus handling prevents hidden controls receiving input.
         // Do not fade the entire full-screen shell: on Android WebView that
         // composites the preview canvas, long settings tree and sheet shadow
         // into one large surface during every close. Fade only the visible
