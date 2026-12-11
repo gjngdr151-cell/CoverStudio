@@ -52,6 +52,8 @@ import {
   exportIconDocumentDataUrl,
   renderIconCanvas,
   renderIconDocumentCanvas,
+  resolveLiquidGlassShapeParams,
+  createIconSolidFillStyle,
   resolveProceduralPlate,
 } from './iconRenderer';
 import {
@@ -66,6 +68,43 @@ import {
   WORKSPACE_STORE_NAME,
   applyStudioDbUpgrade,
 } from './storage';
+
+test('Icon solid fill color and depth use the same path for Samsung as for every mask', () => {
+  const stops: Array<[number, string]> = [];
+  let gradientArgs: number[] = [];
+  const context = {
+    createLinearGradient: (x0: number, y0: number, x1: number, y1: number) => {
+      gradientArgs = [x0, y0, x1, y1];
+      return {
+        addColorStop: (offset: number, color: string) => stops.push([offset, color]),
+      } as unknown as CanvasGradient;
+    },
+  } as unknown as Pick<CanvasRenderingContext2D, 'createLinearGradient'>;
+
+  // The selected solid color is passed through unchanged, including the default graphite swatch.
+  assert.equal(createIconSolidFillStyle(context, 500, '#e11d48', false), '#e11d48');
+  assert.equal(createIconSolidFillStyle(context, 500, '#1b1c1f', false), '#1b1c1f');
+
+  const depthFill = createIconSolidFillStyle(context, 500, '#e11d48', true) as CanvasGradient;
+  assert.ok(depthFill);
+  assert.deepEqual(gradientArgs, [0, 0, 0, 500]);
+  assert.deepEqual(stops, [
+    [0, '#f14d70'],
+    [0.42, '#e11d48'],
+    [1, '#b80f3c'],
+  ]);
+
+  const samsungGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'samsung',
+  });
+  const squircleGlass = resolveLiquidGlassShapeParams(500, {
+    ...DEFAULT_ICON_SETTINGS,
+    shape: 'squircle',
+  });
+  assert.deepEqual(samsungGlass, squircleGlass);
+  assert.deepEqual(samsungGlass, { cornerR: 180, isRounded: true });
+});
 
 test('IndexedDB schema constants and additive v1->v2->v3 migration preserve existing stores', () => {
   assert.equal(STUDIO_DB_NAME, 'cover-generator-projects');
