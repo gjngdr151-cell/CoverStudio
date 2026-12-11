@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/icon-samsung-shape-cutout-performance
 
 permissions:
   contents: read
