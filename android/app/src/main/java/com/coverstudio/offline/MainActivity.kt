@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
+import android.database.ContentObserver
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +21,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
@@ -44,6 +46,8 @@ class MainActivity : Activity() {
     private var pendingLegacyBytes: ByteArray? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastPushedPaletteJson: String? = null
+    private var lastPushedAnimationScalesJson: String? = null
+    private var animationScaleObserver: ContentObserver? = null
     private var colorsChangedListener: WallpaperManager.OnColorsChangedListener? = null
     private var pageLoaded: Boolean = false
 
@@ -74,6 +78,7 @@ class MainActivity : Activity() {
         webView.settings.setSupportMultipleWindows(false)
         webView.addJavascriptInterface(DownloadBridge(), "AndroidDownload")
         webView.addJavascriptInterface(ThemeBridge(), "AndroidTheme")
+        webView.addJavascriptInterface(MotionBridge(), "AndroidMotion")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
@@ -86,6 +91,7 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 pageLoaded = true
                 pushSystemPaletteIfChanged(force = false)
+                pushSystemAnimationScalesIfChanged(force = true)
             }
         }
 
@@ -130,12 +136,15 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         unregisterWallpaperColorsListener()
+        unregisterSystemAnimationScaleObserver()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         syncAllSystemThemeState()
+        registerSystemAnimationScaleObserver()
+        pushSystemAnimationScalesIfChanged(force = true)
         requestHighRefreshRate()
     }
 
@@ -190,6 +199,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         unregisterWallpaperColorsListener()
+        unregisterSystemAnimationScaleObserver()
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         pendingLegacyBytes = null
@@ -468,6 +478,72 @@ class MainActivity : Activity() {
         pushSystemPaletteIfChanged(force = false)
     }
 
+    private fun readSystemAnimationScale(settingName: String): Float {
+        return try {
+            Settings.Global.getFloat(contentResolver, settingName, 1f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 10f)
+                ?: 1f
+        } catch (_: Throwable) {
+            1f
+        }
+    }
+
+    private fun readSystemAnimationScalesJson(): String {
+        return JSONObject().apply {
+            put("animator", readSystemAnimationScale(Settings.Global.ANIMATOR_DURATION_SCALE))
+            put("window", readSystemAnimationScale(Settings.Global.WINDOW_ANIMATION_SCALE))
+            put("transition", readSystemAnimationScale(Settings.Global.TRANSITION_ANIMATION_SCALE))
+        }.toString()
+    }
+
+    private fun registerSystemAnimationScaleObserver() {
+        if (animationScaleObserver != null) return
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                super.onChange(selfChange, uri)
+                pushSystemAnimationScalesIfChanged(force = false)
+            }
+        }
+        try {
+            listOf(
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                Settings.Global.WINDOW_ANIMATION_SCALE,
+                Settings.Global.TRANSITION_ANIMATION_SCALE,
+            ).forEach { key ->
+                contentResolver.registerContentObserver(Settings.Global.getUriFor(key), false, observer)
+            }
+            animationScaleObserver = observer
+        } catch (_: Throwable) {
+            try {
+                contentResolver.unregisterContentObserver(observer)
+            } catch (_: Throwable) {
+                // Ignore partial registration cleanup errors.
+            }
+            animationScaleObserver = null
+        }
+    }
+
+    private fun unregisterSystemAnimationScaleObserver() {
+        val observer = animationScaleObserver ?: return
+        animationScaleObserver = null
+        try {
+            contentResolver.unregisterContentObserver(observer)
+        } catch (_: Throwable) {
+            // Non-fatal lifecycle cleanup.
+        }
+    }
+
+    private fun pushSystemAnimationScalesIfChanged(force: Boolean) {
+        if (!::webView.isInitialized || !pageLoaded) return
+        val json = readSystemAnimationScalesJson()
+        if (!force && json == lastPushedAnimationScalesJson) return
+        lastPushedAnimationScalesJson = json
+        val quoted = JSONObject.quote(json)
+        val js = "window.__csOnSystemAnimationScalesChange && window.__csOnSystemAnimationScalesChange($quoted);"
+        webView.post { webView.evaluateJavascript(js, null) }
+    }
+
     private fun pushSystemPaletteIfChanged(force: Boolean) {
         if (!::webView.isInitialized || !pageLoaded) return
         val json = readMonetPaletteJson()
@@ -541,6 +617,11 @@ class MainActivity : Activity() {
         }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = flags
+    }
+
+    inner class MotionBridge {
+        @JavascriptInterface
+        fun getAnimationScalesJson(): String = readSystemAnimationScalesJson()
     }
 
     inner class ThemeBridge {
