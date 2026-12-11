@@ -1613,7 +1613,9 @@ export function createIconBackdropCanvas(
     bgCtx.drawImage(bgPhotoImg, dx, dy, dw, dh);
     bgCtx.restore();
   } else if (settings.bgMode === 'solid') {
-    if (settings.shape === 'samsung') {
+    // Keep the supplied Samsung One UI graphite gradient as its untouched default,
+    // but allow the regular solid-color controls to recolor the same Samsung contour.
+    if (settings.shape === 'samsung' && settings.solidColor.toLowerCase() === DEFAULT_ICON_SETTINGS.solidColor.toLowerCase() && !settings.solidDepth) {
       const g = bgCtx.createLinearGradient(0, 0, 0, innerSize);
       g.addColorStop(0, '#252525');
       g.addColorStop(0.15, '#1C1C1C');
