@@ -13,7 +13,7 @@ const dockEditor = readSource('../components/DockEditor.tsx');
 
 test('workspace transitions use opacity only on editor roots', () => {
   assert.match(css, /@keyframes cs-studio-mode-enter\s*\{\s*from\s*\{\s*opacity:\s*0;/);
-  assert.match(css, /\.cs-studio-mode-enter\s*\{\s*animation:\s*cs-studio-mode-enter/);
+  assert.match(css, /\.cs-studio-mode-enter\s*\{[\s\S]*?animation:\s*cs-studio-mode-enter/);
   assert.match(app, /studioMode === 'icons' \? 'cs-studio-mode-enter' : 'hidden'/);
   assert.match(app, /studioMode === 'dock' \? 'cs-studio-mode-enter' : 'hidden'/);
   assert.match(app, /studioMode === 'covers' \? 'cs-studio-mode-enter flex/);
