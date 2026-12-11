@@ -1506,7 +1506,7 @@ export function resolveLiquidGlassShapeParams(
     const plateKind = resolved.plateShape === 'match' ? settings.shape : resolved.plateShape;
     if (plateKind === 'square') return { cornerR: 0, isRounded: false };
     if (plateKind === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
-    if (plateKind === 'squircle') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+    if (plateKind === 'squircle' || plateKind === 'samsung') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
     if (plateKind === 'rounded') {
       return {
         cornerR: Math.round((innerSize * clamp(resolved.radiusPct, 0, 50)) / 100),
