@@ -46,7 +46,7 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
 
   return (
     <div
-      className="cs-motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[var(--cs-overlay)] backdrop-blur-xs p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
+      className="cs-motion-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[var(--cs-overlay)] p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="prompt-dialog-title"

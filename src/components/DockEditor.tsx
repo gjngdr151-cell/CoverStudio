@@ -1249,10 +1249,6 @@ export function DockEditor({
                     inset: `${iconStyle.padding}%`,
                     clipPath: iconShapeClipPath,
                     backgroundColor: 'var(--glass-bg, rgba(255, 255, 255, 0.08))',
-                    backdropFilter:
-                      'blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%)',
-                    WebkitBackdropFilter:
-                      'blur(var(--glass-blur, 3px)) saturate(var(--glass-saturate, 185%)) contrast(108%)',
                   }}
                 />
               )}

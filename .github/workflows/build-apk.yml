@@ -9,6 +9,7 @@ on:
       - feature/color-hex-input
       - feature/icon-samsung-shape-cutout-performance
       - fix/icon-samsung-parity-cover-panel-motion
+      - perf/reduce-ui-transparency-effects
 
 permissions:
   contents: read

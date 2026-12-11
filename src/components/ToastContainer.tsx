@@ -21,7 +21,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)]/95 text-[var(--cs-text)] shadow-xl backdrop-blur-md text-xs md:text-sm"
+          className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-xl text-xs md:text-sm"
         >
           {t.tone === 'success' && (
             <CircleCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
