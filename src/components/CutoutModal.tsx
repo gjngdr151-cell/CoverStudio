@@ -323,11 +323,11 @@ export function CutoutModal({
     }
   };
 
-  const exportCutoutBlob = (): Promise<Blob> => {
+  const exportCutoutBlob = async (): Promise<Blob> => {
     const orig = origRgbaRef.current;
     const mask = maskRef.current;
     const { w, h } = dimsRef.current;
-    if (!orig || !mask || !w || !h) return Promise.reject(new Error('Нет готовой вырезки'));
+    if (!orig || !mask || !w || !h) throw new Error('Нет готовой вырезки');
 
     const fullCanvas = document.createElement('canvas');
     fullCanvas.width = w;
@@ -344,7 +344,7 @@ export function CutoutModal({
       smoothCutoutAlphaEdges(out, w, h, edgeSmooth / 100, out);
       fullCtx.putImageData(imgData, 0, 0);
 
-      if (!autoCrop) return encode(fullCanvas);
+      if (!autoCrop) return await encode(fullCanvas);
       const total = w * h;
       const finalAlpha = new Uint8ClampedArray(total);
       for (let i = 0; i < total; i++) finalAlpha[i] = out[i * 4 + 3];
@@ -357,10 +357,14 @@ export function CutoutModal({
       cropCtx.imageSmoothingEnabled = true;
       cropCtx.imageSmoothingQuality = 'high';
       cropCtx.drawImage(fullCanvas, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
-      return encode(cropCanvas);
+      return await encode(cropCanvas);
     } finally {
-      // Canvas dimensions are released after toBlob has taken its snapshot below.
-      // The encoding promise owns the asynchronous snapshot; defer cleanup until it settles.
+      fullCanvas.width = 0;
+      fullCanvas.height = 0;
+      if (cropCanvas) {
+        cropCanvas.width = 0;
+        cropCanvas.height = 0;
+      }
     }
   };
 
