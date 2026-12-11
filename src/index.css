@@ -369,6 +369,15 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Bottom navigation state changes must include the exit of the selected surface,
+   not only its entrance. Keep the shadow and accent wash on the same short curve. */
+.cs-mobile-nav-item {
+  transition:
+    color var(--cs-dur-ui) var(--cs-ease-standard),
+    background-color var(--cs-dur-ui) var(--cs-ease-standard),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-standard);
+}
+
 /* Selected item in the bottom navigation: a calm, persistent accent surface. */
 .cs-mobile-nav-item[aria-expanded="true"] {
   background-color: var(--cs-accent-soft);
