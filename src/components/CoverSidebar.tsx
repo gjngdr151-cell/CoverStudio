@@ -258,8 +258,6 @@ export function CoverSidebar(props: CoverSidebarProps) {
       {/* TAB 2: EFFECTS & LAYOUT */}
       {activeTab === 'effects' && (
         <div className="space-y-5">
-          <hr className="border-[var(--cs-border)]" />
-
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--cs-text)]">Стекло и преломление</h3>
             <label className="flex items-center gap-2.5 text-sm text-[var(--cs-text)] cursor-pointer">
