@@ -46,16 +46,19 @@ const loadDockEditor = () =>
     default: m.DockEditor,
   })));
 
-function preloadStudioMode(mode: 'covers' | 'icons' | 'dock'): void {
+function preloadStudioMode(mode: 'covers' | 'icons' | 'dock' | 'collections'): void {
   if (mode === 'icons') {
     void loadIconEditor();
   } else if (mode === 'dock') {
     void loadDockEditor();
+  } else if (mode === 'collections') {
+    void import('./components/GraphicCollections');
   }
 }
 
 const IconEditor = lazy(loadIconEditor);
 const DockEditor = lazy(loadDockEditor);
+const GraphicCollections = lazy(() => import('./components/GraphicCollections').then((m) => ({ default: m.GraphicCollections })));
 
 function EditorModeSkeleton({ mode }: { mode: 'icons' | 'dock' }) {
   return (
@@ -2102,6 +2105,8 @@ export default function App() {
                   { id: 'covers', label: 'Обложки' },
                   { id: 'icons', label: 'Иконки' },
                   { id: 'dock', label: 'Док-бар' },
+                { id: 'collections', label: 'Наборы' },
+                  { id: 'collections', label: 'Наборы' },
                 ] as const
               ).map((m) => {
                 const active = studioMode === m.id;
@@ -2223,7 +2228,7 @@ export default function App() {
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
-            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
+            className="grid grid-cols-4 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
           >
             {(
               [
@@ -2360,6 +2365,12 @@ export default function App() {
             </ol>
           )}
         </details>
+
+        {studioMode === 'collections' && (
+          <Suspense fallback={<div role="status" className="mx-auto max-w-6xl px-4 py-10 text-sm text-[var(--cs-text-muted)]">Подготовка графических наборов…</div>}>
+            <GraphicCollections />
+          </Suspense>
+        )}
 
         {(visitedModes.icons || studioMode === 'icons') && (
           <div
