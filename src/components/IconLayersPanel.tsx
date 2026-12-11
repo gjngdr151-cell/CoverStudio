@@ -15,6 +15,7 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
+import { ColorField } from './ColorField';
 import type { IconLayer } from '../types/iconStudio';
 import type { IconOverlayBlend, IconOverlayFit, IconOverlayStyle, IconShape } from '../types/studio';
 import {
@@ -630,13 +631,12 @@ export function IconLayersPanel({
                 <span>Перекрасить слой в цвет</span>
               </label>
               {activeLayer.tintEnabled && (
-                <input
-                  type="color"
-                  aria-label="Цвет перекраски слоя"
+                <ColorField
                   value={activeLayer.tintColor}
-                  onChange={(e) =>
-                    onCommitLayerPatch(activeLayer.id, { tintColor: e.target.value })
+                  onChange={(value) =>
+                    onCommitLayerPatch(activeLayer.id, { tintColor: value })
                   }
+                  ariaLabel="Цвет перекраски слоя"
                   className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
                 />
               )}

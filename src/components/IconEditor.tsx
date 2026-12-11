@@ -12,6 +12,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { ColorField } from './ColorField';
 import type {
   IconDocument,
   IconLayer,
@@ -1276,16 +1277,16 @@ export function IconEditor({
                     key={lbl}
                     className="flex flex-col items-center gap-1 text-[11px] text-[var(--cs-text-muted)]"
                   >
-                    <input
-                      type="color"
+                    <ColorField
                       value={settings.referenceGradient.colors[idx]}
-                      onChange={(e) => {
+                      ariaLabel={lbl}
+                      onChange={(value) => {
                         const colors = [...settings.referenceGradient.colors] as [
                           string,
                           string,
                           string,
                         ];
-                        colors[idx] = e.target.value;
+                        colors[idx] = value;
                         updateRefGradient({ ...settings.referenceGradient, colors });
                       }}
                       className="w-full h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
@@ -1358,11 +1359,10 @@ export function IconEditor({
                   <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
                     {settings.solidColor}
                   </span>
-                  <input
-                    type="color"
+                  <ColorField
                     value={settings.solidColor}
-                    onChange={(e) => commitBaseSettings({ solidColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                    onChange={(value) => commitBaseSettings({ solidColor: value })}
+                    ariaLabel="Основной цвет иконки"
                   />
                 </div>
               </label>
