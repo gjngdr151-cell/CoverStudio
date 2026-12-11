@@ -1119,6 +1119,7 @@ test('applyStudioDbUpgrade adds graphic_collections without touching existing wo
     ICON_PROJECTS_STORE_NAME,
     ICON_STYLES_STORE_NAME,
     ICON_ASSETS_STORE_NAME,
+    DOCK_ASSETS_STORE_NAME,
   ]);
   const created: { name: string; keyPath: unknown }[] = [];
 
@@ -1134,10 +1135,7 @@ test('applyStudioDbUpgrade adds graphic_collections without touching existing wo
     },
   });
 
-  assert.deepEqual(created, [
-    { name: DOCK_ASSETS_STORE_NAME, keyPath: 'key' },
-    { name: GRAPHIC_COLLECTIONS_STORE_NAME, keyPath: 'id' },
-  ]);
+  assert.deepEqual(created, [{ name: GRAPHIC_COLLECTIONS_STORE_NAME, keyPath: 'id' }]);
 });
 
 test('hydrateProjectPayload decodes sequentially and revokes created objectUrls on error (L2)', async () => {
