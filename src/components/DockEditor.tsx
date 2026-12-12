@@ -80,7 +80,45 @@ import { IconSizeControl } from './IconSizeControl';
 import { MobileBottomSheet } from './MobileBottomSheet';
 
 const DOCK_SETTINGS_KEY = 'cover_studio_dock_settings_v1';
+const DOCK_EDITOR_VIEW_STATE_KEY = 'cover_studio_dock_editor_view_v1';
 const DOCK_WALLPAPER_THEME_MIGRATION_KEY = 'cover_studio_dock_wallpaper_theme_auto_v1';
+
+interface DockEditorViewState {
+  activeTab: DockTabId;
+  barSubTab: DockBarSubTab;
+  iconSubTab: DockIconSubTab;
+}
+
+const DEFAULT_DOCK_EDITOR_VIEW_STATE: DockEditorViewState = {
+  activeTab: 'optics',
+  barSubTab: 'style',
+  iconSubTab: 'style',
+};
+
+function loadDockEditorViewState(): DockEditorViewState {
+  try {
+    const raw = readStorage(DOCK_EDITOR_VIEW_STATE_KEY);
+    if (!raw) return DEFAULT_DOCK_EDITOR_VIEW_STATE;
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      activeTab:
+        value.activeTab === 'optics' || value.activeTab === 'lens' ||
+        value.activeTab === 'icon' || value.activeTab === 'export'
+          ? value.activeTab
+          : DEFAULT_DOCK_EDITOR_VIEW_STATE.activeTab,
+      barSubTab:
+        value.barSubTab === 'style' || value.barSubTab === 'shape'
+          ? value.barSubTab
+          : DEFAULT_DOCK_EDITOR_VIEW_STATE.barSubTab,
+      iconSubTab:
+        value.iconSubTab === 'style' || value.iconSubTab === 'shape' || value.iconSubTab === 'overlay'
+          ? value.iconSubTab
+          : DEFAULT_DOCK_EDITOR_VIEW_STATE.iconSubTab,
+    };
+  } catch {
+    return DEFAULT_DOCK_EDITOR_VIEW_STATE;
+  }
+}
 
 const DOCK_TABS: { id: DockTabId; label: string; mobileLabel: string; icon: typeof Sparkles }[] = [
   { id: 'optics', label: 'Док-бар', mobileLabel: 'Док-бар', icon: Sparkles },
@@ -127,12 +165,6 @@ export function DockEditor({
         }
         writeStorage(migrationKey, '1');
       }
-      if (restored.barStyle.bgMode !== 'solid' && restored.barStyle.bgMode !== 'photo') {
-        restored.barStyle = { ...restored.barStyle, bgMode: 'solid' };
-      }
-      if (restored.iconStyle.bgMode !== 'solid') {
-        restored.iconStyle = { ...restored.iconStyle, bgMode: 'solid' };
-      }
       // On the first version with theme-aware wallpapers, switch built-in
       // selections to automatic mode. Keep an intentionally loaded user image.
       if (readStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY) !== '1') {
@@ -142,14 +174,17 @@ export function DockEditor({
         }
         writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
       }
+      const normalized = JSON.stringify(restored);
+      if (normalized !== saved) writeStorage(DOCK_SETTINGS_KEY, normalized);
       return restored;
     } catch {
       return { ...DEFAULT_DOCK_SETTINGS };
     }
   });
-  const [activeTab, setActiveTab] = useState<DockTabId>('optics');
-  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>('style');
-  const [iconSubTab, setIconSubTab] = useState<DockIconSubTab>('style');
+  const [initialViewState] = useState<DockEditorViewState>(loadDockEditorViewState);
+  const [activeTab, setActiveTab] = useState<DockTabId>(initialViewState.activeTab);
+  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>(initialViewState.barSubTab);
+  const [iconSubTab, setIconSubTab] = useState<DockIconSubTab>(initialViewState.iconSubTab);
   const [mobileSheetTab, setMobileSheetTab] = useState<DockTabId | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -193,7 +228,7 @@ export function DockEditor({
 
   const onToastRef = useRef(onToast);
   onToastRef.current = onToast;
-  const lastPersistedJsonRef = useRef<string | null>(JSON.stringify(settings));
+  const lastPersistedJsonRef = useRef<string | null>(null);
   const storageErrorNotifiedRef = useRef(false);
 
   const persistDockSettingsNow = useCallback((target: DockSettings, notifyError = true) => {
@@ -221,6 +256,15 @@ export function DockEditor({
       }
     }
   }, []);
+
+  useEffect(() => {
+    persistDockSettingsNow(settings, true);
+  }, [settings, persistDockSettingsNow]);
+
+  useEffect(() => {
+    const viewState: DockEditorViewState = { activeTab, barSubTab, iconSubTab };
+    writeStorage(DOCK_EDITOR_VIEW_STATE_KEY, JSON.stringify(viewState));
+  }, [activeTab, barSubTab, iconSubTab]);
 
   useEffect(() => {
     const flushDock = () => {
@@ -554,7 +598,7 @@ export function DockEditor({
           setActiveTab('icon');
           setIconSubTab('style');
           if (!isDesktop) setMobileSheetTab('icon');
-          commitIconStyle({ bgMode: 'solid' });
+          commitIconStyle({ bgMode: 'photo' });
           void saveDockAssetToDb('iconBg', blob ?? file, file.name).catch(() => {});
           onToast('Фоновое изображение иконки загружено', 'success');
         }
@@ -966,14 +1010,26 @@ export function DockEditor({
       {tab === 'icon' && (
         <DockIconPanel
           iconStyle={iconStyle}
+          barStyle={barStyle}
+          highlight={settings.highlight}
+          borderWidth={settings.borderWidth}
           activeSubTab={iconSubTab}
           onSubTabChange={setIconSubTab}
           overlayImg={iconOverlayImg}
           overlayName={iconOverlayName}
           onCommitStyle={(patch) => commitIconStyle(patch)}
+          onCommitBarStyle={(patch) => commitBarStyle(patch)}
+          onCommitSettings={(patch) => commitSettings(patch)}
           onResetIconStyle={() => {
             commitIconStyle({
               ...DEFAULT_DOCK_ICON_STYLE,
+              shape: iconStyle.shape,
+              bgMode: iconStyle.bgMode === 'photo' ? 'photo' : 'glass',
+              backgroundOpacity: barStyle.panelOpacity,
+              rimGloss: barStyle.rimGloss,
+              materialTintEnabled: barStyle.panelTintEnabled,
+              materialTintColor: barStyle.panelTintColor,
+              materialExtraBorder: barStyle.panelExtraBorder,
               referenceGradient: {
                 ...DEFAULT_DOCK_ICON_STYLE.referenceGradient,
                 colors: [...DEFAULT_DOCK_ICON_STYLE.referenceGradient.colors] as [

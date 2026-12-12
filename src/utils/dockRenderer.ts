@@ -2,7 +2,6 @@ import type {
   DockBarStyleSettings,
   DockBgPresetId,
   DockGlassMode,
-  DockIconBgMode,
   DockIconStyleSettings,
   DockPanelGroupId,
   DockPanelPresetId,
@@ -26,7 +25,6 @@ import {
   createIconBackdropCanvas,
   drawIconOverlayLayer,
   drawIconPlateLayer,
-  drawIconRimGloss,
   traceIconShapePath,
 } from './iconRenderer';
 import { LIVE_GRADIENT_PRESETS } from './presets';
@@ -55,9 +53,9 @@ export const DOCK_ICON_RADIUS_REFERENCE_SIZE = 192;
 export const DEFAULT_DOCK_ICON_STYLE: DockIconStyleSettings = {
   shape: 'ios',
   padding: 0,
-  bgMode: 'solid',
+  bgMode: 'glass',
   iconOpacity: 100,
-  backgroundOpacity: DEFAULT_ICON_SETTINGS.backgroundOpacity,
+  backgroundOpacity: 100,
   solidColor: DEFAULT_ICON_SETTINGS.solidColor,
   solidDepth: DEFAULT_ICON_SETTINGS.solidDepth,
   referenceGradient: {
@@ -82,7 +80,10 @@ export const DEFAULT_DOCK_ICON_STYLE: DockIconStyleSettings = {
   plateTintColor: '#ffffff',
   customPlateUrl: null,
   rimGloss: 0,
-  showLiquidGlass: false,
+  materialTintEnabled: false,
+  materialTintColor: '#ffffff',
+  materialExtraBorder: false,
+  showLiquidGlass: true,
   glassEdge: DEFAULT_ICON_SETTINGS.glassEdge,
   glassWave: DEFAULT_ICON_SETTINGS.glassWave,
   overlayScale: DEFAULT_ICON_SETTINGS.overlayScale,
@@ -211,19 +212,18 @@ export function buildHarmonizedDockSettings(
     barStyle: {
       ...prevBar,
       bgMode: 'panel',
-      panelId: preset.id,
-      capsuleRadius: h.capsuleRadius,
+      panelId: 'crystal',
     },
     iconStyle: syncIcon
       ? {
           ...prevIcon,
-          shape: h.icon.shape,
-          bgMode: h.icon.bgMode,
-          solidColor: h.icon.solidColor,
-          solidDepth: h.icon.solidDepth,
-          rimGloss: h.icon.rimGloss,
-          backgroundOpacity: h.icon.backgroundOpacity,
-          showLiquidGlass: h.icon.showLiquidGlass,
+          bgMode: prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
+          backgroundOpacity: prevBar.panelOpacity,
+          rimGloss: prevBar.rimGloss,
+          materialTintEnabled: prevBar.panelTintEnabled,
+          materialTintColor: prevBar.panelTintColor,
+          materialExtraBorder: prevBar.panelExtraBorder,
+          showLiquidGlass: true,
         }
       : prevIcon,
   };
@@ -280,7 +280,6 @@ export function syncBarPatchToDockSettings(
 ): DockSettings {
   const prevBar = prev.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
   const prevIcon = prev.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
-
   const nextBar: DockBarStyleSettings = {
     ...prevBar,
     ...patch,
@@ -292,71 +291,31 @@ export function syncBarPatchToDockSettings(
   };
 
   let iconChanged = false;
-  const nextIcon: DockIconStyleSettings = { ...prevIcon };
-
-  // When switching to procedural panel mode or changing panelId, harmonize icon with that preset
-  if (
-    (patch.bgMode === 'panel' || (patch.panelId !== undefined && nextBar.bgMode === 'panel')) &&
-    patch.bgMode !== 'photo'
-  ) {
-    const preset =
-      DOCK_PANEL_PRESETS.find((p) => p.id === nextBar.panelId) ?? DOCK_PANEL_PRESETS[0];
-    const hIcon = preset.harmony.icon;
-    nextIcon.shape = hIcon.shape;
-    nextIcon.bgMode = hIcon.bgMode;
-    nextIcon.solidColor = hIcon.solidColor;
-    nextIcon.solidDepth = hIcon.solidDepth;
-    nextIcon.rimGloss = hIcon.rimGloss;
-    nextIcon.backgroundOpacity = hIcon.backgroundOpacity;
-    nextIcon.showLiquidGlass = hIcon.showLiquidGlass;
-    iconChanged = true;
-  }
-
-  if (patch.capsuleRadius !== undefined && Number.isFinite(patch.capsuleRadius)) {
-    nextIcon.shape = capsuleRadiusToIconShape(patch.capsuleRadius);
-    iconChanged = true;
-  }
-  if (patch.solidColor !== undefined) {
-    nextIcon.solidColor = patch.solidColor;
-    iconChanged = true;
-  }
-  if (patch.solidDepth !== undefined) {
-    nextIcon.solidDepth = patch.solidDepth;
+  const nextIcon: DockIconStyleSettings = {
+    ...prevIcon,
+    bgMode: prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
+  };
+  if (nextIcon.bgMode !== prevIcon.bgMode) iconChanged = true;
+  if (patch.panelOpacity !== undefined && Number.isFinite(patch.panelOpacity)) {
+    nextIcon.backgroundOpacity = clamp(Math.round(patch.panelOpacity), 30, 200);
     iconChanged = true;
   }
   if (patch.rimGloss !== undefined && Number.isFinite(patch.rimGloss)) {
     nextIcon.rimGloss = clamp(Math.round(patch.rimGloss), 0, 100);
     iconChanged = true;
   }
-  if (patch.referenceGradient !== undefined) {
-    nextIcon.referenceGradient = cloneReferenceGradient(patch.referenceGradient);
-    iconChanged = true;
-  }
-  if (patch.panelOpacity !== undefined && Number.isFinite(patch.panelOpacity)) {
-    nextIcon.backgroundOpacity = clamp(Math.round(patch.panelOpacity), 0, 100);
-    iconChanged = true;
-  }
-  if (patch.showLiquidGlass !== undefined) {
-    nextIcon.showLiquidGlass = patch.showLiquidGlass;
-    iconChanged = true;
-  }
-  if (patch.glassEdge !== undefined && Number.isFinite(patch.glassEdge)) {
-    nextIcon.glassEdge = clamp(Math.round(patch.glassEdge), 0, 100);
-    iconChanged = true;
-  }
-  if (patch.glassWave !== undefined && Number.isFinite(patch.glassWave)) {
-    nextIcon.glassWave = clamp(Math.round(patch.glassWave), 0, 100);
-    iconChanged = true;
-  }
   if (patch.panelTintEnabled !== undefined) {
-    nextIcon.plateTintEnabled = patch.panelTintEnabled;
+    nextIcon.materialTintEnabled = patch.panelTintEnabled;
     iconChanged = true;
   }
   if (patch.panelTintColor !== undefined) {
-    nextIcon.plateTintColor = patch.panelTintColor;
+    nextIcon.materialTintColor = patch.panelTintColor;
     iconChanged = true;
   }
-
+  if (patch.panelExtraBorder !== undefined) {
+    nextIcon.materialExtraBorder = patch.panelExtraBorder;
+    iconChanged = true;
+  }
   return {
     ...prev,
     barStyle: nextBar,
@@ -376,70 +335,44 @@ export function syncIconPatchToDockSettings(
 ): DockSettings {
   const prevBar = prev.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
   const prevIcon = prev.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
-
   const nextIcon: DockIconStyleSettings = {
     ...prevIcon,
     ...patch,
+    bgMode:
+      patch.bgMode !== undefined
+        ? patch.bgMode === 'photo' ? 'photo' : 'glass'
+        : prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
     referenceGradient: patch.referenceGradient
       ? cloneReferenceGradient(patch.referenceGradient)
       : prevIcon.referenceGradient,
   };
-
   let barChanged = false;
   const nextBar: DockBarStyleSettings = {
     ...prevBar,
     bgMode: 'panel',
     panelId: 'crystal',
   };
-
-  // Icon background modes (glass, solid, live, photo) are independent from
-  // the Dock Bar material and are never mirrored into the Dock Bar.
-
-  if (patch.shape !== undefined) {
-    nextBar.capsuleRadius = iconShapeToCapsuleRadius(patch.shape);
-    barChanged = true;
-  }
-  if (patch.solidColor !== undefined) {
-    nextBar.solidColor = patch.solidColor;
-    barChanged = true;
-  }
-  if (patch.solidDepth !== undefined) {
-    nextBar.solidDepth = patch.solidDepth;
+  if (patch.backgroundOpacity !== undefined && Number.isFinite(patch.backgroundOpacity)) {
+    nextBar.panelOpacity = clamp(Math.round(patch.backgroundOpacity), 30, 200);
     barChanged = true;
   }
   if (patch.rimGloss !== undefined && Number.isFinite(patch.rimGloss)) {
     nextBar.rimGloss = clamp(Math.round(patch.rimGloss), 0, 100);
     barChanged = true;
   }
-  if (patch.referenceGradient !== undefined) {
-    nextBar.referenceGradient = cloneReferenceGradient(patch.referenceGradient);
+  if (patch.materialTintEnabled !== undefined) {
+    nextBar.panelTintEnabled = patch.materialTintEnabled;
     barChanged = true;
   }
-  if (patch.backgroundOpacity !== undefined && Number.isFinite(patch.backgroundOpacity)) {
-    nextBar.panelOpacity = clamp(Math.round(patch.backgroundOpacity), 0, 200);
+  if (patch.materialTintColor !== undefined) {
+    nextBar.panelTintColor = patch.materialTintColor;
     barChanged = true;
   }
-  if (patch.showLiquidGlass !== undefined) {
-    nextBar.showLiquidGlass = patch.showLiquidGlass;
+  if (patch.materialExtraBorder !== undefined) {
+    nextBar.panelExtraBorder = patch.materialExtraBorder;
     barChanged = true;
   }
-  if (patch.glassEdge !== undefined && Number.isFinite(patch.glassEdge)) {
-    nextBar.glassEdge = clamp(Math.round(patch.glassEdge), 0, 100);
-    barChanged = true;
-  }
-  if (patch.glassWave !== undefined && Number.isFinite(patch.glassWave)) {
-    nextBar.glassWave = clamp(Math.round(patch.glassWave), 0, 100);
-    barChanged = true;
-  }
-  if (patch.plateTintEnabled !== undefined) {
-    nextBar.panelTintEnabled = patch.plateTintEnabled;
-    barChanged = true;
-  }
-  if (patch.plateTintColor !== undefined) {
-    nextBar.panelTintColor = patch.plateTintColor;
-    barChanged = true;
-  }
-
+  // Icon shape and padding are intentionally independent of the Dock Bar capsule geometry.
   return {
     ...prev,
     barStyle:
@@ -466,7 +399,6 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   panelTintEnabled: false,
   panelTintColor: '#ffffff',
   panelExtraBorder: false,
-  centerBandEnabled: false,
   capsuleRadius: DOCK_CAPSULE_RADIUS,
   rimGloss: 0,
   reflectionStrength: 62,
@@ -555,7 +487,6 @@ export const DOCK_GLASS_TINTS = [
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const VALID_SHAPES = new Set<IconShape>(DOCK_ICON_SHAPE_OPTIONS.map((o) => o.id));
-const VALID_BG_MODES = new Set<DockIconBgMode>(['glass', 'live', 'solid', 'photo', 'plate']);
 const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>(['borderAlt', 'border', 'both', 'dark', 'glass', 'custom']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
 const VALID_STYLES = new Set<IconOverlayStyle>(ICON_STYLE_OPTIONS.map((o) => o.id));
@@ -607,12 +538,9 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
           ? 'squircle'
           : DEFAULT_DOCK_ICON_STYLE.shape,
     padding: clampInt(obj.padding, 0, 16, DEFAULT_DOCK_ICON_STYLE.padding),
-    bgMode:
-      typeof obj.bgMode === 'string' && VALID_BG_MODES.has(obj.bgMode as DockIconBgMode)
-        ? (obj.bgMode as DockIconBgMode)
-        : DEFAULT_DOCK_ICON_STYLE.bgMode,
+    bgMode: obj.bgMode === 'photo' ? 'photo' : 'glass',
     iconOpacity: clampInt(obj.iconOpacity, 0, 100, DEFAULT_DOCK_ICON_STYLE.iconOpacity),
-    backgroundOpacity: clampInt(obj.backgroundOpacity, 0, 100, DEFAULT_DOCK_ICON_STYLE.backgroundOpacity),
+    backgroundOpacity: clampInt(obj.backgroundOpacity, 30, 200, DEFAULT_DOCK_ICON_STYLE.backgroundOpacity),
     solidColor:
       typeof obj.solidColor === 'string' && HEX_COLOR_RE.test(obj.solidColor)
         ? obj.solidColor
@@ -656,10 +584,19 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
         : DEFAULT_DOCK_ICON_STYLE.plateTintColor,
     customPlateUrl: typeof obj.customPlateUrl === 'string' ? obj.customPlateUrl : null,
     rimGloss: clampInt(obj.rimGloss, 0, 100, DEFAULT_DOCK_ICON_STYLE.rimGloss),
-    showLiquidGlass:
-      typeof obj.showLiquidGlass === 'boolean'
-        ? obj.showLiquidGlass
-        : DEFAULT_DOCK_ICON_STYLE.showLiquidGlass,
+    materialTintEnabled:
+      typeof obj.materialTintEnabled === 'boolean'
+        ? obj.materialTintEnabled
+        : DEFAULT_DOCK_ICON_STYLE.materialTintEnabled,
+    materialTintColor:
+      typeof obj.materialTintColor === 'string' && HEX_COLOR_RE.test(obj.materialTintColor)
+        ? obj.materialTintColor
+        : DEFAULT_DOCK_ICON_STYLE.materialTintColor,
+    materialExtraBorder:
+      typeof obj.materialExtraBorder === 'boolean'
+        ? obj.materialExtraBorder
+        : DEFAULT_DOCK_ICON_STYLE.materialExtraBorder,
+    showLiquidGlass: true,
     glassEdge: clampInt(obj.glassEdge, 0, 100, DEFAULT_DOCK_ICON_STYLE.glassEdge),
     glassWave: clampInt(obj.glassWave, 0, 100, DEFAULT_DOCK_ICON_STYLE.glassWave),
     overlayScale: clampInt(obj.overlayScale, 10, 250, DEFAULT_DOCK_ICON_STYLE.overlayScale),
@@ -747,10 +684,6 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
       typeof obj.panelExtraBorder === 'boolean'
         ? obj.panelExtraBorder
         : DEFAULT_DOCK_BAR_STYLE.panelExtraBorder,
-    centerBandEnabled:
-      typeof obj.centerBandEnabled === 'boolean'
-        ? obj.centerBandEnabled
-        : DEFAULT_DOCK_BAR_STYLE.centerBandEnabled,
     capsuleRadius: clampInt(obj.capsuleRadius, 0, 112, DEFAULT_DOCK_BAR_STYLE.capsuleRadius),
     rimGloss: clampInt(obj.rimGloss, 0, 100, DEFAULT_DOCK_BAR_STYLE.rimGloss),
     reflectionStrength: clampInt(obj.reflectionStrength, 0, 100, DEFAULT_DOCK_BAR_STYLE.reflectionStrength),
@@ -811,6 +744,39 @@ export function sanitizeDockSettings(raw: unknown): DockSettings {
     ? clamp(Math.round(borderRaw * 2) / 2, 0, 8)
     : DEFAULT_DOCK_SETTINGS.borderWidth;
 
+  const initialBarStyle = sanitizeDockBarStyle(obj.barStyle);
+  const initialIconStyle = sanitizeDockIconStyle(obj.iconStyle);
+
+  // One-time compatibility migration: if the Dock Bar still has its former
+  // default material value but the old standalone icon had a custom value,
+  // keep that user adjustment and promote it to the shared material.
+  const sharedPanelOpacity =
+    initialBarStyle.panelOpacity === DEFAULT_DOCK_BAR_STYLE.panelOpacity &&
+    initialIconStyle.backgroundOpacity !== DEFAULT_DOCK_ICON_STYLE.backgroundOpacity
+      ? initialIconStyle.backgroundOpacity
+      : initialBarStyle.panelOpacity;
+  const sharedRimGloss =
+    initialBarStyle.rimGloss === DEFAULT_DOCK_BAR_STYLE.rimGloss &&
+    initialIconStyle.rimGloss !== DEFAULT_DOCK_ICON_STYLE.rimGloss
+      ? initialIconStyle.rimGloss
+      : initialBarStyle.rimGloss;
+
+  const barStyle: DockBarStyleSettings = {
+    ...initialBarStyle,
+    panelOpacity: sharedPanelOpacity,
+    rimGloss: sharedRimGloss,
+  };
+  const synchronizedIconStyle: DockIconStyleSettings = {
+    ...initialIconStyle,
+    bgMode: initialIconStyle.bgMode === 'photo' ? 'photo' : 'glass',
+    backgroundOpacity: sharedPanelOpacity,
+    rimGloss: sharedRimGloss,
+    materialTintEnabled: barStyle.panelTintEnabled,
+    materialTintColor: barStyle.panelTintColor,
+    materialExtraBorder: barStyle.panelExtraBorder,
+    showLiquidGlass: true,
+  };
+
   return {
     mode,
     density: clampInt(obj.density, 0, 100, DEFAULT_DOCK_SETTINGS.density),
@@ -823,8 +789,8 @@ export function sanitizeDockSettings(raw: unknown): DockSettings {
     borderWidth,
     iconSize,
     bgPreset,
-    barStyle: sanitizeDockBarStyle(obj.barStyle),
-    iconStyle: sanitizeDockIconStyle(obj.iconStyle),
+    barStyle,
+    iconStyle: synchronizedIconStyle,
   };
 }
 
@@ -931,126 +897,61 @@ export function renderDockIconCanvas(params: {
   glassBackdropRenderedByCss?: boolean;
 }): void {
   const {
-    ctx,
-    size,
-    settings,
-    bgPhotoImg = null,
-    overlayImg = null,
-    highQuality = true,
-    previewScale = 1,
-    glassBackdropRenderedByCss = false,
+    ctx, size, settings, bgPhotoImg = null, overlayImg = null,
+    highQuality = true, previewScale = 1,
   } = params;
   const fullSize = clampIconSize(size);
   const iconStyle = settings.iconStyle ?? DEFAULT_DOCK_ICON_STYLE;
-  const iconAlpha = clamp(
-    Number.isFinite(iconStyle.iconOpacity) ? iconStyle.iconOpacity : DEFAULT_DOCK_ICON_STYLE.iconOpacity,
-    0,
-    100
-  ) / 100;
+  const barStyle = settings.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
+  const iconAlpha = clamp(iconStyle.iconOpacity, 0, 100) / 100;
+  const padPx = Math.round((fullSize * iconStyle.padding) / 100);
+  const innerSize = Math.max(20, fullSize - padPx * 2);
+  const safeScale = Math.max(0.2, previewScale);
+  const rimWidth = clamp(settings.borderWidth, 0, 8) * (innerSize / DOCK_CAPSULE_H) / safeScale;
+  const traceShape: LiquidGlassTracePath = (target, x, y, w, h) =>
+    traceIconShapePath(target, iconStyle.shape, x, y, w, h);
 
   ctx.save();
   ctx.clearRect(0, 0, fullSize, fullSize);
-
-  const padPx = Math.round((fullSize * iconStyle.padding) / 100);
-  const innerSize = Math.max(20, fullSize - padPx * 2);
-
-  const safeScale = Math.max(0.2, previewScale);
-  const rawBorder = clamp(
-    Number.isFinite(settings.borderWidth) ? settings.borderWidth : DEFAULT_DOCK_SETTINGS.borderWidth,
-    0,
-    8
-  );
-  const rimWidth = rawBorder / safeScale;
-  const hi = clamp(settings.highlight / 100, 0, 1);
-
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  ctx.save();
-  traceIconShapePath(ctx, iconStyle.shape, padPx, padPx, innerSize, innerSize);
-  ctx.clip();
-
   if (iconAlpha > 0) {
-    let bgWorkCanvas: HTMLCanvasElement | null = null;
-    let bgCtx: CanvasRenderingContext2D = ctx;
-    if (iconAlpha < 1 && typeof document !== 'undefined') {
-      const candidate = document.createElement('canvas');
-      candidate.width = fullSize;
-      candidate.height = fullSize;
-      const candidateCtx = candidate.getContext('2d');
-      if (candidateCtx) {
-        bgWorkCanvas = candidate;
-        bgCtx = candidateCtx;
-        bgCtx.imageSmoothingEnabled = true;
-        bgCtx.imageSmoothingQuality = 'high';
-        bgCtx.save();
-        traceIconShapePath(bgCtx, iconStyle.shape, padPx, padPx, innerSize, innerSize);
-        bgCtx.clip();
-      } else {
-        ctx.save();
-        ctx.globalAlpha = iconAlpha;
-      }
-    }
+    ctx.save();
+    ctx.globalAlpha *= iconAlpha;
+    drawLiquidGlassAmbientEffects({
+      ctx, x: padPx, y: padPx, w: innerSize, h: innerSize,
+      shadowDepth: barStyle.shadowDepth,
+      glowIntensity: barStyle.glowIntensity,
+      glowColor: barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff',
+      tracePath: traceShape,
+    });
 
-    if (iconStyle.bgMode === 'glass') {
-      if (!glassBackdropRenderedByCss) {
-        const t = clamp(settings.density / 100, 0, 1);
-        const rgb = hexToRgb(settings.colorHex);
-        const bgAlpha = 0.04 + Math.pow(t, 1.2) * 0.81;
-        bgCtx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${bgAlpha.toFixed(3)})`;
-        bgCtx.fillRect(padPx, padPx, innerSize, innerSize);
-      }
-
-      if (hi > 0) {
-        const gradTop = bgCtx.createLinearGradient(padPx, padPx, padPx, padPx + innerSize * 0.55);
-        gradTop.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.56).toFixed(3)})`);
-        gradTop.addColorStop(0.35, `rgba(255, 255, 255, ${(hi * 0.12).toFixed(3)})`);
-        gradTop.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        bgCtx.fillStyle = gradTop;
-        bgCtx.fillRect(padPx, padPx, innerSize, innerSize * 0.55);
-
-        const gradBot = bgCtx.createLinearGradient(padPx, padPx + innerSize, padPx, padPx + innerSize * 0.72);
-        gradBot.addColorStop(0, `rgba(255, 255, 255, ${(hi * 0.3).toFixed(3)})`);
-        gradBot.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        bgCtx.fillStyle = gradBot;
-        bgCtx.fillRect(padPx, padPx + innerSize * 0.72, innerSize, innerSize * 0.28);
-      }
-    } else {
+    ctx.save();
+    traceShape(ctx, padPx, padPx, innerSize, innerSize);
+    ctx.clip();
+    // A user photo remains an optional base image; the Liquid Glass material is always applied on top.
+    if (iconStyle.bgMode === 'photo' && bgPhotoImg) {
       const bgCanvas = createIconBackdropCanvas(innerSize, iconStyle, bgPhotoImg, highQuality);
       if (bgCanvas) {
-        bgCtx.globalAlpha = clamp(iconStyle.backgroundOpacity ?? 100, 0, 100) / 100;
-        bgCtx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
-        bgCtx.globalAlpha = 1;
+        ctx.drawImage(bgCanvas, padPx, padPx, innerSize, innerSize);
+        bgCanvas.width = 0;
+        bgCanvas.height = 0;
       }
     }
-
-    drawIconRimGloss(bgCtx, fullSize, padPx, innerSize, iconStyle.shape, iconStyle.rimGloss);
-
-    strokeInnerGlassBorder(
-      bgCtx,
-      padPx,
-      padPx,
-      innerSize,
-      innerSize,
+    renderLiquidGlassSurface({
+      ctx, x: padPx, y: padPx, w: innerSize, h: innerSize,
+      opacityPct: barStyle.panelOpacity,
       rimWidth,
-      hi,
-      (x, y, w, h) => traceIconShapePath(bgCtx, iconStyle.shape, x, y, w, h)
-    );
-
-    if (bgWorkCanvas) {
-      bgCtx.restore();
-      try {
-        ctx.save();
-        ctx.globalAlpha = iconAlpha;
-        ctx.drawImage(bgWorkCanvas, 0, 0, fullSize, fullSize);
-        ctx.restore();
-      } finally {
-        bgWorkCanvas.width = 0;
-        bgWorkCanvas.height = 0;
-      }
-    } else if (iconAlpha < 1) {
-      ctx.restore();
-    }
+      rimGloss: barStyle.rimGloss,
+      highlight: settings.highlight,
+      tintEnabled: barStyle.panelTintEnabled,
+      tintColor: barStyle.panelTintColor,
+      extraBorder: barStyle.panelExtraBorder,
+      tracePath: traceShape,
+    });
+    ctx.restore();
+    ctx.restore();
   }
 
   if (iconStyle.plateEnabled && iconStyle.plateMode === 'frame') {
@@ -1059,7 +960,6 @@ export function renderDockIconCanvas(params: {
     drawIconPlateLayer(ctx, innerSize, iconStyle);
     ctx.restore();
   }
-
   if (iconStyle.clipOverlayToMask) {
     drawIconOverlayLayer(ctx, fullSize, innerSize, iconStyle, overlayImg, highQuality);
   }
@@ -1069,8 +969,6 @@ export function renderDockIconCanvas(params: {
   if (!iconStyle.clipOverlayToMask) {
     drawIconOverlayLayer(ctx, fullSize, innerSize, iconStyle, overlayImg, highQuality);
   }
-
-  ctx.restore();
 }
 
 function createDockBackdropCanvas(
@@ -1190,133 +1088,102 @@ function drawDockRimGloss(
  * Single-material Dock Bar renderer: clean Liquid Glass only.
  * Preview and PNG export both use this exact Canvas path.
  */
-export function renderProceduralDockPanel(params: {
+type LiquidGlassTracePath = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) => void;
+
+function renderLiquidGlassSurface(params: {
   ctx: CanvasRenderingContext2D;
-  boxX: number;
-  boxY: number;
-  boxW: number;
-  boxH: number;
-  radius: number;
-  panelId: DockPanelPresetId;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
   opacityPct: number;
   rimWidth: number;
-  rimGloss?: number;
-  highlight?: number;
-  tintEnabled?: boolean;
-  tintColor?: string;
-  extraBorder?: boolean;
-  centerBandEnabled?: boolean;
-  highQuality?: boolean;
+  rimGloss: number;
+  highlight: number;
+  tintEnabled: boolean;
+  tintColor: string;
+  extraBorder: boolean;
+  tracePath: LiquidGlassTracePath;
 }): void {
   const {
-    ctx,
-    boxX,
-    boxY,
-    boxW,
-    boxH,
-    opacityPct,
-    rimWidth,
-    rimGloss = 0,
-    highlight = 78,
-    tintEnabled = false,
-    tintColor = '#ffffff',
-    extraBorder = false,
-    centerBandEnabled = false,
+    ctx, x, y, w, h, opacityPct, rimWidth, rimGloss, highlight,
+    tintEnabled, tintColor, extraBorder, tracePath,
   } = params;
-  const radius = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
   const opacity = clamp(opacityPct, 30, 200) / 100;
   const boost = Math.max(0, Math.min(0.24, opacity - 1));
   const strength = clamp(highlight / 100, 0, 1);
   const gloss = clamp(rimGloss / 100, 0, 1);
   const lineWidth = Math.max(0.9, rimWidth);
+  const radiusScale = Math.min(w, h);
 
   ctx.save();
-  traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+  const inheritedAlpha = ctx.globalAlpha;
+  tracePath(ctx, x, y, w, h);
   ctx.clip();
-  ctx.globalAlpha = Math.min(1, opacity);
+  ctx.globalAlpha = inheritedAlpha * Math.min(1, opacity);
 
-  // One continuous translucent body gradient: no hard stops or texture bands.
-  const body = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+  const body = ctx.createLinearGradient(x, y, x, y + h);
   body.addColorStop(0, `rgba(242,248,255,${(0.38 + boost).toFixed(3)})`);
   body.addColorStop(0.28, `rgba(224,236,250,${(0.30 + boost * 0.7).toFixed(3)})`);
   body.addColorStop(0.52, `rgba(220,233,248,${(0.31 + boost * 0.7).toFixed(3)})`);
   body.addColorStop(0.78, `rgba(229,239,251,${(0.34 + boost * 0.7).toFixed(3)})`);
   body.addColorStop(1, `rgba(246,250,255,${(0.42 + boost).toFixed(3)})`);
   ctx.fillStyle = body;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.fillRect(x, y, w, h);
 
-  // Broad, soft top reflection — deliberately no narrow streaks or caustic ribbons.
   const topReflection = ctx.createRadialGradient(
-    boxX + boxW * 0.5,
-    boxY + boxH * 0.02,
-    boxH * 0.02,
-    boxX + boxW * 0.5,
-    boxY + boxH * 0.05,
-    boxW * 0.62
+    x + w * 0.5, y + h * 0.02, h * 0.02,
+    x + w * 0.5, y + h * 0.05, w * 0.62
   );
   topReflection.addColorStop(0, `rgba(255,255,255,${(0.46 * strength).toFixed(3)})`);
   topReflection.addColorStop(0.42, `rgba(255,255,255,${(0.16 * strength).toFixed(3)})`);
   topReflection.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = topReflection;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.fillRect(x, y, w, h);
 
-  // Smooth lower bounce makes the glass look dimensional without creating a stripe.
-  const lowerBounce = ctx.createLinearGradient(boxX, boxY + boxH * 0.68, boxX, boxY + boxH);
+  const lowerBounce = ctx.createLinearGradient(x, y + h * 0.68, x, y + h);
   lowerBounce.addColorStop(0, 'rgba(255,255,255,0)');
   lowerBounce.addColorStop(0.62, `rgba(232,242,255,${(0.06 * strength).toFixed(3)})`);
   lowerBounce.addColorStop(1, `rgba(255,255,255,${(0.22 * strength).toFixed(3)})`);
   ctx.fillStyle = lowerBounce;
-  ctx.fillRect(boxX, boxY + boxH * 0.68, boxW, boxH * 0.32);
-
-  // Optional soft dark center band. Off by default; no other material uses it.
-  if (centerBandEnabled) {
-    const centerBand = ctx.createLinearGradient(0, boxY + boxH * 0.38, 0, boxY + boxH * 0.78);
-    centerBand.addColorStop(0, 'rgba(8,14,24,0)');
-    centerBand.addColorStop(0.34, 'rgba(8,14,24,0.10)');
-    centerBand.addColorStop(0.56, 'rgba(8,14,24,0.14)');
-    centerBand.addColorStop(0.76, 'rgba(8,14,24,0.09)');
-    centerBand.addColorStop(1, 'rgba(8,14,24,0)');
-    ctx.fillStyle = centerBand;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-  }
+  ctx.fillRect(x, y + h * 0.68, w, h * 0.32);
 
   if (tintEnabled && tintColor) {
     const tint = hexToRgb(tintColor);
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
     ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},0.28)`;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.fillRect(x, y, w, h);
     ctx.restore();
   }
 
   if (gloss > 0) {
-    const rimLight = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+    const rimLight = ctx.createLinearGradient(x, y, x, y + h);
     rimLight.addColorStop(0, `rgba(255,255,255,${(0.72 * gloss).toFixed(3)})`);
     rimLight.addColorStop(0.32, `rgba(255,255,255,${(0.18 * gloss).toFixed(3)})`);
     rimLight.addColorStop(0.76, `rgba(255,255,255,${(0.10 * gloss).toFixed(3)})`);
     rimLight.addColorStop(1, `rgba(255,255,255,${(0.52 * gloss).toFixed(3)})`);
     ctx.save();
-    traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
-    ctx.lineWidth = Math.max(2, boxH * 0.02);
+    tracePath(ctx, x, y, w, h);
+    ctx.lineWidth = Math.max(2, radiusScale * 0.02);
     ctx.strokeStyle = rimLight;
     ctx.stroke();
     ctx.restore();
   }
 
-  const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+  const edge = ctx.createLinearGradient(x, y, x, y + h);
   edge.addColorStop(0, 'rgba(255,255,255,0.92)');
   edge.addColorStop(0.5, 'rgba(235,245,255,0.28)');
   edge.addColorStop(1, 'rgba(255,255,255,0.76)');
   ctx.save();
   const half = lineWidth / 2;
-  traceDockRoundRectPath(
-    ctx,
-    boxX + half,
-    boxY + half,
-    boxW - lineWidth,
-    boxH - lineWidth,
-    Math.max(0.5, radius - half)
-  );
+  tracePath(ctx, x + half, y + half, w - lineWidth, h - lineWidth);
   ctx.lineWidth = lineWidth;
   ctx.strokeStyle = edge;
   ctx.stroke();
@@ -1324,52 +1191,94 @@ export function renderProceduralDockPanel(params: {
 
   if (extraBorder) {
     ctx.save();
-    const inset = lineWidth + 2.5;
-    traceDockRoundRectPath(
-      ctx,
-      boxX + inset,
-      boxY + inset,
-      boxW - inset * 2,
-      boxH - inset * 2,
-      Math.max(0.5, radius - inset)
-    );
+    const inset = lineWidth + Math.max(1.5, radiusScale * 0.005);
+    tracePath(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2);
     ctx.lineWidth = Math.max(0.75, lineWidth * 0.7);
     ctx.strokeStyle = 'rgba(255,255,255,0.32)';
     ctx.stroke();
     ctx.restore();
   }
-
   ctx.restore();
 }
 
-function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings): void {
-  const x = DOCK_CAPSULE_X;
-  const y = DOCK_CAPSULE_Y;
-  const w = DOCK_CAPSULE_W;
-  const h = DOCK_CAPSULE_H;
-  const radius = clamp(barStyle.capsuleRadius, 0, 112);
-  const shadow = clamp(barStyle.shadowDepth, 0, 100) / 100;
-  const glow = clamp(barStyle.glowIntensity, 0, 100) / 100;
+function drawLiquidGlassAmbientEffects(params: {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  shadowDepth: number;
+  glowIntensity: number;
+  glowColor: string;
+  tracePath: LiquidGlassTracePath;
+}): void {
+  const { ctx, x, y, w, h, shadowDepth, glowIntensity, glowColor, tracePath } = params;
+  const scale = Math.min(w, h) / DOCK_CAPSULE_H;
+  const shadow = clamp(shadowDepth, 0, 100) / 100;
+  const glow = clamp(glowIntensity, 0, 100) / 100;
   if (shadow > 0) {
     ctx.save();
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.12 + shadow * 0.38).toFixed(3)})`;
-    ctx.shadowBlur = 4 + shadow * 25;
-    ctx.shadowOffsetY = 2 + shadow * 8;
+    ctx.shadowBlur = (4 + shadow * 25) * scale;
+    ctx.shadowOffsetY = (2 + shadow * 8) * scale;
     ctx.fillStyle = 'rgba(0,0,0,0.015)';
-    traceDockRoundRectPath(ctx, x, y, w, h, radius);
+    tracePath(ctx, x, y, w, h);
     ctx.fill();
     ctx.restore();
   }
   if (glow > 0) {
-    const tint = hexToRgb(barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff');
+    const tint = hexToRgb(glowColor);
     ctx.save();
     ctx.shadowColor = `rgba(${tint.r},${tint.g},${tint.b},${(glow * 0.72).toFixed(3)})`;
-    ctx.shadowBlur = 5 + glow * 30;
+    ctx.shadowBlur = (5 + glow * 30) * scale;
     ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},${(0.015 + glow * 0.045).toFixed(3)})`;
-    traceDockRoundRectPath(ctx, x, y, w, h, radius);
+    tracePath(ctx, x, y, w, h);
     ctx.fill();
     ctx.restore();
   }
+}
+
+/** Dock Bar and icon share one Liquid Glass surface renderer. */
+export function renderProceduralDockPanel(params: {
+  ctx: CanvasRenderingContext2D;
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  radius: number;
+  panelId?: DockPanelPresetId;
+  opacityPct: number;
+  rimWidth: number;
+  rimGloss?: number;
+  highlight?: number;
+  tintEnabled?: boolean;
+  tintColor?: string;
+  extraBorder?: boolean;
+  highQuality?: boolean;
+}): void {
+  const {
+    ctx, boxX, boxY, boxW, boxH, radius, opacityPct, rimWidth,
+    rimGloss = 0, highlight = 78, tintEnabled = false,
+    tintColor = '#ffffff', extraBorder = false,
+  } = params;
+  renderLiquidGlassSurface({
+    ctx, x: boxX, y: boxY, w: boxW, h: boxH,
+    opacityPct, rimWidth, rimGloss, highlight,
+    tintEnabled, tintColor, extraBorder,
+    tracePath: (target, x, y, w, h) =>
+      traceDockRoundRectPath(target, x, y, w, h, Math.max(0, Math.min(radius, Math.min(w, h) / 2))),
+  });
+}
+
+function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings): void {
+  drawLiquidGlassAmbientEffects({
+    ctx, x: DOCK_CAPSULE_X, y: DOCK_CAPSULE_Y, w: DOCK_CAPSULE_W, h: DOCK_CAPSULE_H,
+    shadowDepth: barStyle.shadowDepth,
+    glowIntensity: barStyle.glowIntensity,
+    glowColor: barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff',
+    tracePath: (target, x, y, w, h) =>
+      traceDockRoundRectPath(target, x, y, w, h, clamp(barStyle.capsuleRadius, 0, Math.min(w, h) / 2)),
+  });
 }
 
 export function renderDockBarCanvas(params: {
@@ -1438,7 +1347,6 @@ export function renderDockBarCanvas(params: {
       tintEnabled: barStyle.panelTintEnabled,
       tintColor: barStyle.panelTintColor,
       extraBorder: barStyle.panelExtraBorder,
-      centerBandEnabled: barStyle.centerBandEnabled === true,
       highQuality,
     });
     drawCtx.restore();

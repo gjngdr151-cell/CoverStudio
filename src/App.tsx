@@ -183,6 +183,8 @@ function makeId(prefix = 'cover'): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const STUDIO_MODE_STORAGE_KEY = 'cover_studio_active_mode_v1';
+
 function loadInitialSettings(): CoverSettings {
   try {
     const raw = readStorage(PRESET_STORAGE_KEY) ?? readStorage(LEGACY_PRESET_KEY);
@@ -322,10 +324,18 @@ export default function App() {
     setThemePreference((prev) => nextThemePreference(prev, systemIsDark));
   }, [systemIsDark]);
 
-  const [studioMode, setStudioMode] = useState<StudioMode>('covers');
+  const [studioMode, setStudioMode] = useState<StudioMode>(() => {
+    const savedMode = readStorage(STUDIO_MODE_STORAGE_KEY);
+    return savedMode === 'covers' || savedMode === 'icons' || savedMode === 'dock'
+      ? savedMode
+      : 'covers';
+  });
+  useEffect(() => {
+    writeStorage(STUDIO_MODE_STORAGE_KEY, studioMode);
+  }, [studioMode]);
   const [visitedModes, setVisitedModes] = useState<{ icons: boolean; dock: boolean }>({
-    icons: false,
-    dock: false,
+    icons: studioMode === 'icons',
+    dock: studioMode === 'dock',
   });
 
   // Gentle sequential idle preload of editor chunks AFTER initial paint (never parallel, never 3D).
@@ -2024,6 +2034,7 @@ export default function App() {
   };
 
   const switchStudioMode = (mode: StudioMode) => {
+    writeStorage(STUDIO_MODE_STORAGE_KEY, mode);
     if (studioMode === 'covers' && mode !== 'covers') {
       commitCoverTextIfChanged();
       void flushCoverAutosave();
