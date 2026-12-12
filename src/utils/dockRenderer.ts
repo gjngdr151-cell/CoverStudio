@@ -799,6 +799,9 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   panelExtraBorder: false,
   capsuleRadius: DOCK_CAPSULE_RADIUS,
   rimGloss: 0,
+  reflectionStrength: 62,
+  glowIntensity: 0,
+  shadowDepth: 42,
   solidColor: '#1b1c1f',
   solidDepth: true,
   referenceGradient: {
@@ -1085,6 +1088,9 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
         : DEFAULT_DOCK_BAR_STYLE.panelExtraBorder,
     capsuleRadius: clampInt(obj.capsuleRadius, 0, 112, DEFAULT_DOCK_BAR_STYLE.capsuleRadius),
     rimGloss: clampInt(obj.rimGloss, 0, 100, DEFAULT_DOCK_BAR_STYLE.rimGloss),
+    reflectionStrength: clampInt(obj.reflectionStrength, 0, 100, DEFAULT_DOCK_BAR_STYLE.reflectionStrength),
+    glowIntensity: clampInt(obj.glowIntensity, 0, 100, DEFAULT_DOCK_BAR_STYLE.glowIntensity),
+    shadowDepth: clampInt(obj.shadowDepth, 0, 100, DEFAULT_DOCK_BAR_STYLE.shadowDepth),
     solidColor:
       typeof obj.solidColor === 'string' && HEX_COLOR_RE.test(obj.solidColor)
         ? obj.solidColor
@@ -1582,6 +1588,7 @@ export function renderProceduralDockPanel(params: {
   tintEnabled?: boolean;
   tintColor?: string;
   extraBorder?: boolean;
+  reflectionStrength?: number;
   highQuality?: boolean;
 }): void {
   const {
@@ -1597,6 +1604,7 @@ export function renderProceduralDockPanel(params: {
     tintEnabled = false,
     tintColor = '#ffffff',
     extraBorder = false,
+    reflectionStrength = 0,
     highQuality = true,
   } = params;
   const r = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
@@ -1932,6 +1940,19 @@ export function renderProceduralDockPanel(params: {
     ctx.restore();
   }
 
+  // Tunable optical reflection sweep, clipped to the panel silhouette.
+  if (reflectionStrength > 0) {
+    const reflect = clamp(reflectionStrength / 100, 0, 1);
+    const sweep = ctx.createLinearGradient(boxX + boxW * 0.18, boxY + boxH, boxX + boxW * 0.76, boxY);
+    sweep.addColorStop(0, 'rgba(255,255,255,0)');
+    sweep.addColorStop(0.42, `rgba(255,255,255,${(0.05 * reflect).toFixed(3)})`);
+    sweep.addColorStop(0.52, `rgba(255,255,255,${(0.24 * reflect).toFixed(3)})`);
+    sweep.addColorStop(0.62, `rgba(255,255,255,${(0.04 * reflect).toFixed(3)})`);
+    sweep.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sweep;
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+  }
+
   // Optional user rim gloss slider
   if (rimGloss > 0) {
     drawDockRimGloss(ctx, boxX, boxY, boxW, boxH, r, rimGloss);
@@ -2014,6 +2035,36 @@ export function renderProceduralDockPanel(params: {
   ctx.restore();
 }
 
+function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings): void {
+  const x = DOCK_CAPSULE_X;
+  const y = DOCK_CAPSULE_Y;
+  const w = DOCK_CAPSULE_W;
+  const h = DOCK_CAPSULE_H;
+  const radius = clamp(barStyle.capsuleRadius, 0, 112);
+  const shadow = clamp(barStyle.shadowDepth, 0, 100) / 100;
+  const glow = clamp(barStyle.glowIntensity, 0, 100) / 100;
+  if (shadow > 0) {
+    ctx.save();
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.12 + shadow * 0.38).toFixed(3)})`;
+    ctx.shadowBlur = 4 + shadow * 25;
+    ctx.shadowOffsetY = 2 + shadow * 8;
+    ctx.fillStyle = 'rgba(0,0,0,0.015)';
+    traceDockRoundRectPath(ctx, x, y, w, h, radius);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (glow > 0) {
+    const tint = hexToRgb(barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff');
+    ctx.save();
+    ctx.shadowColor = `rgba(${tint.r},${tint.g},${tint.b},${(glow * 0.72).toFixed(3)})`;
+    ctx.shadowBlur = 5 + glow * 30;
+    ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},${(0.015 + glow * 0.045).toFixed(3)})`;
+    traceDockRoundRectPath(ctx, x, y, w, h, radius);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function renderDockBarCanvas(params: {
   ctx: CanvasRenderingContext2D;
   settings: DockSettings;
@@ -2062,6 +2113,7 @@ export function renderDockBarCanvas(params: {
   drawCtx.save();
   drawCtx.imageSmoothingEnabled = true;
   drawCtx.imageSmoothingQuality = 'high';
+  drawDockAmbientEffects(drawCtx, barStyle);
 
   if (barStyle.bgMode === 'panel') {
     renderProceduralDockPanel({
@@ -2078,6 +2130,7 @@ export function renderDockBarCanvas(params: {
       tintEnabled: barStyle.panelTintEnabled,
       tintColor: barStyle.panelTintColor,
       extraBorder: barStyle.panelExtraBorder,
+      reflectionStrength: barStyle.reflectionStrength,
       highQuality,
     });
     drawCtx.restore();
@@ -2127,7 +2180,7 @@ export function renderDockBarCanvas(params: {
       drawCtx.fillRect(boxX, boxY + boxH * 0.72, boxW, boxH * 0.28);
     }
 
-    drawDockRimGloss(drawCtx, boxX, boxY, boxW, boxH, radius, barStyle.rimGloss);
+    drawDockRimGloss(drawCtx, boxX, boxY, boxW, boxH, radius, Math.max(barStyle.rimGloss, barStyle.reflectionStrength));
 
     strokeInnerGlassBorder(
       drawCtx,
