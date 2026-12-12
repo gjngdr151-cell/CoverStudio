@@ -765,15 +765,15 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   panelTintColor: '#ffffff',
   panelExtraBorder: false,
   capsuleRadius: DOCK_CAPSULE_RADIUS,
-  rimGloss: 64,
-  reflectionStrength: 72,
-  reflectionAngle: 318,
-  reflectionWidth: 48,
-  surfaceRoughness: 8,
+  rimGloss: 62,
+  reflectionStrength: 0,
+  reflectionAngle: 0,
+  reflectionWidth: 100,
+  surfaceRoughness: 0,
   glowIntensity: 0,
   glowColor: '#9bdcff',
-  shadowDepth: 42,
-  shadowSoftness: 68,
+  shadowDepth: 24,
+  shadowSoftness: 82,
   solidColor: '#1b1c1f',
   solidDepth: true,
   referenceGradient: {
@@ -1507,6 +1507,12 @@ const LIQUID_GLASS_PALETTES: Record<string, LiquidGlassPalette> = {
   pearl: { tint: '#f1edff', shade: '#766d91', edge: '#fffaf4', accent: '#e9e1fb' },
 };
 
+function liquidRgba(hex: string, alpha: number): string {
+  const color = hexToRgb(hex);
+  return `rgba(${color.r}, ${color.g}, ${color.b}, ${clamp(alpha, 0, 1).toFixed(3)})`;
+}
+
+
 /**
  * Clean iOS-style Liquid Glass.
  * One translucent body, two broad soft light fields and one continuous glass rim.
@@ -1518,6 +1524,7 @@ function drawLiquidGlassSurface(
   y: number,
   w: number,
   h: number,
+  radius: number,
   density: number,
   highlightStrength: number,
   edgeStrength: number,
@@ -1575,7 +1582,7 @@ function drawLiquidGlassSurface(
 
   // A single thin, continuous perimeter is the only sharp optical detail.
   ctx.save();
-  traceDockRoundRectPath(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, Math.max(0, (h - 1.6) / 2));
+  traceDockRoundRectPath(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, Math.max(0, radius - 0.8));
   const rim = ctx.createLinearGradient(x, y, x, y + h);
   rim.addColorStop(0, liquidRgba(palette.edge, 0.62 * edge));
   rim.addColorStop(0.42, liquidRgba(palette.edge, 0.20 * edge));
@@ -1642,8 +1649,9 @@ export function renderProceduralDockPanel(params: {
     boxY,
     boxW,
     boxH,
+    r,
     density,
-    highlightStrength,
+    rimGloss,
     glassEdge,
     panelId
   );
@@ -1656,9 +1664,6 @@ export function renderProceduralDockPanel(params: {
     ctx.fillRect(boxX, boxY, boxW, boxH);
     ctx.restore();
   }
-
-  // Optional surface polish is a broad radial reflection, never a stripe.
-  drawDockRimGloss(ctx, boxX, boxY, boxW, boxH, r, rimGloss);
 
   // Keep the edge crisp and restrained, as in the refined iOS 27 glass material.
   ctx.save();
@@ -1768,23 +1773,16 @@ export function renderDockBarCanvas(params: {
     radius: barStyle.capsuleRadius,
     panelId: barStyle.panelId,
     opacityPct: barStyle.panelOpacity,
-    rimWidth: Math.max(1.2, rimWidth),
+    rimWidth: clamp(rimWidth, 0.5, 2.4),
     rimGloss: barStyle.rimGloss,
     tintEnabled: barStyle.panelTintEnabled,
     tintColor: barStyle.panelTintColor,
-    extraBorder: barStyle.panelExtraBorder,
-    reflectionStrength: barStyle.reflectionStrength,
-    reflectionAngle: barStyle.reflectionAngle,
-    reflectionWidth: barStyle.reflectionWidth,
-    surfaceRoughness: barStyle.surfaceRoughness,
     density: settings.density,
     glassEdge: barStyle.glassEdge,
-    glassWave: barStyle.glassWave,
     highQuality,
   });
   drawCtx.restore();
 
-  drawDockAmbientEffects(drawCtx, barStyle, 'glow');
 
   if (workCanvas) {
     try {
