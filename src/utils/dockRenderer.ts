@@ -1,5 +1,4 @@
 import type {
-  DockBarBgMode,
   DockBarStyleSettings,
   DockBgPresetId,
   DockGlassMode,
