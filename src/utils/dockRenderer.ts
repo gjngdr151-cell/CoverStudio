@@ -949,7 +949,6 @@ export function renderDockIconCanvas(params: {
   if (!iconStyle.clipOverlayToMask) {
     drawIconOverlayLayer(ctx, fullSize, innerSize, iconStyle, overlayImg, highQuality);
   }
-  ctx.restore();
 }
 
 function createDockBackdropCanvas(
