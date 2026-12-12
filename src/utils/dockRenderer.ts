@@ -1494,13 +1494,11 @@ function drawLiquidGlassSurface(
   radius: number,
   density: number,
   highlightStrength: number,
-  edgeStrength: number,
   profileId: DockPanelPresetId
 ): void {
   const palette = LIQUID_GLASS_PALETTES[profileId] ?? LIQUID_GLASS_PALETTES.crystal;
   const tone = clamp(density / 100, 0, 1);
   const highlight = clamp(highlightStrength / 100, 0, 1);
-  const edge = clamp(edgeStrength / 100, 0, 1);
 
   // iOS 27-style continuous translucency control: clear at the low end,
   // gently tinted and more opaque at the high end.
@@ -1547,17 +1545,7 @@ function drawLiquidGlassSurface(
   ctx.fillRect(x, y + h * 0.32, w, h * 0.68);
   ctx.restore();
 
-  // A single thin, continuous perimeter is the only sharp optical detail.
-  ctx.save();
-  traceDockRoundRectPath(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, Math.max(0, radius - 0.8));
-  const rim = ctx.createLinearGradient(x, y, x, y + h);
-  rim.addColorStop(0, liquidRgba(palette.edge, 0.62 * edge));
-  rim.addColorStop(0.42, liquidRgba(palette.edge, 0.20 * edge));
-  rim.addColorStop(1, liquidRgba(palette.shade, 0.48 * edge));
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
+
 }
 
 /**
@@ -1604,6 +1592,7 @@ export function renderProceduralDockPanel(params: {
   const tone = clamp(density / 100, 0, 1);
   const baseAlpha = clamp(op, 0.3, 1.2) * (0.46 + tone * 0.30);
   const lineWidth = clamp(rimWidth, 0.5, 2.8);
+  const edgeAlpha = clamp(glassEdge / 100, 0, 1);
 
   ctx.save();
   traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, r);
@@ -1619,7 +1608,6 @@ export function renderProceduralDockPanel(params: {
     r,
     density,
     rimGloss,
-    glassEdge,
     panelId
   );
 
@@ -1643,9 +1631,9 @@ export function renderProceduralDockPanel(params: {
     Math.max(0, r - lineWidth / 2)
   );
   const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-  edge.addColorStop(0, 'rgba(255,255,255,0.38)');
-  edge.addColorStop(0.5, 'rgba(255,255,255,0.12)');
-  edge.addColorStop(1, 'rgba(8,18,32,0.20)');
+  edge.addColorStop(0, `rgba(255,255,255,${(0.48 * edgeAlpha).toFixed(3)})`);
+  edge.addColorStop(0.5, `rgba(255,255,255,${(0.15 * edgeAlpha).toFixed(3)})`);
+  edge.addColorStop(1, `rgba(8,18,32,${(0.24 * edgeAlpha).toFixed(3)})`);
   ctx.strokeStyle = edge;
   ctx.lineWidth = lineWidth;
   ctx.stroke();
