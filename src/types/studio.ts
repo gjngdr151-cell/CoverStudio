@@ -246,7 +246,6 @@ export interface DockBarStyleSettings {
   panelTintEnabled: boolean;
   panelTintColor: string;
   panelExtraBorder: boolean;
-  centerBandEnabled: boolean;
   capsuleRadius: number;
   rimGloss: number;
   reflectionStrength: number;
@@ -290,6 +289,9 @@ export interface DockIconStyleSettings {
   plateTintColor: string;
   customPlateUrl?: string | null;
   rimGloss: number;
+  materialTintEnabled: boolean;
+  materialTintColor: string;
+  materialExtraBorder: boolean;
   showLiquidGlass: boolean;
   glassEdge: number;
   glassWave: number;
