@@ -890,14 +890,6 @@ export function DockEditor({
             });
             onToast('Стиль док-бара сброшен', 'info');
           }}
-          onPickBarBgPhoto={() => barBgPhotoInputRef.current?.click()}
-          onClearBarBgPhoto={() => {
-            dockSlotGenRef.current.barBg += 1;
-            setBarBgPhotoImg(null);
-            setBarBgPhotoName('');
-            void deleteDockAssetFromDb('barBg').catch(() => {});
-            commitBarStyle({ bgMode: 'panel' });
-          }}
         />
       )}
 
