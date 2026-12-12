@@ -134,71 +134,6 @@ export function DockBarPanel({
           </section>
 
           <div className={`${CARD_INSET} p-3 space-y-3`}>
-              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)]">
-                <span>Цвет поверхности</span>
-                <ColorField value={barStyle.solidColor}
-                  onChange={(value) => onCommitBarStyle({ solidColor: value })}
-                  ariaLabel="Цвет док-бара" />
-              </label>
-              <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer">
-                <input type="checkbox" checked={barStyle.solidDepth}
-                  onChange={(e) => onCommitBarStyle({ solidDepth: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--cs-accent)]" />
-                <span>Объёмный градиент поверхности</span>
-              </label>
-            </div>
-          )}
-
-          {isGradientMode && (
-            <div className={`${CARD_INSET} p-3 space-y-3`}>
-              <h3 className="text-xs font-semibold text-[var(--cs-text)]">Цветовой перелив</h3>
-              <div className="grid grid-cols-3 gap-2">
-                {barStyle.referenceGradient.colors.map((color, index) => (
-                  <label key={index} className="min-w-0 space-y-1">
-                    <span className="block text-[10px] text-[var(--cs-text-muted)]">Цвет {index + 1}</span>
-                    <ColorField value={color} onChange={(value) => {
-                      const colors = [...barStyle.referenceGradient.colors] as [string, string, string];
-                      colors[index] = value;
-                      updateGradient({ colors });
-                    }} ariaLabel={`Цвет градиента ${index + 1}`} />
-                  </label>
-                ))}
-              </div>
-              <RangeSlider id="dock-gradient-softness" label="Мягкость переходов"
-                value={barStyle.referenceGradient.softness} min={20} max={100} unit="%"
-                onChange={(v) => updateGradient({ softness: v })} />
-              <RangeSlider id="dock-gradient-intensity" label="Интенсивность цвета"
-                value={barStyle.referenceGradient.intensity} min={50} max={150} unit="%"
-                onChange={(v) => updateGradient({ intensity: v })} />
-            </div>
-          )}
-
-          {isPhotoMode && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={onPickBarBgPhoto} className={`flex-1 ${BTN_SECONDARY}`}>
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  <span>{barBgPhotoImg ? 'Заменить текстуру' : 'Выбрать картинку / PNG'}</span>
-                </button>
-                {barBgPhotoImg && (
-                  <button type="button" aria-label="Удалить фоновое изображение док-бара"
-                    onClick={onClearBarBgPhoto}
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] flex items-center justify-center text-[var(--cs-text-muted)] hover:text-[var(--cs-danger)]">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              {barBgPhotoName && <p className="text-[11px] text-[var(--cs-text-muted)] truncate">Файл: {barBgPhotoName}</p>}
-              <RangeSlider id="dock-bar-bg-zoom" label="Масштаб текстуры" value={barStyle.bgPhotoZoom} min={100} max={280} unit="%"
-                onChange={(v) => onCommitBarStyle({ bgPhotoZoom: v })} />
-              <RangeSlider id="dock-bar-bg-blur" label="Размытие текстуры" value={barStyle.bgPhotoBlur} min={0} max={24} unit="px"
-                onChange={(v) => onCommitBarStyle({ bgPhotoBlur: v })} />
-              <RangeSlider id="dock-bar-bg-bright" label="Яркость текстуры" value={barStyle.bgPhotoBrightness} min={40} max={160} unit="%"
-                onChange={(v) => onCommitBarStyle({ bgPhotoBrightness: v })} />
-            </div>
-          )}
-
-          <div className={`${CARD_INSET} p-3 space-y-3`}>
             <RangeSlider id="dock-bar-opacity" label="Прозрачность док-бара"
               value={barStyle.barOpacity ?? 100} min={0} max={100} step={1} unit="%"
               onChange={(v) => onCommitBarStyle({ barOpacity: v })} />
@@ -267,9 +202,6 @@ export function DockBarPanel({
             <RangeSlider id="dock-bar-highlight" label="Интенсивность бликов"
               value={settings.highlight} min={0} max={100} unit="%"
               onChange={(v) => onCommitSettings({ highlight: v })} />
-            <RangeSlider id="dock-bar-reflection" label="Зеркальные отражения"
-              value={barStyle.reflectionStrength} min={0} max={100} unit="%"
-              onChange={(v) => onCommitBarStyle({ reflectionStrength: v })} />
             <RangeSlider id="dock-bar-rim" label="Блик по кромке / фаска"
               value={barStyle.rimGloss} min={0} max={100} unit="%"
               onChange={(v) => onCommitBarStyle({ rimGloss: v })} />
