@@ -1278,6 +1278,34 @@ test('plateMatchShape=false frees plate contour from outer shape mask while plat
 
 
 
+test('acrylic Liquid Glass style adds glass reflections and color dispersion while preserving source alpha', () => {
+  const w = 40;
+  const h = 40;
+  const source = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 19.5;
+      const dy = y - 19.5;
+      const inside = dx * dx + dy * dy <= 17 * 17;
+      const p = (y * w + x) * 4;
+      source[p] = 48;
+      source[p + 1] = 126;
+      source[p + 2] = 190;
+      source[p + 3] = inside ? 255 : 0;
+    }
+  }
+  const result = applyOverlayRelief(source, w, h, {
+    style: 'acrylicGlass',
+    depth: 72,
+    gloss: 88,
+    lightAngle: 35,
+  });
+  for (let i = 0; i < w * h; i++) {
+    assert.equal(result[i * 4 + 3], source[i * 4 + 3], 'Liquid Glass must preserve the acrylic alpha silhouette');
+  }
+  assert.notDeepEqual(Array.from(result.slice((19 * w + 19) * 4, (19 * w + 19) * 4 + 3)), Array.from(source.slice((19 * w + 19) * 4, (19 * w + 19) * 4 + 3)));
+});
+
 test('recessed luminous acrylic style enhances color and edge while preserving source alpha', () => {
   const w = 32;
   const h = 32;
