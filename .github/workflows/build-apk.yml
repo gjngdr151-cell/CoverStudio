@@ -13,6 +13,7 @@ on:
       - fix/liquid-glass-banding-and-restore-launcher
       - fix/liquid-glass-alpha-banding-black-icon
       - feature/liquid-glass-full-color-replacement
+      - feature/recessed-luminous-acrylic-icon-style
 
 permissions:
   contents: read
