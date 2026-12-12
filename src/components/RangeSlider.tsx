@@ -53,8 +53,9 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   }, [value, editingValue]);
 
   const commitTypedValue = () => {
-    const parsed = draftValue.trim() === '' ? value : Number(draftValue);
-    const next = normalizeRangeValue(parsed, min, max, step);
+    const enteredValue = draftValue.trim().replace(',', '.');
+    const parsed = enteredValue === '' ? value : Number(enteredValue);
+    const next = normalizeRangeValue(Number.isFinite(parsed) ? parsed : value, min, max, step);
     setDraftValue(String(next));
     setEditingValue(false);
     if (next !== value) onChange(next);
@@ -87,8 +88,10 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         </label>
         <span className="inline-flex items-center gap-1 shrink-0">
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
+            autoComplete="off"
+            maxLength={12}
             aria-label={`Значение параметра «${label}»`}
             min={min}
             max={max}
