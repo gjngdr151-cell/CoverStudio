@@ -1023,6 +1023,7 @@ export function DockEditor({
           onResetIconStyle={() => {
             commitIconStyle({
               ...DEFAULT_DOCK_ICON_STYLE,
+              shape: iconStyle.shape,
               bgMode: iconStyle.bgMode === 'photo' ? 'photo' : 'glass',
               backgroundOpacity: barStyle.panelOpacity,
               rimGloss: barStyle.rimGloss,
