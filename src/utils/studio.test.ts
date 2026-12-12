@@ -1281,16 +1281,13 @@ test('getCachedLiveThumb zeroes width and height of evicted canvas beyond 48 ent
   }
 });
 
-test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy IDs, exact geometry, and harmonize icon', () => {
-  const groupIds = DOCK_PANEL_GROUPS.map((g) => g.id);
-  assert.deepEqual(groupIds, ['ios', 'oneui', 'xiaomi', 'author']);
+test('Stage 5: Dock Bar exposes only Liquid Glass and migrates every retired material safely', () => {
+  assert.deepEqual(DOCK_PANEL_GROUPS.map((g) => g.id), ['ios']);
+  assert.equal(DOCK_PANEL_PRESETS.length, 1);
+  assert.equal(DOCK_PANEL_PRESETS[0].id, 'crystal');
+  assert.equal(DOCK_PANEL_PRESETS[0].label, 'Liquid Glass');
 
-  for (const g of groupIds) {
-    const members = DOCK_PANEL_PRESETS.filter((p) => p.group === g);
-    assert.ok(members.length >= 3, `expected >=3 presets in group ${g}, got ${members.length}`);
-  }
-
-  // Exact geometry (1024x318 canvas, capsule 33, 51, 958x224, r=78) and zero PNG src dependency
+  // Exact geometry (1024x318 canvas, capsule 33, 51, 958x224, r=78) and zero PNG src dependency.
   assert.equal(DOCK_CANVAS_W, 1024);
   assert.equal(DOCK_CANVAS_H, 318);
   assert.equal(DOCK_ICON_SIZE, 500);
@@ -1299,30 +1296,20 @@ test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy ID
     assert.deepEqual(preset.box, { x: 33, y: 51, w: 958, h: 224, r: 78 });
   }
 
-  // All 8 legacy preset IDs remain valid after sanitization
-  const legacyIds = [
-    'crystal',
-    'silverRim',
-    'smokyAcrylic',
-    'midnight',
-    'pearl',
-    'neon',
-    'aurora',
-    'titanium',
+  // Every previously offered material (including Obsidian) migrates to the one Liquid Glass surface.
+  const retiredIds = [
+    'crystal', 'silverRim', 'smokyAcrylic', 'midnight', 'pearl', 'neon',
+    'aurora', 'titanium', 'iosFrost', 'iosDarkGlass', 'oneUiClean',
+    'oneUiDark', 'xiaomiCrystal',
   ] as const;
-  for (const id of legacyIds) {
+  for (const id of retiredIds) {
     const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
-    assert.equal(sanitized.barStyle.panelId, id);
+    assert.equal(sanitized.barStyle.bgMode, 'panel');
+    assert.equal(sanitized.barStyle.panelId, 'crystal');
+    assert.equal(sanitized.barStyle.centerBandEnabled, false);
   }
 
-  // All 5 new preset IDs are also accepted
-  const newIds = ['iosFrost', 'iosDarkGlass', 'oneUiClean', 'oneUiDark', 'xiaomiCrystal'] as const;
-  for (const id of newIds) {
-    const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
-    assert.equal(sanitized.barStyle.panelId, id);
-  }
-
-  // buildHarmonizedDockSettings with syncIcon=true updates both bar and icon without touching size/bg/overlay
+  // Harmonizing an icon with the Dock Bar selects Liquid Glass but preserves user data and overlays.
   const base = sanitizeDockSettings({
     iconSize: 384,
     bgPreset: 'sunset',
@@ -1334,22 +1321,22 @@ test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy ID
       solidColor: '#111111',
     },
   });
-
-  const synced = buildHarmonizedDockSettings(base, 'oneUiClean', true);
+  const synced = buildHarmonizedDockSettings(base, 'crystal', true);
   assert.equal(synced.barStyle.bgMode, 'panel');
-  assert.equal(synced.barStyle.panelId, 'oneUiClean');
+  assert.equal(synced.barStyle.panelId, 'crystal');
   assert.equal(synced.iconSize, 384);
   assert.equal(synced.bgPreset, base.bgPreset);
   assert.equal(synced.iconStyle.overlayScale, 135);
   assert.equal(synced.iconStyle.overlayX, 12);
   assert.equal(synced.iconStyle.overlayY, -8);
-  const oneUiPreset = DOCK_PANEL_PRESETS.find((p) => p.id === 'oneUiClean')!;
-  assert.equal(synced.iconStyle.solidColor, oneUiPreset.harmony.icon.solidColor);
-  assert.equal(synced.iconStyle.shape, oneUiPreset.harmony.icon.shape);
+  const preset = DOCK_PANEL_PRESETS[0];
+  assert.equal(synced.iconStyle.solidColor, preset.harmony.icon.solidColor);
+  assert.equal(synced.iconStyle.shape, preset.harmony.icon.shape);
 
-  // buildHarmonizedDockSettings with syncIcon=false leaves iconStyle untouched
+  // Any retired preset id safely falls back to Liquid Glass when harmonized.
   const unsynced = buildHarmonizedDockSettings(base, 'neon', false);
-  assert.equal(unsynced.barStyle.panelId, 'neon');
+  assert.equal(unsynced.barStyle.bgMode, 'panel');
+  assert.equal(unsynced.barStyle.panelId, 'crystal');
   assert.deepEqual(unsynced.iconStyle, base.iconStyle);
 });
 
@@ -1494,7 +1481,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     },
   });
 
-  assert.equal(fromIcon.barStyle.bgMode, 'live');
+  assert.equal(fromIcon.barStyle.bgMode, 'panel');
   assert.equal(fromIcon.barStyle.capsuleRadius, 112);
   assert.equal(fromIcon.barStyle.solidColor, '#192837');
   assert.equal(fromIcon.barStyle.solidDepth, false);
@@ -1529,7 +1516,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     showLiquidGlass: false,
     padding: 0,
   });
-  assert.equal(darkSquircle.barStyle.bgMode, 'solid');
+  assert.equal(darkSquircle.barStyle.bgMode, 'panel');
   assert.equal(darkSquircle.barStyle.solidColor, '#1b1c1f');
   assert.equal(darkSquircle.barStyle.solidDepth, true);
   assert.equal(darkSquircle.barStyle.rimGloss, 75);
@@ -1540,7 +1527,6 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
 
   // Idempotency (no cyclic drift when mirroring back)
   const roundTrip = syncBarPatchToDockSettings(darkSquircle, {
-    bgMode: darkSquircle.barStyle.bgMode,
     capsuleRadius: darkSquircle.barStyle.capsuleRadius,
     solidColor: darkSquircle.barStyle.solidColor,
     solidDepth: darkSquircle.barStyle.solidDepth,
@@ -1551,7 +1537,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
   assert.deepEqual(roundTrip.iconStyle, darkSquircle.iconStyle);
 });
 
-test('Dock Bar <-> Icon sync protects user photos, overlays, unique settings, and all 13 presets', () => {
+test('Dock Bar <-> Icon sync preserves unique settings while keeping Liquid Glass only', () => {
   const base = sanitizeDockSettings({
     iconSize: 500,
     barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'glass' },
@@ -1564,15 +1550,17 @@ test('Dock Bar <-> Icon sync protects user photos, overlays, unique settings, an
     },
   });
 
-  // Switching bar to photo mode does NOT overwrite icon bgMode
+  // Legacy attempts to switch the Dock Bar to a photo material remain Liquid Glass.
   const barPhoto = syncBarPatchToDockSettings(base, { bgMode: 'photo' });
-  assert.equal(barPhoto.barStyle.bgMode, 'photo');
+  assert.equal(barPhoto.barStyle.bgMode, 'panel');
+  assert.equal(barPhoto.barStyle.panelId, 'crystal');
   assert.equal(barPhoto.iconStyle.bgMode, 'solid');
 
-  // Switching icon to photo mode does NOT overwrite bar bgMode
+  // Icon photos remain available independently and never replace the Dock Bar material.
   const iconPhoto = syncIconPatchToDockSettings(base, { bgMode: 'photo' });
   assert.equal(iconPhoto.iconStyle.bgMode, 'photo');
-  assert.equal(iconPhoto.barStyle.bgMode, 'glass');
+  assert.equal(iconPhoto.barStyle.bgMode, 'panel');
+  assert.equal(iconPhoto.barStyle.panelId, 'crystal');
 
   // Dragging bar photo leaves iconStyle reference untouched
   const draggedBar = syncBarPatchToDockSettings(base, { bgPhotoX: 30, bgPhotoY: -15, bgPhotoZoom: 150 });
@@ -1588,7 +1576,7 @@ test('Dock Bar <-> Icon sync protects user photos, overlays, unique settings, an
   });
   assert.equal(draggedIcon.barStyle, base.barStyle);
 
-  // All 13 presets auto-harmonize via buildHarmonizedDockSettings (default syncIcon=true) and preserve overlays
+  // The one remaining Liquid Glass preset harmonizes and preserves overlays
   for (const preset of DOCK_PANEL_PRESETS) {
     const applied = buildHarmonizedDockSettings(base, preset.id);
     assert.equal(applied.barStyle.bgMode, 'panel');
