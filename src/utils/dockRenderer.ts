@@ -1491,7 +1491,6 @@ function drawLiquidGlassSurface(
   y: number,
   w: number,
   h: number,
-  radius: number,
   density: number,
   highlightStrength: number,
   profileId: DockPanelPresetId
@@ -1565,11 +1564,9 @@ export function renderProceduralDockPanel(params: {
   rimGloss?: number;
   tintEnabled?: boolean;
   tintColor?: string;
-  extraBorder?: boolean;
   density?: number;
   highlightStrength?: number;
   glassEdge?: number;
-  highQuality?: boolean;
 }): void {
   const {
     ctx,
@@ -1605,7 +1602,6 @@ export function renderProceduralDockPanel(params: {
     boxY,
     boxW,
     boxH,
-    r,
     density,
     rimGloss,
     panelId
@@ -1642,30 +1638,19 @@ export function renderProceduralDockPanel(params: {
   ctx.restore();
 }
 
-function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings, phase: 'shadow' | 'glow'): void {
+function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings): void {
   const x = DOCK_CAPSULE_X;
   const y = DOCK_CAPSULE_Y;
   const w = DOCK_CAPSULE_W;
   const h = DOCK_CAPSULE_H;
   const radius = clamp(barStyle.capsuleRadius, 0, 112);
   const shadow = clamp(barStyle.shadowDepth, 0, 100) / 100;
-  const glow = clamp(barStyle.glowIntensity, 0, 100) / 100;
-  if (phase === 'shadow' && shadow > 0) {
+  if (shadow > 0) {
     ctx.save();
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.12 + shadow * 0.38).toFixed(3)})`;
     ctx.shadowBlur = 2 + (clamp(barStyle.shadowSoftness, 0, 100) / 100) * 34;
     ctx.shadowOffsetY = 2 + shadow * 8;
     ctx.fillStyle = 'rgba(0,0,0,0.018)';
-    traceDockRoundRectPath(ctx, x, y, w, h, radius);
-    ctx.fill();
-    ctx.restore();
-  }
-  if (phase === 'glow' && glow > 0) {
-    const tint = hexToRgb(barStyle.glowColor || (barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff'));
-    ctx.save();
-    ctx.shadowColor = `rgba(${tint.r},${tint.g},${tint.b},${(glow * 0.78).toFixed(3)})`;
-    ctx.shadowBlur = 4 + glow * 34;
-    ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},${(0.02 + glow * 0.055).toFixed(3)})`;
     traceDockRoundRectPath(ctx, x, y, w, h, radius);
     ctx.fill();
     ctx.restore();
@@ -1717,7 +1702,7 @@ export function renderDockBarCanvas(params: {
   drawCtx.save();
   drawCtx.imageSmoothingEnabled = true;
   drawCtx.imageSmoothingQuality = 'high';
-  drawDockAmbientEffects(drawCtx, barStyle, 'shadow');
+  drawDockAmbientEffects(drawCtx, barStyle);
 
   renderProceduralDockPanel({
     ctx: drawCtx,
