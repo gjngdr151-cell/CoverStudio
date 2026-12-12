@@ -12,6 +12,7 @@ on:
       - perf/reduce-ui-transparency-effects
       - fix/liquid-glass-banding-and-restore-launcher
       - fix/liquid-glass-alpha-banding-black-icon
+      - feature/liquid-glass-full-color-replacement
 
 permissions:
   contents: read
