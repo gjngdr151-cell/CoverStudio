@@ -1426,6 +1426,47 @@ export function renderDockBarCanvas(params: {
   ctx.restore();
 }
 
+/**
+ * Adds imperceptible 1-LSB dithering to translucent Liquid Glass pixels before
+ * PNG encoding. Canvas gradients are quantized to 8-bit channels; tint
+ * compositing can expose those steps as horizontal bands. Alpha is untouched.
+ */
+/**
+ * Breaks up 8-bit Canvas gradient quantization in tinted Liquid Glass exports.
+ * Uses zero-mean, spatially decorrelated RGB noise (±3 code values) while
+ * preserving alpha exactly. The previous ±1 LSB pass was too weak to affect
+ * visible horizontal quantization bands in large, low-contrast glass surfaces.
+ */
+function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || canvas.width === 0 || canvas.height === 0) return;
+  try {
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = image.data;
+    const width = image.width;
+    const height = image.height;
+    const noiseAt = (x: number, y: number, seed: number): number => {
+      let value = Math.imul(x + seed * 17, 0x45d9f3b) ^ Math.imul(y + seed * 31, 0x119de1f3);
+      value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+      value ^= value >>> 16;
+      const sample = value & 7;
+      return sample < 4 ? sample - 3 : sample - 4;
+    };
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 4;
+        if (data[i + 3] === 0) continue;
+        data[i] = Math.max(0, Math.min(255, data[i] + noiseAt(x, y, 1)));
+        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noiseAt(x, y, 7)));
+        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noiseAt(x, y, 13)));
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  } catch {
+    // Preserve the original render if pixel readback is unavailable.
+  }
+}
+
 export function renderDockOrIconCanvas(
   type: 'dock' | 'icon',
   settings: DockSettings,
@@ -1452,6 +1493,9 @@ export function renderDockOrIconCanvas(
       previewScale: 1,
       glassBackdropRenderedByCss: false,
     });
+    if ((settings.barStyle ?? DEFAULT_DOCK_BAR_STYLE).panelTintEnabled) {
+      applyLiquidGlassExportDither(canvas);
+    }
     return canvas;
   }
 
@@ -1462,6 +1506,9 @@ export function renderDockOrIconCanvas(
     barBgPhotoImg,
     highQuality: true,
   });
+  if ((settings.barStyle ?? DEFAULT_DOCK_BAR_STYLE).panelTintEnabled) {
+    applyLiquidGlassExportDither(canvas);
+  }
   return canvas;
 }
 
