@@ -1484,7 +1484,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     },
   });
 
-  assert.equal(fromIcon.barStyle.bgMode, 'live');
+  assert.equal(fromIcon.barStyle.bgMode, 'panel');
   assert.equal(fromIcon.barStyle.capsuleRadius, 112);
   assert.equal(fromIcon.barStyle.solidColor, '#192837');
   assert.equal(fromIcon.barStyle.solidDepth, false);
@@ -1519,7 +1519,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     showLiquidGlass: false,
     padding: 0,
   });
-  assert.equal(darkSquircle.barStyle.bgMode, 'solid');
+  assert.equal(darkSquircle.barStyle.bgMode, 'panel');
   assert.equal(darkSquircle.barStyle.solidColor, '#1b1c1f');
   assert.equal(darkSquircle.barStyle.solidDepth, true);
   assert.equal(darkSquircle.barStyle.rimGloss, 75);
@@ -1554,9 +1554,9 @@ test('Dock Bar <-> Icon sync protects independent settings and preserves legacy 
     },
   });
 
-  // Switching bar to photo mode does NOT overwrite icon bgMode
+  // Legacy photo-mode writes are ignored; the Dock remains Liquid Glass.
   const barPhoto = syncBarPatchToDockSettings(base, { bgMode: 'photo' });
-  assert.equal(barPhoto.barStyle.bgMode, 'photo');
+  assert.equal(barPhoto.barStyle.bgMode, 'panel');
   assert.equal(barPhoto.iconStyle.bgMode, 'solid');
 
   // Switching icon to photo mode does NOT overwrite bar bgMode
