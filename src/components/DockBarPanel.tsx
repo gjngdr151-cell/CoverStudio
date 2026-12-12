@@ -34,7 +34,6 @@ export function DockBarPanel({ settings, onCommitSettings, onCommitBarStyle, onR
   const chooseProfile = (id: DockPanelPresetId) => onCommitBarStyle({
     bgMode: 'panel',
     panelId: id,
-    showLiquidGlass: true,
   });
 
   return (
