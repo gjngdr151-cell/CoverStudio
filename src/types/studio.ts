@@ -245,6 +245,7 @@ export interface DockBarStyleSettings {
   barOpacity: number;
   panelTintEnabled: boolean;
   panelTintColor: string;
+  panelTintMode: 'tint' | 'replace';
   panelExtraBorder: boolean;
   capsuleRadius: number;
   rimGloss: number;
