@@ -800,8 +800,13 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   capsuleRadius: DOCK_CAPSULE_RADIUS,
   rimGloss: 0,
   reflectionStrength: 62,
+  reflectionAngle: 318,
+  reflectionWidth: 42,
+  surfaceRoughness: 18,
   glowIntensity: 0,
+  glowColor: '#9bdcff',
   shadowDepth: 42,
+  shadowSoftness: 68,
   solidColor: '#1b1c1f',
   solidDepth: true,
   referenceGradient: {
@@ -1089,8 +1094,13 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
     capsuleRadius: clampInt(obj.capsuleRadius, 0, 112, DEFAULT_DOCK_BAR_STYLE.capsuleRadius),
     rimGloss: clampInt(obj.rimGloss, 0, 100, DEFAULT_DOCK_BAR_STYLE.rimGloss),
     reflectionStrength: clampInt(obj.reflectionStrength, 0, 100, DEFAULT_DOCK_BAR_STYLE.reflectionStrength),
+    reflectionAngle: clampInt(obj.reflectionAngle, 0, 360, DEFAULT_DOCK_BAR_STYLE.reflectionAngle),
+    reflectionWidth: clampInt(obj.reflectionWidth, 10, 100, DEFAULT_DOCK_BAR_STYLE.reflectionWidth),
+    surfaceRoughness: clampInt(obj.surfaceRoughness, 0, 100, DEFAULT_DOCK_BAR_STYLE.surfaceRoughness),
     glowIntensity: clampInt(obj.glowIntensity, 0, 100, DEFAULT_DOCK_BAR_STYLE.glowIntensity),
+    glowColor: typeof obj.glowColor === 'string' && HEX_COLOR_RE.test(obj.glowColor) ? obj.glowColor : DEFAULT_DOCK_BAR_STYLE.glowColor,
     shadowDepth: clampInt(obj.shadowDepth, 0, 100, DEFAULT_DOCK_BAR_STYLE.shadowDepth),
+    shadowSoftness: clampInt(obj.shadowSoftness, 0, 100, DEFAULT_DOCK_BAR_STYLE.shadowSoftness),
     solidColor:
       typeof obj.solidColor === 'string' && HEX_COLOR_RE.test(obj.solidColor)
         ? obj.solidColor
@@ -1589,6 +1599,10 @@ export function renderProceduralDockPanel(params: {
   tintColor?: string;
   extraBorder?: boolean;
   reflectionStrength?: number;
+  reflectionAngle?: number;
+  reflectionWidth?: number;
+  surfaceRoughness?: number;
+  density?: number;
   highQuality?: boolean;
 }): void {
   const {
@@ -1605,12 +1619,16 @@ export function renderProceduralDockPanel(params: {
     tintColor = '#ffffff',
     extraBorder = false,
     reflectionStrength = 0,
+    reflectionAngle = 318,
+    reflectionWidth = 42,
+    surfaceRoughness = 18,
+    density = 60,
     highQuality = true,
   } = params;
   const r = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
   const scale = boxW / DOCK_CAPSULE_W;
   const op = clamp(opacityPct, 30, 200) / 100;
-  const baseAlpha = Math.min(1, op);
+  const baseAlpha = Math.min(1, op) * (0.55 + clamp(density, 0, 100) / 100 * 0.45);
   const boost = op > 1 ? Math.min(0.45, (op - 1) * 0.45) : 0;
   const lw = Math.max(0.9, rimWidth * scale);
 
@@ -1943,14 +1961,28 @@ export function renderProceduralDockPanel(params: {
   // Tunable optical reflection sweep, clipped to the panel silhouette.
   if (reflectionStrength > 0) {
     const reflect = clamp(reflectionStrength / 100, 0, 1);
-    const sweep = ctx.createLinearGradient(boxX + boxW * 0.18, boxY + boxH, boxX + boxW * 0.76, boxY);
+    const angle = (reflectionAngle * Math.PI) / 180;
+    const span = Math.hypot(boxW, boxH) * 0.62;
+    const cx = boxX + boxW * 0.5;
+    const cy = boxY + boxH * 0.5;
+    const dx = Math.cos(angle) * span;
+    const dy = Math.sin(angle) * span;
+    const sweep = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+    const half = clamp(reflectionWidth / 100, 0.1, 1) * 0.22;
     sweep.addColorStop(0, 'rgba(255,255,255,0)');
-    sweep.addColorStop(0.42, `rgba(255,255,255,${(0.05 * reflect).toFixed(3)})`);
-    sweep.addColorStop(0.52, `rgba(255,255,255,${(0.24 * reflect).toFixed(3)})`);
-    sweep.addColorStop(0.62, `rgba(255,255,255,${(0.04 * reflect).toFixed(3)})`);
+    sweep.addColorStop(Math.max(0.05, 0.5 - half), 'rgba(255,255,255,0)');
+    sweep.addColorStop(0.5, `rgba(255,255,255,${(0.34 * reflect).toFixed(3)})`);
+    sweep.addColorStop(Math.min(0.95, 0.5 + half), 'rgba(255,255,255,0)');
     sweep.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sweep;
     ctx.fillRect(boxX, boxY, boxW, boxH);
+  }
+
+  // Material microstructure: a restrained deterministic grain gives frosted
+  // glass a tactile surface without random flicker between preview frames.
+  if (surfaceRoughness > 0) {
+    const grainAlpha = (clamp(surfaceRoughness, 0, 100) / 100) * 0.075;
+    drawDeterministicFrostTexture(ctx, boxX, boxY, boxW, boxH, grainAlpha, highQuality ? 5 : 10);
   }
 
   // Optional user rim gloss slider
@@ -2035,7 +2067,7 @@ export function renderProceduralDockPanel(params: {
   ctx.restore();
 }
 
-function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings): void {
+function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBarStyleSettings, phase: 'shadow' | 'glow'): void {
   const x = DOCK_CAPSULE_X;
   const y = DOCK_CAPSULE_Y;
   const w = DOCK_CAPSULE_W;
@@ -2043,22 +2075,22 @@ function drawDockAmbientEffects(ctx: CanvasRenderingContext2D, barStyle: DockBar
   const radius = clamp(barStyle.capsuleRadius, 0, 112);
   const shadow = clamp(barStyle.shadowDepth, 0, 100) / 100;
   const glow = clamp(barStyle.glowIntensity, 0, 100) / 100;
-  if (shadow > 0) {
+  if (phase === 'shadow' && shadow > 0) {
     ctx.save();
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.12 + shadow * 0.38).toFixed(3)})`;
-    ctx.shadowBlur = 4 + shadow * 25;
+    ctx.shadowBlur = 2 + (clamp(barStyle.shadowSoftness, 0, 100) / 100) * 34;
     ctx.shadowOffsetY = 2 + shadow * 8;
-    ctx.fillStyle = 'rgba(0,0,0,0.015)';
+    ctx.fillStyle = 'rgba(0,0,0,0.018)';
     traceDockRoundRectPath(ctx, x, y, w, h, radius);
     ctx.fill();
     ctx.restore();
   }
-  if (glow > 0) {
-    const tint = hexToRgb(barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff');
+  if (phase === 'glow' && glow > 0) {
+    const tint = hexToRgb(barStyle.glowColor || (barStyle.panelTintEnabled ? barStyle.panelTintColor : '#9bdcff'));
     ctx.save();
-    ctx.shadowColor = `rgba(${tint.r},${tint.g},${tint.b},${(glow * 0.72).toFixed(3)})`;
-    ctx.shadowBlur = 5 + glow * 30;
-    ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},${(0.015 + glow * 0.045).toFixed(3)})`;
+    ctx.shadowColor = `rgba(${tint.r},${tint.g},${tint.b},${(glow * 0.78).toFixed(3)})`;
+    ctx.shadowBlur = 4 + glow * 34;
+    ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},${(0.02 + glow * 0.055).toFixed(3)})`;
     traceDockRoundRectPath(ctx, x, y, w, h, radius);
     ctx.fill();
     ctx.restore();
@@ -2113,7 +2145,7 @@ export function renderDockBarCanvas(params: {
   drawCtx.save();
   drawCtx.imageSmoothingEnabled = true;
   drawCtx.imageSmoothingQuality = 'high';
-  drawDockAmbientEffects(drawCtx, barStyle);
+  drawDockAmbientEffects(drawCtx, barStyle, 'shadow');
 
   if (barStyle.bgMode === 'panel') {
     renderProceduralDockPanel({
@@ -2131,6 +2163,10 @@ export function renderDockBarCanvas(params: {
       tintColor: barStyle.panelTintColor,
       extraBorder: barStyle.panelExtraBorder,
       reflectionStrength: barStyle.reflectionStrength,
+      reflectionAngle: barStyle.reflectionAngle,
+      reflectionWidth: barStyle.reflectionWidth,
+      surfaceRoughness: barStyle.surfaceRoughness,
+      density: settings.density,
       highQuality,
     });
     drawCtx.restore();
@@ -2196,6 +2232,8 @@ export function renderDockBarCanvas(params: {
     drawCtx.restore();
     drawCtx.restore();
   }
+
+  drawDockAmbientEffects(drawCtx, barStyle, 'glow');
 
   if (workCanvas) {
     try {
