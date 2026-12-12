@@ -1289,18 +1289,19 @@ export function renderProceduralDockPanel(params: {
   highlight?: number;
   tintEnabled?: boolean;
   tintColor?: string;
+  tintMode?: 'tint' | 'replace';
   extraBorder?: boolean;
   highQuality?: boolean;
 }): void {
   const {
     ctx, boxX, boxY, boxW, boxH, radius, opacityPct, rimWidth,
     rimGloss = 0, highlight = 78, tintEnabled = false,
-    tintColor = '#ffffff', extraBorder = false,
+    tintColor = '#ffffff', tintMode = 'tint', extraBorder = false,
   } = params;
   renderLiquidGlassSurface({
     ctx, x: boxX, y: boxY, w: boxW, h: boxH,
     opacityPct, rimWidth, rimGloss, highlight,
-    tintEnabled, tintColor, extraBorder,
+    tintEnabled, tintColor, tintMode, extraBorder,
     tracePath: (target, x, y, w, h) =>
       traceDockRoundRectPath(target, x, y, w, h, Math.max(0, Math.min(radius, Math.min(w, h) / 2))),
   });
