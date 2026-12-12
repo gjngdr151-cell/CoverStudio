@@ -788,8 +788,8 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   bgPhotoBlur: 0,
   bgPhotoBrightness: 100,
   showLiquidGlass: true,
-  glassEdge: 72,
-  glassWave: 38,
+  glassEdge: 58,
+  glassWave: 0,
 };
 
 export const DEFAULT_DOCK_SETTINGS: DockSettings = {
@@ -1458,39 +1458,6 @@ function createDockBackdropCanvas(
   return bgCanvas;
 }
 
-function drawDockRimGloss(
-  ctx: CanvasRenderingContext2D,
-  boxX: number,
-  boxY: number,
-  boxW: number,
-  boxH: number,
-  _radius: number,
-  rimGloss: number
-): void {
-  if (rimGloss <= 0) return;
-  const gloss = clamp(rimGloss / 100, 0, 1);
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-
-  // A single broad reflection field. No streaks, scan lines or grain.
-  const highlight = ctx.createRadialGradient(
-    boxX + boxW * 0.34,
-    boxY + boxH * 0.08,
-    boxH * 0.015,
-    boxX + boxW * 0.34,
-    boxY + boxH * 0.08,
-    boxW * 0.70
-  );
-  highlight.addColorStop(0, `rgba(255,255,255,${(0.25 * gloss).toFixed(3)})`);
-  highlight.addColorStop(0.42, `rgba(255,255,255,${(0.10 * gloss).toFixed(3)})`);
-  highlight.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = highlight;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
-
-  ctx.restore();
-}
-
-
 type LiquidGlassPalette = {
   tint: string;
   shade: string;
@@ -1635,7 +1602,7 @@ export function renderProceduralDockPanel(params: {
   const r = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
   const op = clamp(opacityPct, 30, 200) / 100;
   const tone = clamp(density / 100, 0, 1);
-  const baseAlpha = clamp(op, 0.3, 1.2) * (0.34 + tone * 0.34);
+  const baseAlpha = clamp(op, 0.3, 1.2) * (0.46 + tone * 0.30);
   const lineWidth = clamp(rimWidth, 0.5, 2.8);
 
   ctx.save();
