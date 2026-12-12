@@ -398,6 +398,7 @@ export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
   panelOpacity: 100,
   panelTintEnabled: false,
   panelTintColor: '#ffffff',
+  panelTintMode: 'tint',
   panelExtraBorder: false,
   capsuleRadius: DOCK_CAPSULE_RADIUS,
   rimGloss: 0,
@@ -680,6 +681,7 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
       typeof obj.panelTintColor === 'string' && HEX_COLOR_RE.test(obj.panelTintColor)
         ? obj.panelTintColor
         : DEFAULT_DOCK_BAR_STYLE.panelTintColor,
+    panelTintMode: obj.panelTintMode === 'replace' ? 'replace' : 'tint',
     panelExtraBorder:
       typeof obj.panelExtraBorder === 'boolean'
         ? obj.panelExtraBorder
@@ -947,6 +949,7 @@ export function renderDockIconCanvas(params: {
       highlight: settings.highlight,
       tintEnabled: barStyle.panelTintEnabled,
       tintColor: barStyle.panelTintColor,
+      tintMode: barStyle.panelTintMode,
       extraBorder: barStyle.panelExtraBorder,
       tracePath: traceShape,
     });
@@ -1108,12 +1111,13 @@ function renderLiquidGlassSurface(params: {
   highlight: number;
   tintEnabled: boolean;
   tintColor: string;
+  tintMode?: 'tint' | 'replace';
   extraBorder: boolean;
   tracePath: LiquidGlassTracePath;
 }): void {
   const {
     ctx, x, y, w, h, opacityPct, rimWidth, rimGloss, highlight,
-    tintEnabled, tintColor, extraBorder, tracePath,
+    tintEnabled, tintColor, tintMode = 'tint', extraBorder, tracePath,
   } = params;
   const opacity = clamp(opacityPct, 30, 200) / 100;
   const boost = Math.max(0, Math.min(0.24, opacity - 1));
@@ -1137,6 +1141,16 @@ function renderLiquidGlassSurface(params: {
   ctx.fillStyle = body;
   ctx.fillRect(x, y, w, h);
 
+  // Full replacement recolors the glass base with multiply, preserving its luminance texture.
+  if (tintEnabled && tintColor && tintMode === 'replace') {
+    const tint = hexToRgb(tintColor);
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(${tint.r},${tint.g},${tint.b})`;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  }
+
   const topReflection = ctx.createRadialGradient(
     x + w * 0.5, y + h * 0.02, h * 0.02,
     x + w * 0.5, y + h * 0.05, w * 0.62
@@ -1154,7 +1168,8 @@ function renderLiquidGlassSurface(params: {
   ctx.fillStyle = lowerBounce;
   ctx.fillRect(x, y + h * 0.68, w, h * 0.32);
 
-  if (tintEnabled && tintColor) {
+  // The original gentle overlay tint remains unchanged as a separate mode.
+  if (tintEnabled && tintColor && tintMode === 'tint') {
     const tint = hexToRgb(tintColor);
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
@@ -1346,6 +1361,7 @@ export function renderDockBarCanvas(params: {
       highlight: settings.highlight,
       tintEnabled: barStyle.panelTintEnabled,
       tintColor: barStyle.panelTintColor,
+      tintMode: barStyle.panelTintMode,
       extraBorder: barStyle.panelExtraBorder,
       highQuality,
     });
