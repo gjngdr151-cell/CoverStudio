@@ -88,8 +88,7 @@ export function DockBarPanel({
     });
     onCommitBarStyle({
       bgMode: 'panel',
-      panelId: id,
-      capsuleRadius: h.capsuleRadius,
+      panelId: 'crystal',
     });
   };
 
@@ -140,12 +139,6 @@ export function DockBarPanel({
             <RangeSlider id="dock-material-opacity" label="Плотность Liquid Glass"
               value={barStyle.panelOpacity} min={30} max={200} unit="%"
               onChange={(v) => onCommitBarStyle({ panelOpacity: v })} />
-            <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer">
-              <input type="checkbox" checked={barStyle.centerBandEnabled}
-                onChange={(e) => onCommitBarStyle({ centerBandEnabled: e.target.checked })}
-                className="w-4 h-4 accent-[var(--cs-accent)]" />
-              <span>Показывать полосу по центру</span>
-            </label>
             <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer">
               <input type="checkbox" checked={barStyle.panelTintEnabled}
                 onChange={(e) => onCommitBarStyle({ panelTintEnabled: e.target.checked })}
