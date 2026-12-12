@@ -1443,7 +1443,8 @@ function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
       let value = Math.imul(x + seed, 0x45d9f3b) ^ Math.imul(y + seed * 3, 0x119de1f3);
       value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
       value ^= value >>> 16;
-      return (value & 3) - 1;
+      const sample = value & 3;
+      return sample === 0 ? -1 : sample === 3 ? 1 : 0;
     };
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
