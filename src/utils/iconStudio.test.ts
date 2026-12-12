@@ -1059,7 +1059,7 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
   }
 
   // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded
-  for (const kind of ['squircle', 'ios', 'circle', 'rounded'] as const) {
+  for (const kind of ['squircle', 'ios', 'circle', 'rounded', 'oneuiClassic'] as const) {
     const cmds = getNormalizedIconCommands(kind, 28);
     type Seg = { p0: [number, number]; p1: [number, number]; p2: [number, number]; p3: [number, number] };
     const segs: Seg[] = [];
