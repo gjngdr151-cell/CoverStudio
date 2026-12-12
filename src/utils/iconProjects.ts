@@ -65,7 +65,7 @@ const VALID_PLATE_FILL_MODES = new Set<IconPlateFillMode>(['solid', 'gradient'])
 const VALID_PLATE_GRADIENT_TYPES = new Set<IconPlateGradientType>(['linear', 'radial']);
 const VALID_PLATE_MATERIALS = new Set<IconPlateMaterial>(['matte', 'glossy', 'volume', 'glass', 'metallic', 'neon']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
-const VALID_STYLES = new Set<IconOverlayStyle>(['none', 'bevel', 'enamel', 'clay', 'glass', 'neon', 'acrylic', 'acrylicGlass']);
+const VALID_STYLES = new Set<IconOverlayStyle>(['none', 'bevel', 'enamel', 'clay', 'glass', 'neon', 'acrylic', 'acrylicGlass', 'lens']);
 const VALID_BLENDS = new Set<IconOverlayBlend>(['source-over', 'screen', 'multiply', 'overlay']);
 const VALID_BACKDROPS = new Set<StageBackdrop>(['checker', 'dark', 'light']);
 const VALID_GRADIENT_STYLES = new Set<LiveGradientStyleId>(LIVE_GRADIENT_PRESETS.map((p) => p.id));
