@@ -11,6 +11,7 @@ on:
       - fix/icon-samsung-parity-cover-panel-motion
       - perf/reduce-ui-transparency-effects
       - fix/liquid-glass-banding-and-restore-launcher
+      - fix/liquid-glass-alpha-banding-black-icon
 
 permissions:
   contents: read
