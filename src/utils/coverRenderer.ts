@@ -1622,7 +1622,7 @@ export function exportCoverDataUrl(params: {
 
     const q = clamp(params.quality / 100, 0.6, 1);
     const dataUrl = params.format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, q);
-    const actualMime = /^data:(image\\/[a-z0-9.+-]+);base64,/i.exec(dataUrl)?.[1]?.toLowerCase();
+    const actualMime = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(dataUrl)?.[1]?.toLowerCase();
     if (!actualMime || !dataUrl.includes(',')) {
       throw new Error('Браузер не смог сформировать изображение для экспорта.');
     }
