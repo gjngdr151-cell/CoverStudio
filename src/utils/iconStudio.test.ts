@@ -55,6 +55,7 @@ import {
   resolveLiquidGlassShapeParams,
   createIconSolidFillStyle,
   resolveProceduralPlate,
+  applyOverlayRelief,
 } from './iconRenderer';
 import {
   DOCK_ASSETS_STORE_NAME,
@@ -1275,3 +1276,43 @@ test('plateMatchShape=false frees plate contour from outer shape mask while plat
 
 
 
+
+
+test('recessed luminous acrylic style enhances color and edge while preserving source alpha', () => {
+  const w = 32;
+  const h = 32;
+  const source = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 15.5;
+      const dy = y - 15.5;
+      const inside = dx * dx + dy * dy <= 13 * 13;
+      const p = (y * w + x) * 4;
+      source[p] = 45;
+      source[p + 1] = 135;
+      source[p + 2] = 205;
+      source[p + 3] = inside ? 255 : 0;
+    }
+  }
+  const result = applyOverlayRelief(source, w, h, {
+    style: 'acrylic',
+    depth: 72,
+    gloss: 78,
+    lightAngle: 35,
+  });
+  for (let i = 0; i < w * h; i++) {
+    assert.equal(result[i * 4 + 3], source[i * 4 + 3], 'alpha silhouette must remain unchanged');
+  }
+  const center = (15 * w + 15) * 4;
+  const edge = (15 * w + 3) * 4;
+  assert.notDeepEqual(
+    Array.from(result.slice(center, center + 3)),
+    Array.from(source.slice(center, center + 3)),
+    'the original color should receive a subtle vibrancy adjustment'
+  );
+  assert.notDeepEqual(
+    Array.from(result.slice(edge, edge + 3)),
+    Array.from(source.slice(edge, edge + 3)),
+    'the silhouette edge should receive the inset/glow treatment'
+  );
+});

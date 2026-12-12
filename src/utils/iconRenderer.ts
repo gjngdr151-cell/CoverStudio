@@ -255,6 +255,7 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
   { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
+  { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -783,6 +784,43 @@ export function applyOverlayRelief(
         r = r * baseDim + (nr - r * baseDim) * glowAmt + (1 - nr) * coreAmt;
         g = g * baseDim + (ng - g * baseDim) * glowAmt + (1 - ng) * coreAmt;
         b = b * baseDim + (nb - b * baseDim) * glowAmt + (1 - nb) * coreAmt;
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'acrylic') {
+        // Recessed luminous acrylic: preserve source hue and alpha while shaping
+        // only a narrow band derived from the object's own alpha silhouette.
+        const sat = 1.16;
+        r = clamp(lum + (r - lum) * sat, 0, 1);
+        g = clamp(lum + (g - lum) * sat, 0, 1);
+        b = clamp(lum + (b - lum) * sat, 0, 1);
+        r = clamp((r - 0.5) * 1.045 + 0.5, 0, 1);
+        g = clamp((g - 0.5) * 1.045 + 0.5, 0, 1);
+        b = clamp((b - 0.5) * 1.045 + 0.5, 0, 1);
+
+        const edgeWidth = Math.max(1.2, minDim * 0.022);
+        const edge = Math.max(0, 1 - d / edgeWidth);
+        const edgeSoft = Math.exp(-Math.pow(d / Math.max(1, minDim * 0.018), 2));
+        const glowBand = Math.exp(-Math.pow((t - 0.16) / 0.17, 2));
+        const directionalShade = Math.max(0, -nDotL) * (0.16 + depth * 0.18);
+        const insetShade = edge * (0.22 + depth * 0.18 + directionalShade);
+        const innerGlow = glowBand * gloss * (0.22 + depth * 0.24);
+        const edgeLight = edgeSoft * gloss * 0.12;
+
+        r *= 1 - insetShade;
+        g *= 1 - insetShade;
+        b *= 1 - insetShade;
+        r += (1 - r) * Math.min(0.52, innerGlow + edgeLight);
+        g += (1 - g) * Math.min(0.52, innerGlow + edgeLight);
+        b += (1 - b) * Math.min(0.52, innerGlow + edgeLight);
+
+        // Slight color-preserving lift at the acrylic rim; never alter alpha.
+        const warmSpec = Math.max(0, nDotL) * glowBand * gloss * 0.12;
+        r += (1 - r) * warmSpec;
+        g += (1 - g) * warmSpec;
+        b += (1 - b) * warmSpec;
+
         out[p] = byteClamp(r * 255);
         out[p + 1] = byteClamp(g * 255);
         out[p + 2] = byteClamp(b * 255);
@@ -1777,6 +1815,15 @@ export function drawIconOverlayLayer(
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
+  }
+  if (settings.overlayStyle === 'acrylic') {
+    const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
+    ctx.shadowColor = settings.overlayShadow > 0
+      ? 'rgba(125, 205, 255, 0.24)'
+      : 'rgba(145, 220, 255, 0.22)';
+    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, haloBlur);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
   }
   const source = resolveProcessedOverlay(
     overlayImg,
