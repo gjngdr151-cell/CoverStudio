@@ -517,7 +517,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(bigIconName, 'icon-500x500-liquid-18p-3b.png');
   assert.equal(glassDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
   assert.equal(glassIconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-liquid-18p-3b.png`);
-  assert.equal(styledIconName, 'icon-256x256-liquid-18p-3b.png');
+  assert.equal(styledIconName, 'icon-256x256-live-squircle.png');
 
   // Independent barOpacity & iconOpacity sanitization and non-coupling
   const opacitySanitized = sanitizeDockSettings({
