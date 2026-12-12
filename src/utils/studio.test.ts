@@ -492,9 +492,8 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'auto');
   }
   assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'panel');
-  assert.equal(DEFAULT_DOCK_BAR_STYLE.centerBandEnabled, false);
   assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
-  assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'solid');
+  assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'glass');
   assert.equal(DEFAULT_DOCK_ICON_STYLE.iconOpacity, 100);
 
   const dockName = getDockExportFilename('dock', DEFAULT_DOCK_SETTINGS);
@@ -514,11 +513,11 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, bgMode: 'live', shape: 'squircle' },
   });
   assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-panel-crystal.png`);
-  assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-solid-ios.png`);
-  assert.equal(bigIconName, 'icon-500x500-solid-ios.png');
+  assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-liquid-18p-3b.png`);
+  assert.equal(bigIconName, 'icon-500x500-liquid-18p-3b.png');
   assert.equal(glassDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
   assert.equal(glassIconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-liquid-18p-3b.png`);
-  assert.equal(styledIconName, 'icon-256x256-live-squircle.png');
+  assert.equal(styledIconName, 'icon-256x256-liquid-18p-3b.png');
 
   // Independent barOpacity & iconOpacity sanitization and non-coupling
   const opacitySanitized = sanitizeDockSettings({
@@ -548,7 +547,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   });
   assert.equal(legacyMaterialPatch.barStyle.bgMode, 'panel');
   assert.equal(legacyMaterialPatch.barStyle.panelId, 'crystal');
-  assert.equal(legacyMaterialPatch.barStyle.centerBandEnabled, false);
+  assert.equal((legacyMaterialPatch.barStyle as unknown as Record<string, unknown>).centerBandEnabled, undefined);
 
   const iconOnly = syncIconPatchToDockSettings(barOnly, { iconOpacity: 0 });
   assert.equal(iconOnly.iconStyle.iconOpacity, 0);
@@ -582,6 +581,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   });
   assert.equal(styledSanitized.iconStyle.shape, 'circle');
   assert.equal(styledSanitized.iconStyle.bgMode, 'glass');
+  assert.equal(styledSanitized.iconStyle.backgroundOpacity, DEFAULT_DOCK_BAR_STYLE.panelOpacity);
   assert.equal(styledSanitized.iconStyle.padding, 16);
   assert.equal(styledSanitized.iconStyle.solidColor, '#123456');
   assert.equal(styledSanitized.iconStyle.rimGloss, 100);
@@ -633,6 +633,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   });
   assert.equal(legacyMidnight.barStyle.bgMode, 'panel');
   assert.equal(legacyMidnight.barStyle.panelId, 'crystal');
+  assert.equal(legacyMidnight.iconStyle.bgMode, 'glass');
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
@@ -1303,7 +1304,7 @@ test('Stage 5: Dock Bar exposes only Liquid Glass and migrates every retired mat
     const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
     assert.equal(sanitized.barStyle.bgMode, 'panel');
     assert.equal(sanitized.barStyle.panelId, 'crystal');
-    assert.equal(sanitized.barStyle.centerBandEnabled, false);
+    assert.equal((sanitized.barStyle as unknown as Record<string, unknown>).centerBandEnabled, undefined);
   }
 
   // Harmonizing an icon with the Dock Bar selects Liquid Glass but preserves user data and overlays.
