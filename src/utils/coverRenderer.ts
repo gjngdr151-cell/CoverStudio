@@ -1605,8 +1605,9 @@ export function exportCoverDataUrl(params: {
   try {
     const mime =
       params.format === 'jpeg' ? 'image/jpeg' : params.format === 'webp' ? 'image/webp' : 'image/png';
-    const ext = params.format === 'jpeg' ? 'jpg' : params.format;
-
+    const requestedResolution = Number.isFinite(params.resolution)
+      ? clamp(Math.round(params.resolution), 500, 3000)
+      : 2000;
     renderCoverCanvas({
       canvas,
       item: params.item,
@@ -1615,15 +1616,21 @@ export function exportCoverDataUrl(params: {
       customLogoImg: params.customLogoImg,
       customFontFamily: params.customFontFamily,
       fastMode: false,
-      targetWidth: params.resolution,
+      targetWidth: requestedResolution,
       opaqueBackdrop: params.format === 'jpeg' ? (params.isLightTheme ? '#f4f5f8' : '#0b0c10') : null,
     });
 
     const q = clamp(params.quality / 100, 0.6, 1);
+    const dataUrl = params.format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, q);
+    const actualMime = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(dataUrl)?.[1]?.toLowerCase();
+    if (!actualMime || !dataUrl.includes(',')) {
+      throw new Error('Браузер не смог сформировать изображение для экспорта.');
+    }
+    const actualExt = actualMime === 'image/jpeg' ? 'jpg' : actualMime === 'image/webp' ? 'webp' : 'png';
     return {
-      dataUrl: params.format === 'png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, q),
-      mime,
-      ext,
+      dataUrl,
+      mime: actualMime,
+      ext: actualExt,
     };
   } finally {
     canvas.width = 0;

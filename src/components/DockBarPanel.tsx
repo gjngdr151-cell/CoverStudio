@@ -216,6 +216,25 @@ export function DockBarPanel({
             <RangeSlider id="dock-bar-rim" label="Блик по кромке / фаска"
               value={barStyle.rimGloss} min={0} max={100} unit="%"
               onChange={(v) => onCommitBarStyle({ rimGloss: v })} />
+            <RangeSlider id="dock-bar-reflection" label="Интенсивность отражений"
+              value={barStyle.reflectionStrength} min={0} max={100} unit="%"
+              onChange={(v) => onCommitBarStyle({ reflectionStrength: v })} />
+            <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[36px]">
+              <input type="checkbox" checked={barStyle.showLiquidGlass}
+                onChange={(e) => onCommitBarStyle({ showLiquidGlass: e.target.checked })}
+                className="w-4 h-4 accent-[var(--cs-accent)]" />
+              <span>Преломление и волна стекла</span>
+            </label>
+            {barStyle.showLiquidGlass && (
+              <div className="space-y-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-2.5">
+                <RangeSlider id="dock-bar-glass-edge" label="Преломление краёв"
+                  value={barStyle.glassEdge} min={0} max={100} unit="%"
+                  onChange={(v) => onCommitBarStyle({ glassEdge: v })} />
+                <RangeSlider id="dock-bar-glass-wave" label="Волна стекла"
+                  value={barStyle.glassWave} min={0} max={100} unit="%"
+                  onChange={(v) => onCommitBarStyle({ glassWave: v })} />
+              </div>
+            )}
             <RangeSlider id="dock-bar-glow" label="Внешнее свечение"
               value={barStyle.glowIntensity} min={0} max={100} unit="%"
               onChange={(v) => onCommitBarStyle({ glowIntensity: v })} />

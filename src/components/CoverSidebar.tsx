@@ -6,6 +6,7 @@ import {
   Bookmark,
   Check,
   Code2,
+  Crosshair,
   Copy,
   Download,
   FileUp,
@@ -1229,6 +1230,35 @@ export function CoverSidebar(props: CoverSidebarProps) {
               unit="%"
               onChange={(v) => onUpdateSettings({ lineSpacing: v })}
             />
+            <div className="pt-1 space-y-2">
+              <h4 className="text-xs font-semibold text-[var(--cs-text)]">Положение текста</h4>
+              <RangeSlider
+                id="txt-position-x"
+                label="По горизонтали"
+                value={settings.textOffsetX}
+                min={-220}
+                max={220}
+                unit="px"
+                onChange={(v) => onUpdateSettings({ textOffsetX: v })}
+              />
+              <RangeSlider
+                id="txt-position-y"
+                label="По вертикали"
+                value={settings.textOffsetY}
+                min={-220}
+                max={220}
+                unit="px"
+                onChange={(v) => onUpdateSettings({ textOffsetY: v })}
+              />
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ textOffsetX: 0, textOffsetY: 0 })}
+                className={`w-full min-h-[40px] ${BTN_SECONDARY}`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Выровнять по центру</span>
+              </button>
+            </div>
           </section>
 
           <section className="space-y-3">
