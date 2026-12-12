@@ -542,6 +542,14 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(barOnly.barStyle.barOpacity, 50);
   assert.equal(barOnly.iconStyle.iconOpacity, 100);
 
+  const legacyMaterialPatch = syncBarPatchToDockSettings(DEFAULT_DOCK_SETTINGS, {
+    bgMode: 'solid',
+    panelId: 'midnight',
+  });
+  assert.equal(legacyMaterialPatch.barStyle.bgMode, 'panel');
+  assert.equal(legacyMaterialPatch.barStyle.panelId, 'crystal');
+  assert.equal(legacyMaterialPatch.barStyle.centerBandEnabled, false);
+
   const iconOnly = syncIconPatchToDockSettings(barOnly, { iconOpacity: 0 });
   assert.equal(iconOnly.iconStyle.iconOpacity, 0);
   assert.equal(iconOnly.barStyle.barOpacity, 50);
