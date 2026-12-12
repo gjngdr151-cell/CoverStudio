@@ -33,6 +33,7 @@ export const ICON_SHAPE_OPTICAL_INSET: Record<IconShape, number> = {
   square: 0.056, // 88.8% span
   magicos: MAGICOS_INSET_RATIO, // Preserved strictly for legacy/Dock compatibility
   samsung: 0, // Its exact 1px/192px inset is encoded in the supplied contour itself.
+  oneuiClassic: 0, // The supplied One UI Classic Bézier contour reaches the exact 100x100 bounds.
 };
 
 export const ICON_SHAPE_SAFE_RATIOS: Record<IconShape, number> = {
@@ -42,6 +43,7 @@ export const ICON_SHAPE_SAFE_RATIOS: Record<IconShape, number> = {
   circle: 0.7,
   square: 0.8,
   samsung: 0.72,
+  oneuiClassic: 0.72,
 };
 
 export type VectorCommand =
@@ -264,6 +266,16 @@ function buildSamsungCommands(): VectorCommand[] {
 
 const SAMSUNG_COMMANDS: VectorCommand[] = buildSamsungCommands();
 
+/** Exact original Samsung One UI squircle from the user's 100x100 Canvas Bézier function. */
+const ONE_UI_CLASSIC_COMMANDS: VectorCommand[] = [
+  { type: 'M', x: 0.5, y: 0 },
+  { type: 'C', cp1x: 0.1, cp1y: 0, cp2x: 0, cp2y: 0.1, x: 0, y: 0.5 },
+  { type: 'C', cp1x: 0, cp1y: 0.9, cp2x: 0.1, cp2y: 1, x: 0.5, y: 1 },
+  { type: 'C', cp1x: 0.9, cp1y: 1, cp2x: 1, cp2y: 0.9, x: 1, y: 0.5 },
+  { type: 'C', cp1x: 1, cp1y: 0.1, cp2x: 0.9, cp2y: 0, x: 0.5, y: 0 },
+  { type: 'Z' },
+];
+
 export function getNormalizedIconCommands(
   kind: UnifiedGeometryKind,
   radiusPct = 28
@@ -283,6 +295,8 @@ export function getNormalizedIconCommands(
       return MAGICOS_COMPAT_COMMANDS;
     case 'samsung':
       return SAMSUNG_COMMANDS;
+    case 'oneuiClassic':
+      return ONE_UI_CLASSIC_COMMANDS;
   }
 }
 

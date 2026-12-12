@@ -656,7 +656,7 @@ test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values norm
   assert.ok(!ICON_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)));
   assert.deepEqual(
     ICON_SHAPE_OPTIONS.map((o) => o.id),
-    ['squircle', 'ios', 'circle', 'square', 'samsung']
+    ['squircle', 'ios', 'circle', 'square', 'samsung', 'oneuiClassic']
   );
 
   assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
@@ -1011,7 +1011,7 @@ test('Icon exports keep high-quality supersampling while live previews use a lig
 });
 
 test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silhouette individuality, and Canvas/SVG parity', () => {
-  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung'] as const;
+  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung', 'oneuiClassic'] as const;
 
   for (const kind of [...shapes, 'rounded'] as const) {
     const pts = sampleIconGeometryContour(kind, {
@@ -1037,6 +1037,17 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
     }
   }
 
+  const oneUiClassic = getNormalizedIconCommands('oneuiClassic');
+  assert.deepEqual(oneUiClassic, [
+    { type: 'M', x: 0.5, y: 0 },
+    { type: 'C', cp1x: 0.1, cp1y: 0, cp2x: 0, cp2y: 0.1, x: 0, y: 0.5 },
+    { type: 'C', cp1x: 0, cp1y: 0.9, cp2x: 0.1, cp2y: 1, x: 0.5, y: 1 },
+    { type: 'C', cp1x: 0.9, cp1y: 1, cp2x: 1, cp2y: 0.9, x: 1, y: 0.5 },
+    { type: 'C', cp1x: 1, cp1y: 0.1, cp2x: 0.9, cp2y: 0, x: 0.5, y: 0 },
+    { type: 'Z' },
+  ]);
+  assert.equal(ICON_SHAPE_OPTICAL_INSET.oneuiClassic, 0);
+
   const samsungCommands = getNormalizedIconCommands('samsung');
   assert.equal(samsungCommands.filter((command) => command.type === 'L').length, 360);
   const samsungStart = samsungCommands[0];
@@ -1048,7 +1059,7 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
   }
 
   // Verify tangent continuity (G1) at every Bezier junction for squircle, ios, circle, rounded
-  for (const kind of ['squircle', 'ios', 'circle', 'rounded'] as const) {
+  for (const kind of ['squircle', 'ios', 'circle', 'rounded', 'oneuiClassic'] as const) {
     const cmds = getNormalizedIconCommands(kind, 28);
     type Seg = { p0: [number, number]; p1: [number, number]; p2: [number, number]; p3: [number, number] };
     const segs: Seg[] = [];
