@@ -633,7 +633,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     },
   });
   assert.equal(barSanitized.barStyle.bgMode, 'panel');
-  assert.equal(barSanitized.barStyle.panelId, 'smokyAcrylic');
+  assert.equal(barSanitized.barStyle.panelId, 'crystal');
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
