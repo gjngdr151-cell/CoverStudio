@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import { ColorField } from './ColorField';
 import type {
-  DockIconBgMode,
+  DockBarStyleSettings,
   DockIconStyleSettings,
+  DockSettings,
   IconOverlayBlend,
   IconOverlayFit,
   IconOverlayStyle,
@@ -39,11 +40,16 @@ export type DockIconSubTab = 'style' | 'shape' | 'overlay';
 
 interface DockIconPanelProps {
   iconStyle: DockIconStyleSettings;
+  barStyle: DockBarStyleSettings;
+  highlight: number;
+  borderWidth: number;
   activeSubTab: DockIconSubTab;
   onSubTabChange: (tab: DockIconSubTab) => void;
   overlayImg: HTMLImageElement | null;
   overlayName: string;
   onCommitStyle: (patch: Partial<DockIconStyleSettings>) => void;
+  onCommitBarStyle: (patch: Partial<DockBarStyleSettings>) => void;
+  onCommitSettings: (patch: Partial<DockSettings>) => void;
   onResetIconStyle: () => void;
   onPickOverlay: () => void;
   onClearOverlay: () => void;
@@ -58,21 +64,26 @@ const SUB_TABS: { id: DockIconSubTab; label: string; icon: typeof Palette }[] = 
   { id: 'overlay', label: 'PNG', icon: Layers },
 ];
 
-export const DOCK_ICON_BG_LABELS: Record<DockIconBgMode, string> = {
-  glass: 'Стекло',
-  live: 'Градиент',
-  plate: 'Подложка',
-  solid: 'Цвет',
-  photo: 'Фото',
+export const DOCK_ICON_BG_LABELS: Record<'glass' | 'live' | 'plate' | 'solid' | 'photo', string> = {
+  glass: 'Liquid Glass',
+  live: 'Liquid Glass',
+  plate: 'Liquid Glass',
+  solid: 'Liquid Glass',
+  photo: 'Liquid Glass + фото',
 };
 
 export function DockIconPanel({
   iconStyle,
+  barStyle,
+  highlight,
+  borderWidth,
   activeSubTab,
   onSubTabChange,
   overlayImg,
   overlayName,
   onCommitStyle,
+  onCommitBarStyle,
+  onCommitSettings,
   onResetIconStyle,
   onPickOverlay,
   onClearOverlay,
@@ -108,7 +119,8 @@ export function DockIconPanel({
 
       {activeSubTab === 'style' && (
         <>
-          <div className={`${CARD_INSET} p-3`}>
+          <div className={`${CARD_INSET} p-3 space-y-3`}>
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">Общий материал — Liquid Glass</h3>
             <RangeSlider
               id="dock-icon-opacity"
               label="Прозрачность иконки"
@@ -119,42 +131,40 @@ export function DockIconPanel({
               unit="%"
               onChange={(v) => onCommitStyle({ iconOpacity: v })}
             />
-          </div>
-
-          <div className="space-y-3">
-            <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)] cursor-pointer">
-              <span className="font-medium">Свой цвет</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[11px] uppercase text-[var(--cs-text-muted)]">
-                  {iconStyle.solidColor}
-                </span>
-                <ColorField
-                  value={iconStyle.solidColor}
-                  onChange={(value) => onCommitStyle({ bgMode: 'solid', solidColor: value })}
-                  ariaLabel="Цвет фона иконок док-бара"
-                />
-              </div>
-            </label>
-            <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer min-h-[28px]">
+            <RangeSlider
+              id="dock-icon-material-opacity"
+              label="Плотность стекла"
+              value={barStyle.panelOpacity}
+              min={30}
+              max={200}
+              unit="%"
+              onChange={(v) => onCommitBarStyle({ panelOpacity: v })}
+            />
+            <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer">
               <input
                 type="checkbox"
-                checked={iconStyle.solidDepth}
-                onChange={(e) => onCommitStyle({ bgMode: 'solid', solidDepth: e.target.checked })}
+                checked={barStyle.panelTintEnabled}
+                onChange={(e) => onCommitBarStyle({ panelTintEnabled: e.target.checked })}
                 className="w-4 h-4 accent-[var(--cs-accent)]"
               />
-              <span>Мягкий матовый объём (сверху светлее)</span>
+              <span>Тонировать так же, как док-бар</span>
             </label>
+            {barStyle.panelTintEnabled && (
+              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)]">
+                <span>Цвет стекла</span>
+                <ColorField
+                  value={barStyle.panelTintColor}
+                  onChange={(value) => onCommitBarStyle({ panelTintColor: value })}
+                  ariaLabel="Общий цвет Liquid Glass"
+                />
+              </label>
+            )}
           </div>
         </>
       )}
 
       {activeSubTab === 'shape' && (
         <>
-          <div className={`${CARD_INSET} p-3 space-y-3`}>
-            <RangeSlider id="dock-icon-pad" label="Прозрачный отступ по краям" value={iconStyle.padding} min={0} max={16} unit="%" onChange={(v) => onCommitStyle({ padding: v })} />
-            <RangeSlider id="dock-icon-rim" label="Верхний блик / фаска" value={iconStyle.rimGloss} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ rimGloss: v })} />
-          </div>
-
           <IconShapeSelector
             options={DOCK_ICON_SHAPE_OPTIONS}
             value={iconStyle.shape}
@@ -164,25 +174,75 @@ export function DockIconPanel({
             buttonTestIdPrefix="dock-icon-shape-btn"
           />
 
-          <div className="space-y-3">
-            <label className="flex items-center gap-2.5 text-sm font-medium text-[var(--cs-text)] cursor-pointer">
+          <div className={`${CARD_INSET} p-3 space-y-3`}>
+            <h3 className="text-xs font-semibold text-[var(--cs-text)]">Форма и общие эффекты</h3>
+            <RangeSlider
+              id="dock-icon-pad"
+              label="Прозрачный отступ по краям"
+              value={iconStyle.padding}
+              min={0}
+              max={16}
+              unit="%"
+              onChange={(v) => onCommitStyle({ padding: v })}
+            />
+            <RangeSlider
+              id="dock-icon-highlight"
+              label="Интенсивность бликов"
+              value={highlight}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v) => onCommitSettings({ highlight: v })}
+            />
+            <RangeSlider
+              id="dock-icon-rim"
+              label="Блик по кромке / фаска"
+              value={barStyle.rimGloss}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v) => onCommitBarStyle({ rimGloss: v })}
+            />
+            <RangeSlider
+              id="dock-icon-glow"
+              label="Внешнее свечение"
+              value={barStyle.glowIntensity}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v) => onCommitBarStyle({ glowIntensity: v })}
+            />
+            <RangeSlider
+              id="dock-icon-shadow"
+              label="Глубина и мягкая тень"
+              value={barStyle.shadowDepth}
+              min={0}
+              max={100}
+              unit="%"
+              onChange={(v) => onCommitBarStyle({ shadowDepth: v })}
+            />
+            <RangeSlider
+              id="dock-icon-border-width"
+              label="Толщина контура"
+              value={borderWidth}
+              min={0}
+              max={8}
+              step={0.5}
+              unit="px"
+              onChange={(v) => onCommitSettings({ borderWidth: v })}
+            />
+            <label className="flex items-center gap-2.5 text-xs text-[var(--cs-text)] cursor-pointer">
               <input
                 type="checkbox"
-                checked={iconStyle.showLiquidGlass}
-                onChange={(e) => onCommitStyle({ showLiquidGlass: e.target.checked })}
+                checked={barStyle.panelExtraBorder}
+                onChange={(e) => onCommitBarStyle({ panelExtraBorder: e.target.checked })}
                 className="w-4 h-4 accent-[var(--cs-accent)]"
               />
-              <span>Эффект жидкого стекла</span>
+              <span>Дополнительный внутренний контур</span>
             </label>
-            {iconStyle.showLiquidGlass && (
-              <details className={`${CARD_INSET} p-3`}>
-                <summary className="cursor-pointer text-xs font-semibold text-[var(--cs-text)]">Тонкая настройка стекла</summary>
-                <div className="pt-3 space-y-3">
-                  <RangeSlider id="dock-icon-glass-edge" label="Преломление краёв" value={iconStyle.glassEdge} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ glassEdge: v })} />
-                  <RangeSlider id="dock-icon-glass-wave" label="Волна стекла" value={iconStyle.glassWave} min={0} max={100} unit="%" onChange={(v) => onCommitStyle({ glassWave: v })} />
-                </div>
-              </details>
-            )}
+            <p className="text-[10px] leading-snug text-[var(--cs-text-muted)]">
+              Свет, блики, тень, тонировка и плотность синхронизируются с док-баром. Форма и отступ иконки не меняют форму док-бара.
+            </p>
           </div>
 
           <button type="button" onClick={onResetIconStyle} className={`w-full ${BTN_SECONDARY}`}>
