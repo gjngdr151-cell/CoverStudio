@@ -504,7 +504,7 @@ export function IconLayersPanel({
                 <div className={`pt-1.5 space-y-2.5 p-2.5 ${CARD_INSET}`}>
                   <DraftRangeSlider
                     id="icon-ov-style-depth"
-                    label={activeLayer.overlayStyle === 'acrylic' ? 'Глубина вдавленности' : 'Глубина объёма'}
+                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Глубина вдавленности' : 'Глубина объёма'}
                     value={activeLayer.overlayStyleDepth}
                     min={10}
                     max={100}
@@ -514,7 +514,7 @@ export function IconLayersPanel({
                   />
                   <DraftRangeSlider
                     id="icon-ov-style-gloss"
-                    label={activeLayer.overlayStyle === 'acrylic' ? 'Яркость внутреннего свечения' : 'Сила блика'}
+                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Яркость внутреннего свечения' : 'Сила блика'}
                     value={activeLayer.overlayStyleGloss}
                     min={0}
                     max={100}
@@ -524,7 +524,7 @@ export function IconLayersPanel({
                   />
                   <DraftRangeSlider
                     id="icon-ov-style-light"
-                    label={activeLayer.overlayStyle === 'acrylic' ? 'Направление света' : 'Угол света'}
+                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Направление света' : 'Угол света'}
                     value={activeLayer.overlayStyleLight}
                     min={0}
                     max={360}
