@@ -55,6 +55,7 @@ import {
   resolveLiquidGlassShapeParams,
   createIconSolidFillStyle,
   resolveProceduralPlate,
+  applyOverlayRelief,
 } from './iconRenderer';
 import {
   DOCK_ASSETS_STORE_NAME,
@@ -1275,3 +1276,105 @@ test('plateMatchShape=false frees plate contour from outer shape mask while plat
 
 
 
+
+
+test('acrylic Liquid Glass style adds glass reflections and color dispersion while preserving source alpha', () => {
+  const w = 40;
+  const h = 40;
+  const source = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 19.5;
+      const dy = y - 19.5;
+      const inside = dx * dx + dy * dy <= 17 * 17;
+      const p = (y * w + x) * 4;
+      source[p] = 48;
+      source[p + 1] = 126;
+      source[p + 2] = 190;
+      source[p + 3] = inside ? 255 : 0;
+    }
+  }
+  const result = applyOverlayRelief(source, w, h, {
+    style: 'acrylicGlass',
+    depth: 72,
+    gloss: 88,
+    lightAngle: 35,
+  });
+  for (let i = 0; i < w * h; i++) {
+    assert.equal(result[i * 4 + 3], source[i * 4 + 3], 'Liquid Glass must preserve the acrylic alpha silhouette');
+  }
+  assert.notDeepEqual(Array.from(result.slice((19 * w + 19) * 4, (19 * w + 19) * 4 + 3)), Array.from(source.slice((19 * w + 19) * 4, (19 * w + 19) * 4 + 3)));
+});
+
+test('recessed luminous acrylic style enhances color and edge while preserving source alpha', () => {
+  const w = 32;
+  const h = 32;
+  const source = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 15.5;
+      const dy = y - 15.5;
+      const inside = dx * dx + dy * dy <= 13 * 13;
+      const p = (y * w + x) * 4;
+      source[p] = 45;
+      source[p + 1] = 135;
+      source[p + 2] = 205;
+      source[p + 3] = inside ? 255 : 0;
+    }
+  }
+  const result = applyOverlayRelief(source, w, h, {
+    style: 'acrylic',
+    depth: 72,
+    gloss: 78,
+    lightAngle: 35,
+  });
+  for (let i = 0; i < w * h; i++) {
+    assert.equal(result[i * 4 + 3], source[i * 4 + 3], 'alpha silhouette must remain unchanged');
+  }
+  const center = (15 * w + 15) * 4;
+  const edge = (15 * w + 3) * 4;
+  assert.notDeepEqual(
+    Array.from(result.slice(center, center + 3)),
+    Array.from(source.slice(center, center + 3)),
+    'the original color should receive a subtle vibrancy adjustment'
+  );
+  assert.notDeepEqual(
+    Array.from(result.slice(edge, edge + 3)),
+    Array.from(source.slice(edge, edge + 3)),
+    'the silhouette edge should receive the inset/glow treatment'
+  );
+});
+
+
+test('semi-skeuomorphic lens adds an upper highlight and lower shading while preserving source alpha', () => {
+  const w = 48;
+  const h = 48;
+  const source = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - 23.5;
+      const dy = y - 23.5;
+      const inside = dx * dx + dy * dy <= 20 * 20;
+      const p = (y * w + x) * 4;
+      source[p] = 92;
+      source[p + 1] = 142;
+      source[p + 2] = 188;
+      source[p + 3] = inside ? 255 : 0;
+    }
+  }
+  const result = applyOverlayRelief(source, w, h, {
+    style: 'lens',
+    depth: 78,
+    gloss: 88,
+    lightAngle: 0,
+  });
+  for (let i = 0; i < w * h; i++) {
+    assert.equal(result[i * 4 + 3], source[i * 4 + 3], 'lens treatment must preserve the exact source alpha');
+  }
+  const top = (12 * w + 23) * 4;
+  const center = (23 * w + 23) * 4;
+  const bottom = (35 * w + 23) * 4;
+  assert.notDeepEqual(Array.from(result.slice(top, top + 3)), Array.from(source.slice(top, top + 3)), 'upper contour must receive a highlight');
+  assert.notDeepEqual(Array.from(result.slice(bottom, bottom + 3)), Array.from(source.slice(bottom, bottom + 3)), 'lower contour must receive inner shading');
+  assert.notDeepEqual(Array.from(result.slice(center, center + 3)), Array.from(source.slice(center, center + 3)), 'surface lighting must affect the object body subtly');
+});
