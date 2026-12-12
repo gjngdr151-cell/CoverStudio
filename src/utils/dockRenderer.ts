@@ -365,10 +365,10 @@ export function syncBarPatchToDockSettings(
 }
 
 /**
- * Pure one-pass reducer: applies a partial Dock Icon style patch and automatically
- * harmonizes only the corresponding paired visual parameters of the Dock Bar.
- * Never mutates user photos, overlays (`overlay*`), `iconSize`, `bgPreset`,
- * `barStyle.panelId`, `barStyle.panelExtraBorder`, `barStyle.bgPhoto*`, or export dimensions.
+ * Pure one-pass reducer: applies a partial Dock Icon style patch and harmonizes paired
+ * visual parameters without allowing Icon settings to change the Dock Bar material.
+ * The Dock Bar always remains the single Liquid Glass (`panel/crystal`) surface.
+ * User photos, overlays (`overlay*`), `iconSize`, `bgPreset`, and export dimensions stay independent.
  */
 export function syncIconPatchToDockSettings(
   prev: DockSettings,
@@ -386,18 +386,14 @@ export function syncIconPatchToDockSettings(
   };
 
   let barChanged = false;
-  const nextBar: DockBarStyleSettings = { ...prevBar };
+  const nextBar: DockBarStyleSettings = {
+    ...prevBar,
+    bgMode: 'panel',
+    panelId: 'crystal',
+  };
 
-  if (
-    patch.bgMode === 'glass' ||
-    patch.bgMode === 'solid' ||
-    patch.bgMode === 'live'
-  ) {
-    nextBar.bgMode = patch.bgMode;
-    barChanged = true;
-  }
-  // Note: patch.bgMode === 'photo' is intentionally NOT mirrored to barStyle.bgMode
-  // so uploading an icon photo never breaks or switches the dock bar's background.
+  // Icon background modes (glass, solid, live, photo) are independent from
+  // the Dock Bar material and are never mirrored into the Dock Bar.
 
   if (patch.shape !== undefined) {
     nextBar.capsuleRadius = iconShapeToCapsuleRadius(patch.shape);
@@ -446,7 +442,10 @@ export function syncIconPatchToDockSettings(
 
   return {
     ...prev,
-    barStyle: barChanged ? nextBar : prevBar,
+    barStyle:
+      barChanged || prevBar.bgMode !== 'panel' || prevBar.panelId !== 'crystal'
+        ? nextBar
+        : prevBar,
     iconStyle: nextIcon,
   };
 }
