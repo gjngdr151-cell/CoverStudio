@@ -256,6 +256,7 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
   { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
   { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
+  { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -788,7 +789,8 @@ export function applyOverlayRelief(
         out[p + 1] = byteClamp(g * 255);
         out[p + 2] = byteClamp(b * 255);
         out[p + 3] = alpha;
-      } else if (options.style === 'acrylic') {
+      } else if (options.style === 'acrylic' || options.style === 'acrylicGlass') {
+        const liquidGlass = options.style === 'acrylicGlass';
         // Recessed luminous acrylic: preserve source hue and alpha while shaping
         // only a narrow band derived from the object's own alpha silhouette.
         const sat = 1.16;
@@ -820,6 +822,27 @@ export function applyOverlayRelief(
         r += (1 - r) * warmSpec;
         g += (1 - g) * warmSpec;
         b += (1 - b) * warmSpec;
+
+        if (liquidGlass) {
+          // A restrained Liquid Glass layer: Fresnel rim, two crisp reflected
+          // highlights and a subtle angle-driven cyan/violet dispersion. The
+          // source silhouette and alpha channel remain completely untouched.
+          const glassFresnel = Math.pow(Math.max(0, 1 - nz), 1.35);
+          const glassSpec = Math.pow(specA, 22) * 0.34 + Math.pow(specB, 15) * 0.2;
+          const glassRim = Math.max(0, 1 - d / Math.max(1.5, minDim * 0.055));
+          const reflection = Math.min(0.42, (glassFresnel * 0.22 + glassSpec + glassRim * gloss * 0.11) * (0.35 + gloss * 0.75));
+          const dispersion = glassFresnel * gloss * 0.075;
+          const spectrum = 0.5 + 0.5 * Math.sin((options.lightAngle * Math.PI / 180) + yNorm * 5.2 + x / Math.max(1, minDim) * 2.4);
+          const cyan = dispersion * spectrum;
+          const violet = dispersion * (1 - spectrum);
+          r += (1 - r) * reflection * 0.92 + violet * 0.24;
+          g += (1 - g) * reflection + cyan * 0.32;
+          b += (1 - b) * reflection * 1.04 + cyan * 0.42 + violet * 0.22;
+          const topReflection = Math.pow(Math.max(0, 1 - yNorm * 2.15), 2) * gloss * 0.12;
+          r += (1 - r) * topReflection;
+          g += (1 - g) * topReflection;
+          b += (1 - b) * topReflection;
+        }
 
         out[p] = byteClamp(r * 255);
         out[p + 1] = byteClamp(g * 255);
@@ -1816,11 +1839,13 @@ export function drawIconOverlayLayer(
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
   }
-  if (settings.overlayStyle === 'acrylic') {
+  if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
     const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
-    ctx.shadowColor = settings.overlayShadow > 0
-      ? 'rgba(125, 205, 255, 0.24)'
-      : 'rgba(145, 220, 255, 0.22)';
+    ctx.shadowColor = settings.overlayStyle === 'acrylicGlass'
+      ? 'rgba(135, 205, 255, 0.34)'
+      : settings.overlayShadow > 0
+        ? 'rgba(125, 205, 255, 0.24)'
+        : 'rgba(145, 220, 255, 0.22)';
     ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, haloBlur);
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
