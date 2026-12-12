@@ -334,8 +334,8 @@ export default function App() {
     writeStorage(STUDIO_MODE_STORAGE_KEY, studioMode);
   }, [studioMode]);
   const [visitedModes, setVisitedModes] = useState<{ icons: boolean; dock: boolean }>({
-    icons: false,
-    dock: false,
+    icons: studioMode === 'icons',
+    dock: studioMode === 'dock',
   });
 
   // Gentle sequential idle preload of editor chunks AFTER initial paint (never parallel, never 3D).
