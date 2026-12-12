@@ -46,6 +46,7 @@ import {
   DOCK_PANEL_PRESETS,
   DOCK_WALLPAPER_PRESETS,
   buildHarmonizedDockSettings,
+  renderDockIconCanvas,
   capsuleRadiusToIconShape,
   computeDockGlassVars,
   getDockExportFilename,
@@ -1358,6 +1359,48 @@ test('Dock Bar removes MagicOS 8 while preserving Dark Squircle and migrating le
   assert.equal(legacyDock.iconStyle.shape, 'squircle');
   assert.equal(legacyDock.iconStyle.solidColor, '#1b1c1f');
   assert.equal(capsuleRadiusToIconShape(20), 'ios');
+});
+
+test('Dock Icon Liquid Glass renderer balances its canvas state and uses the independent icon mask', () => {
+  const calls: string[] = [];
+  const gradient = { addColorStop: () => undefined };
+  const ctx = new Proxy(
+    { globalAlpha: 1 } as Record<string, unknown>,
+    {
+      get(target, key) {
+        const name = String(key);
+        if (key === 'globalAlpha') return target.globalAlpha;
+        if (
+          key === 'createLinearGradient' ||
+          key === 'createRadialGradient'
+        ) {
+          return () => gradient;
+        }
+        const existing = target[name];
+        if (typeof existing === 'function') return existing;
+        return (..._args: unknown[]) => {
+          calls.push(name);
+          return undefined;
+        };
+      },
+      set(target, key, value) {
+        target[String(key)] = value;
+        return true;
+      },
+    }
+  ) as unknown as CanvasRenderingContext2D;
+
+  renderDockIconCanvas({
+    ctx,
+    size: 500,
+    settings: sanitizeDockSettings({
+      iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, shape: 'circle', padding: 8 },
+    }),
+  });
+  assert.equal(calls.filter((name) => name === 'save').length, calls.filter((name) => name === 'restore').length);
+  assert.ok(calls.includes('clip'));
+  assert.ok(calls.includes('stroke'));
+  assert.ok(calls.includes('fillRect'));
 });
 
 test('Dock Bar and icon share Liquid Glass optics without linking their geometry', () => {
