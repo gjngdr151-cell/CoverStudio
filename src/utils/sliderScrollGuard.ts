@@ -103,6 +103,36 @@ function formatNumberClean(value: number, decimals: number): string {
 }
 
 /**
+ * Clamp a manually entered slider value to its range and snap it to the
+ * configured step without retaining floating-point artefacts.
+ */
+export function normalizeRangeValue(
+  value: number,
+  min: number,
+  max: number,
+  step: number | 'any' = 1,
+): number {
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? max : safeMin;
+  if (safeMax <= safeMin) return safeMin;
+
+  const finiteValue = Number.isFinite(value) ? value : safeMin;
+  const clamped = Math.max(safeMin, Math.min(safeMax, finiteValue));
+  if (step === 'any' || !Number.isFinite(step) || step <= 0) {
+    return Number(formatNumberClean(clamped, 4));
+  }
+
+  const steps = Math.round((clamped - safeMin) / step);
+  let snapped = safeMin + steps * step;
+  if (snapped > safeMax) {
+    snapped = safeMin + Math.floor((safeMax - safeMin) / step) * step;
+  }
+  snapped = Math.max(safeMin, Math.min(safeMax, snapped));
+  const decimals = Math.max(countDecimals(step), countDecimals(safeMin));
+  return Number(formatNumberClean(snapped, decimals));
+}
+
+/**
  * Pure range value calculation from a horizontal pointer coordinate and track bounds.
  */
 export function computeRangeValueForBounds(bounds: RangeBounds, clientX: number): string {

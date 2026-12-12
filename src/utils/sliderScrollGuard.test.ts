@@ -4,6 +4,7 @@ import {
   SLIDER_GESTURE_THRESHOLD_PX,
   classifySliderGesture,
   computeRangeValueForBounds,
+  normalizeRangeValue,
 } from './sliderScrollGuard.ts';
 
 describe('classifySliderGesture', () => {
@@ -85,5 +86,26 @@ describe('computeRangeValueForBounds', () => {
       computeRangeValueForBounds({ min: 10, max: 20, step: 1, left: 0, width: 0 }, 50),
       '10',
     );
+  });
+});
+
+
+describe('normalizeRangeValue', () => {
+  it('clamps manually entered values to the slider bounds', () => {
+    assert.equal(normalizeRangeValue(-12, 0, 100, 1), 0);
+    assert.equal(normalizeRangeValue(140, 0, 100, 1), 100);
+    assert.equal(normalizeRangeValue(17.4, 0, 100, 1), 17);
+  });
+
+  it('snaps fractional and negative ranges to the configured step', () => {
+    assert.equal(normalizeRangeValue(3.26, 0, 8, 0.5), 3.5);
+    assert.equal(normalizeRangeValue(7.9, 0, 8, 0.5), 8);
+    assert.equal(normalizeRangeValue(-177, -180, 180, 5), -175);
+  });
+
+  it('handles invalid and degenerate input safely', () => {
+    assert.equal(normalizeRangeValue(Number.NaN, 10, 20, 1), 10);
+    assert.equal(normalizeRangeValue(15, 5, 5, 1), 5);
+    assert.equal(normalizeRangeValue(1.23456, 0, 2, 'any'), 1.2346);
   });
 });
