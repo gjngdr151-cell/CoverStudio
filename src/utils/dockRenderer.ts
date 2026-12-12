@@ -1427,15 +1427,12 @@ export function renderDockBarCanvas(params: {
 }
 
 /**
- * Adds imperceptible 1-LSB dithering to translucent Liquid Glass pixels before
- * PNG encoding. Canvas gradients are quantized to 8-bit channels; tint
- * compositing can expose those steps as horizontal bands. Alpha is untouched.
- */
-/**
- * Breaks up 8-bit Canvas gradient quantization in tinted Liquid Glass exports.
- * Uses zero-mean, spatially decorrelated RGB noise (±3 code values) while
- * preserving alpha exactly. The previous ±1 LSB pass was too weak to affect
- * visible horizontal quantization bands in large, low-contrast glass surfaces.
+ * Removes visible 8-bit quantization steps from translucent Liquid Glass PNGs.
+ *
+ * The previous export pass only dithered RGB. That left the alpha gradient
+ * quantized, so the horizontal bands remained visible when the transparent
+ * PNG was composited over a wallpaper. Dither alpha as well as RGB; keep fully
+ * transparent pixels and antialiased silhouette edges untouched.
  */
 function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -1446,19 +1443,28 @@ function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
     const width = image.width;
     const height = image.height;
     const noiseAt = (x: number, y: number, seed: number): number => {
-      let value = Math.imul(x + seed * 17, 0x45d9f3b) ^ Math.imul(y + seed * 31, 0x119de1f3);
-      value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+      let value = Math.imul(x + seed * 0x9e3779b1, 0x85ebca6b) ^
+        Math.imul(y + seed * 0xc2b2ae35, 0x27d4eb2f);
       value ^= value >>> 16;
-      const sample = value & 7;
-      return sample < 4 ? sample - 3 : sample - 4;
+      value = Math.imul(value, 0x7feb352d);
+      value ^= value >>> 15;
+      value = Math.imul(value, 0x846ca68b);
+      value ^= value >>> 16;
+      return (value & 7) - 3;
     };
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const i = (y * width + x) * 4;
-        if (data[i + 3] === 0) continue;
+        const alpha = data[i + 3];
+        if (alpha < 24 || alpha > 248) continue;
+
         data[i] = Math.max(0, Math.min(255, data[i] + noiseAt(x, y, 1)));
         data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noiseAt(x, y, 7)));
         data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noiseAt(x, y, 13)));
+
+        // Alpha is the missing channel: its quantization survives RGB-only noise
+        // and appears as horizontal bands on different wallpaper backgrounds.
+        data[i + 3] = Math.max(0, Math.min(255, alpha + noiseAt(x, y, 19)));
       }
     }
     ctx.putImageData(image, 0, 0);
