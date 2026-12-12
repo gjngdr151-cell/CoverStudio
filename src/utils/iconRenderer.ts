@@ -257,6 +257,7 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
   { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
   { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
+  { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -582,7 +583,9 @@ export function applyOverlayRelief(
           ? 0.068
           : options.style === 'enamel'
             ? 0.052
-            : 0.058;
+            : options.style === 'lens'
+              ? 0.074
+              : 0.058;
   const bevelWidth = Math.max(2.5, Math.min(maxDist * 0.88, minDim * (radiusFactor * (0.42 + depth * 0.88))));
 
   const height = new Float32Array(total);
@@ -785,6 +788,35 @@ export function applyOverlayRelief(
         r = r * baseDim + (nr - r * baseDim) * glowAmt + (1 - nr) * coreAmt;
         g = g * baseDim + (ng - g * baseDim) * glowAmt + (1 - ng) * coreAmt;
         b = b * baseDim + (nb - b * baseDim) * glowAmt + (1 - nb) * coreAmt;
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'lens') {
+        // Semi-skeuomorphic lens: a directional upper bevel, a restrained
+        // lower inner shadow and a glossy highlight, all clipped to SourceAlpha.
+        const upperSheen = Math.pow(Math.max(0, 1 - yNorm * 1.7), 1.55) * gloss * (0.16 + depth * 0.18);
+        const lowerShade = Math.pow(Math.max(0, (yNorm - 0.5) / 0.5), 1.35) * depth * 0.2;
+        const bevelBand = Math.exp(-Math.pow((t - 0.2) / 0.17, 2));
+        const topFacing = Math.max(0, nDotL);
+        const lowerFacing = Math.max(0, -nDotL);
+        const bevelHighlight = bevelBand * (Math.pow(specA, 12) * 0.32 + topFacing * 0.16 + fresnel * 0.12) * gloss;
+        const lowerInnerEdge = rimMask * (0.12 + depth * 0.12) + bevelBand * lowerFacing * depth * 0.1;
+        const ambientOcclusion = lowerShade + lowerInnerEdge;
+
+        r *= 1 - ambientOcclusion;
+        g *= 1 - ambientOcclusion;
+        b *= 1 - ambientOcclusion;
+        r += (1 - r) * Math.min(0.48, upperSheen + bevelHighlight);
+        g += (1 - g) * Math.min(0.48, upperSheen + bevelHighlight);
+        b += (1 - b) * Math.min(0.48, upperSheen + bevelHighlight);
+
+        // A subtle neutral specular line follows the object's own upper contour.
+        const contourSpec = Math.pow(specB, 18) * gloss * 0.16 * bevelBand;
+        r += (1 - r) * contourSpec;
+        g += (1 - g) * contourSpec;
+        b += (1 - b) * contourSpec;
+
         out[p] = byteClamp(r * 255);
         out[p + 1] = byteClamp(g * 255);
         out[p + 2] = byteClamp(b * 255);
@@ -1838,6 +1870,15 @@ export function drawIconOverlayLayer(
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
+  }
+  if (settings.overlayStyle === 'lens') {
+    // The lens style always floats slightly above the canvas, even when the
+    // generic layer shadow slider is set to zero.
+    const lift = Math.max(0.32, settings.overlayShadow / 100);
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.38 * lift).toFixed(3)})`;
+    ctx.shadowBlur = Math.max(2, Math.min(drawW, drawH) * 0.038 * lift);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
     const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
