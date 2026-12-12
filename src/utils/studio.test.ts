@@ -619,6 +619,15 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(barSanitized.barStyle.bgMode, 'panel');
   assert.equal(barSanitized.barStyle.panelId, 'crystal');
   assert.equal(barSanitized.barStyle.centerBandEnabled, true);
+
+  // A previously selected Obsidian material (with the hard 49–51% dark stop)
+  // migrates to the clean single Liquid Glass surface and hides its center band.
+  const legacyMidnight = sanitizeDockSettings({
+    barStyle: { bgMode: 'panel', panelId: 'midnight' },
+  });
+  assert.equal(legacyMidnight.barStyle.bgMode, 'panel');
+  assert.equal(legacyMidnight.barStyle.panelId, 'crystal');
+  assert.equal(legacyMidnight.barStyle.centerBandEnabled, false);
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
