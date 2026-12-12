@@ -379,7 +379,7 @@ export function DockIconPanel({
                 <div className={`${CARD_INSET} pt-2 space-y-2.5 p-2.5`}>
                   <RangeSlider
                     id="dock-icon-ov-style-depth"
-                    label="Глубина объёма"
+                    label={iconStyle.overlayStyle === 'acrylic' || iconStyle.overlayStyle === 'acrylicGlass' ? 'Глубина вдавленности' : 'Глубина объёма'}
                     value={iconStyle.overlayStyleDepth}
                     min={10}
                     max={100}
@@ -388,7 +388,7 @@ export function DockIconPanel({
                   />
                   <RangeSlider
                     id="dock-icon-ov-style-gloss"
-                    label="Сила блика"
+                    label={iconStyle.overlayStyle === 'acrylic' || iconStyle.overlayStyle === 'acrylicGlass' ? 'Яркость внутреннего свечения' : 'Сила блика'}
                     value={iconStyle.overlayStyleGloss}
                     min={0}
                     max={100}
@@ -397,7 +397,7 @@ export function DockIconPanel({
                   />
                   <RangeSlider
                     id="dock-icon-ov-style-light"
-                    label="Угол света"
+                    label={iconStyle.overlayStyle === 'acrylic' || iconStyle.overlayStyle === 'acrylicGlass' ? 'Направление света' : 'Угол света'}
                     value={iconStyle.overlayStyleLight}
                     min={0}
                     max={360}

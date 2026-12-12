@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { normalizeRangeValue } from '../utils/sliderScrollGuard';
 
 interface RangeSliderProps {
   id: string;
@@ -31,6 +32,8 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const onCommitRef = useRef(onCommit);
+  const [editingValue, setEditingValue] = useState(false);
+  const [draftValue, setDraftValue] = useState(String(value));
   onCommitRef.current = onCommit;
 
   useEffect(() => {
@@ -44,6 +47,20 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
       input.removeEventListener('change', handleNativeChange);
     };
   }, [Boolean(onCommit)]);
+
+  useEffect(() => {
+    if (!editingValue) setDraftValue(String(value));
+  }, [value, editingValue]);
+
+  const commitTypedValue = () => {
+    const enteredValue = draftValue.trim().replace(',', '.');
+    const parsed = enteredValue === '' ? value : Number(enteredValue);
+    const next = normalizeRangeValue(Number.isFinite(parsed) ? parsed : value, min, max, step);
+    setDraftValue(String(next));
+    setEditingValue(false);
+    if (next !== value) onChange(next);
+    if (next !== value) onCommitRef.current?.(next);
+  };
 
   const groupStyle =
     accent === 'secondary' || accent === 'violet'
@@ -66,12 +83,31 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
           compact ? 'text-[11px]' : 'text-xs'
         }`}
       >
-        <label htmlFor={id} className="font-medium truncate">
+        <label htmlFor={id} className="font-medium truncate min-w-0">
           {label}
         </label>
-        <span className="tabular-nums text-[var(--cs-text)] font-semibold shrink-0">
-          {value}
-          {unit}
+        <span className="inline-flex items-center gap-1 shrink-0">
+          <input
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={12}
+            aria-label={`Значение параметра «${label}»`}
+            min={min}
+            max={max}
+            step={step}
+            value={draftValue}
+            onFocus={() => setEditingValue(true)}
+            onChange={(event) => setDraftValue(event.target.value)}
+            onBlur={commitTypedValue}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+            className={`rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] px-1.5 text-right font-semibold tabular-nums text-[var(--cs-text)] focus:outline-none focus:border-[var(--cs-accent)] ${
+              compact ? 'w-14 h-6 text-[11px]' : 'w-16 h-7 text-xs'
+            }`}
+          />
+          {unit && <span className="text-[var(--cs-text)] font-semibold">{unit}</span>}
         </span>
       </div>
       <input

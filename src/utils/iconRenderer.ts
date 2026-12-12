@@ -255,6 +255,9 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
   { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
+  { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
+  { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
+  { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -580,7 +583,9 @@ export function applyOverlayRelief(
           ? 0.068
           : options.style === 'enamel'
             ? 0.052
-            : 0.058;
+            : options.style === 'lens'
+              ? 0.074
+              : 0.058;
   const bevelWidth = Math.max(2.5, Math.min(maxDist * 0.88, minDim * (radiusFactor * (0.42 + depth * 0.88))));
 
   const height = new Float32Array(total);
@@ -783,6 +788,94 @@ export function applyOverlayRelief(
         r = r * baseDim + (nr - r * baseDim) * glowAmt + (1 - nr) * coreAmt;
         g = g * baseDim + (ng - g * baseDim) * glowAmt + (1 - ng) * coreAmt;
         b = b * baseDim + (nb - b * baseDim) * glowAmt + (1 - nb) * coreAmt;
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'lens') {
+        // Semi-skeuomorphic lens: a directional upper bevel, a restrained
+        // lower inner shadow and a glossy highlight, all clipped to SourceAlpha.
+        const upperSheen = Math.pow(Math.max(0, 1 - yNorm * 1.7), 1.55) * gloss * (0.16 + depth * 0.18);
+        const lowerShade = Math.pow(Math.max(0, (yNorm - 0.5) / 0.5), 1.35) * depth * 0.2;
+        const bevelBand = Math.exp(-Math.pow((t - 0.2) / 0.17, 2));
+        const topFacing = Math.max(0, nDotL);
+        const lowerFacing = Math.max(0, -nDotL);
+        const bevelHighlight = bevelBand * (Math.pow(specA, 12) * 0.32 + topFacing * 0.16 + fresnel * 0.12) * gloss;
+        const lowerInnerEdge = rimMask * (0.12 + depth * 0.12) + bevelBand * lowerFacing * depth * 0.1;
+        const ambientOcclusion = lowerShade + lowerInnerEdge;
+
+        r *= 1 - ambientOcclusion;
+        g *= 1 - ambientOcclusion;
+        b *= 1 - ambientOcclusion;
+        r += (1 - r) * Math.min(0.48, upperSheen + bevelHighlight);
+        g += (1 - g) * Math.min(0.48, upperSheen + bevelHighlight);
+        b += (1 - b) * Math.min(0.48, upperSheen + bevelHighlight);
+
+        // A subtle neutral specular line follows the object's own upper contour.
+        const contourSpec = Math.pow(specB, 18) * gloss * 0.16 * bevelBand;
+        r += (1 - r) * contourSpec;
+        g += (1 - g) * contourSpec;
+        b += (1 - b) * contourSpec;
+
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'acrylic' || options.style === 'acrylicGlass') {
+        const liquidGlass = options.style === 'acrylicGlass';
+        // Recessed luminous acrylic: preserve source hue and alpha while shaping
+        // only a narrow band derived from the object's own alpha silhouette.
+        const sat = 1.16;
+        r = clamp(lum + (r - lum) * sat, 0, 1);
+        g = clamp(lum + (g - lum) * sat, 0, 1);
+        b = clamp(lum + (b - lum) * sat, 0, 1);
+        r = clamp((r - 0.5) * 1.045 + 0.5, 0, 1);
+        g = clamp((g - 0.5) * 1.045 + 0.5, 0, 1);
+        b = clamp((b - 0.5) * 1.045 + 0.5, 0, 1);
+
+        const edgeWidth = Math.max(1.2, minDim * 0.022);
+        const edge = Math.max(0, 1 - d / edgeWidth);
+        const edgeSoft = Math.exp(-Math.pow(d / Math.max(1, minDim * 0.018), 2));
+        const glowBand = Math.exp(-Math.pow((t - 0.16) / 0.17, 2));
+        const directionalShade = Math.max(0, -nDotL) * (0.16 + depth * 0.18);
+        const insetShade = edge * (0.22 + depth * 0.18 + directionalShade);
+        const innerGlow = glowBand * gloss * (0.22 + depth * 0.24);
+        const edgeLight = edgeSoft * gloss * 0.12;
+
+        r *= 1 - insetShade;
+        g *= 1 - insetShade;
+        b *= 1 - insetShade;
+        r += (1 - r) * Math.min(0.52, innerGlow + edgeLight);
+        g += (1 - g) * Math.min(0.52, innerGlow + edgeLight);
+        b += (1 - b) * Math.min(0.52, innerGlow + edgeLight);
+
+        // Slight color-preserving lift at the acrylic rim; never alter alpha.
+        const warmSpec = Math.max(0, nDotL) * glowBand * gloss * 0.12;
+        r += (1 - r) * warmSpec;
+        g += (1 - g) * warmSpec;
+        b += (1 - b) * warmSpec;
+
+        if (liquidGlass) {
+          // A restrained Liquid Glass layer: Fresnel rim, two crisp reflected
+          // highlights and a subtle angle-driven cyan/violet dispersion. The
+          // source silhouette and alpha channel remain completely untouched.
+          const glassFresnel = Math.pow(Math.max(0, 1 - nz), 1.35);
+          const glassSpec = Math.pow(specA, 22) * 0.34 + Math.pow(specB, 15) * 0.2;
+          const glassRim = Math.max(0, 1 - d / Math.max(1.5, minDim * 0.055));
+          const reflection = Math.min(0.42, (glassFresnel * 0.22 + glassSpec + glassRim * gloss * 0.11) * (0.35 + gloss * 0.75));
+          const dispersion = glassFresnel * gloss * 0.075;
+          const spectrum = 0.5 + 0.5 * Math.sin((options.lightAngle * Math.PI / 180) + yNorm * 5.2 + x / Math.max(1, minDim) * 2.4);
+          const cyan = dispersion * spectrum;
+          const violet = dispersion * (1 - spectrum);
+          r += (1 - r) * reflection * 0.92 + violet * 0.24;
+          g += (1 - g) * reflection + cyan * 0.32;
+          b += (1 - b) * reflection * 1.04 + cyan * 0.42 + violet * 0.22;
+          const topReflection = Math.pow(Math.max(0, 1 - yNorm * 2.15), 2) * gloss * 0.12;
+          r += (1 - r) * topReflection;
+          g += (1 - g) * topReflection;
+          b += (1 - b) * topReflection;
+        }
+
         out[p] = byteClamp(r * 255);
         out[p + 1] = byteClamp(g * 255);
         out[p + 2] = byteClamp(b * 255);
@@ -1777,6 +1870,26 @@ export function drawIconOverlayLayer(
     ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
+  }
+  if (settings.overlayStyle === 'lens') {
+    // The lens style always floats slightly above the canvas, even when the
+    // generic layer shadow slider is set to zero.
+    const lift = Math.max(0.32, settings.overlayShadow / 100);
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.38 * lift).toFixed(3)})`;
+    ctx.shadowBlur = Math.max(2, Math.min(drawW, drawH) * 0.038 * lift);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
+  }
+  if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
+    const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
+    ctx.shadowColor = settings.overlayStyle === 'acrylicGlass'
+      ? 'rgba(135, 205, 255, 0.34)'
+      : settings.overlayShadow > 0
+        ? 'rgba(125, 205, 255, 0.24)'
+        : 'rgba(145, 220, 255, 0.22)';
+    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, haloBlur);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
   }
   const source = resolveProcessedOverlay(
     overlayImg,
