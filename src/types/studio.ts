@@ -221,6 +221,7 @@ export type DockGlassMode = 'liquid' | 'blur';
 export type DockBgPresetId = 'auto' | 'black' | 'white' | 'custom';
 export type DockIconBgMode = 'glass' | IconBgMode;
 export type DockBarBgMode = 'glass' | 'panel' | 'live' | 'solid' | 'photo';
+// Legacy preset ids remain accepted by the settings type; saved values are migrated to the single Liquid Glass preset.
 export type DockPanelGroupId = 'ios' | 'oneui' | 'xiaomi' | 'author';
 export type DockPanelPresetId =
   | 'crystal'
@@ -245,6 +246,7 @@ export interface DockBarStyleSettings {
   panelTintEnabled: boolean;
   panelTintColor: string;
   panelExtraBorder: boolean;
+  centerBandEnabled: boolean;
   capsuleRadius: number;
   rimGloss: number;
   reflectionStrength: number;

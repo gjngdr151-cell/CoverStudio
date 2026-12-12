@@ -1,5 +1,4 @@
 import type {
-  DockBarBgMode,
   DockBarStyleSettings,
   DockBgPresetId,
   DockGlassMode,
@@ -152,9 +151,6 @@ export interface DockPanelPreset {
 
 export const DOCK_PANEL_GROUPS: { id: DockPanelGroupId; label: string }[] = [
   { id: 'ios', label: 'iOS' },
-  { id: 'oneui', label: 'One UI' },
-  { id: 'xiaomi', label: 'Xiaomi' },
-  { id: 'author', label: 'Авторские' },
 ];
 
 const DEFAULT_PANEL_BOX = {
@@ -166,19 +162,18 @@ const DEFAULT_PANEL_BOX = {
 };
 
 export const DOCK_PANEL_PRESETS: DockPanelPreset[] = [
-  // --- iOS ---
   {
     id: 'crystal',
     group: 'ios',
-    label: 'Кристальное стекло',
-    sub: 'Линза, мениск и каустика',
+    label: 'Liquid Glass',
+    sub: 'Чистое полупрозрачное стекло',
     src: '',
     box: { ...DEFAULT_PANEL_BOX },
     harmony: {
       capsuleRadius: 84,
-      blur: 8,
-      density: 16,
-      highlight: 92,
+      blur: 2,
+      density: 18,
+      highlight: 82,
       borderWidth: 2,
       colorHex: '#eef6ff',
       mode: 'liquid',
@@ -187,327 +182,9 @@ export const DOCK_PANEL_PRESETS: DockPanelPreset[] = [
         bgMode: 'glass',
         solidColor: '#eef6ff',
         solidDepth: false,
-        rimGloss: 78,
-        backgroundOpacity: 100,
-        showLiquidGlass: true,
-      },
-    },
-  },
-  {
-    id: 'iosFrost',
-    group: 'ios',
-    label: 'Матовый иней',
-    sub: 'Молочное рассеянное стекло',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 78,
-      blur: 28,
-      density: 42,
-      highlight: 48,
-      borderWidth: 1.5,
-      colorHex: '#f1f5fb',
-      mode: 'blur',
-      icon: {
-        shape: 'ios',
-        bgMode: 'glass',
-        solidColor: '#edf1f7',
-        solidDepth: false,
-        rimGloss: 45,
-        backgroundOpacity: 100,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'iosDarkGlass',
-    group: 'ios',
-    label: 'Тёмное стекло',
-    sub: 'Тонированная оптика и блик',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 80,
-      blur: 18,
-      density: 58,
-      highlight: 64,
-      borderWidth: 1.8,
-      colorHex: '#181c24',
-      mode: 'liquid',
-      icon: {
-        shape: 'ios',
-        bgMode: 'solid',
-        solidColor: '#1b1f29',
-        solidDepth: true,
-        rimGloss: 68,
-        backgroundOpacity: 88,
-        showLiquidGlass: false,
-      },
-    },
-  },
-
-  // --- One UI ---
-  {
-    id: 'oneUiClean',
-    group: 'oneui',
-    label: 'Чистый свет',
-    sub: 'Спокойный светлый сатин',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 62,
-      blur: 24,
-      density: 52,
-      highlight: 22,
-      borderWidth: 1.2,
-      colorHex: '#f5f6f8',
-      mode: 'blur',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#f4f6f9',
-        solidDepth: false,
-        rimGloss: 18,
-        backgroundOpacity: 92,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'pearl',
-    group: 'oneui',
-    label: 'Жемчужный мат',
-    sub: 'Тёплый шёлковый перламутр',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 66,
-      blur: 20,
-      density: 48,
-      highlight: 30,
-      borderWidth: 1.4,
-      colorHex: '#f6f1ea',
-      mode: 'blur',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#f3ede5',
-        solidDepth: false,
-        rimGloss: 24,
-        backgroundOpacity: 94,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'oneUiDark',
-    group: 'oneui',
-    label: 'Спокойный сланец',
-    sub: 'Сдержанный графитовый мат',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 62,
-      blur: 22,
-      density: 68,
-      highlight: 18,
-      borderWidth: 1.2,
-      colorHex: '#23262e',
-      mode: 'blur',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#252932',
-        solidDepth: true,
-        rimGloss: 22,
-        backgroundOpacity: 95,
-        showLiquidGlass: false,
-      },
-    },
-  },
-
-  // --- Xiaomi ---
-  {
-    id: 'xiaomiCrystal',
-    group: 'xiaomi',
-    label: 'Кристалл глубины',
-    sub: 'Двойная полка и скольжение света',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 72,
-      blur: 14,
-      density: 28,
-      highlight: 76,
-      borderWidth: 2,
-      colorHex: '#dceaff',
-      mode: 'liquid',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'glass',
-        solidColor: '#d9e8ff',
-        solidDepth: false,
-        rimGloss: 62,
-        backgroundOpacity: 100,
-        showLiquidGlass: true,
-      },
-    },
-  },
-  {
-    id: 'smokyAcrylic',
-    group: 'xiaomi',
-    label: 'Дымчатый акрил',
-    sub: 'Глубокий графит и диагональ',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 70,
-      blur: 16,
-      density: 62,
-      highlight: 56,
-      borderWidth: 1.8,
-      colorHex: '#1c2331',
-      mode: 'liquid',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#1d2433',
-        solidDepth: true,
-        rimGloss: 58,
-        backgroundOpacity: 90,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'aurora',
-    group: 'xiaomi',
-    label: 'Призма Авроры',
-    sub: 'Хроматическое преломление',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 76,
-      blur: 12,
-      density: 32,
-      highlight: 82,
-      borderWidth: 2,
-      colorHex: '#d8f3ff',
-      mode: 'liquid',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'glass',
-        solidColor: '#2b3e68',
-        solidDepth: false,
         rimGloss: 72,
         backgroundOpacity: 100,
         showLiquidGlass: true,
-      },
-    },
-  },
-
-  // --- Авторские ---
-  {
-    id: 'silverRim',
-    group: 'author',
-    label: 'Шлифованный алюминий',
-    sub: 'Микрошлифовка и двойной борт',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 56,
-      blur: 4,
-      density: 54,
-      highlight: 72,
-      borderWidth: 2.2,
-      colorHex: '#d6dde6',
-      mode: 'blur',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#cfd6df',
-        solidDepth: true,
-        rimGloss: 80,
-        backgroundOpacity: 96,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'titanium',
-    group: 'author',
-    label: 'Матовый титан',
-    sub: 'Холодный металл с фаской',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 48,
-      blur: 4,
-      density: 74,
-      highlight: 52,
-      borderWidth: 2,
-      colorHex: '#3c4654',
-      mode: 'blur',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#37414f',
-        solidDepth: true,
-        rimGloss: 60,
-        backgroundOpacity: 98,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'midnight',
-    group: 'author',
-    label: 'Обсидиан глянец',
-    sub: 'Чёрный лак и зеркальный срез',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 78,
-      blur: 6,
-      density: 86,
-      highlight: 74,
-      borderWidth: 1.8,
-      colorHex: '#0c0f16',
-      mode: 'liquid',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#12151d',
-        solidDepth: true,
-        rimGloss: 82,
-        backgroundOpacity: 98,
-        showLiquidGlass: false,
-      },
-    },
-  },
-  {
-    id: 'neon',
-    group: 'author',
-    label: 'Неоновый контур',
-    sub: 'Двойной световой кант',
-    src: '',
-    box: { ...DEFAULT_PANEL_BOX },
-    harmony: {
-      capsuleRadius: 78,
-      blur: 10,
-      density: 72,
-      highlight: 84,
-      borderWidth: 2.2,
-      colorHex: '#201133',
-      mode: 'liquid',
-      icon: {
-        shape: 'squircle',
-        bgMode: 'solid',
-        solidColor: '#1b112c',
-        solidDepth: true,
-        rimGloss: 88,
-        backgroundOpacity: 94,
-        showLiquidGlass: false,
       },
     },
   },
@@ -607,6 +284,8 @@ export function syncBarPatchToDockSettings(
   const nextBar: DockBarStyleSettings = {
     ...prevBar,
     ...patch,
+    bgMode: 'panel',
+    panelId: 'crystal',
     referenceGradient: patch.referenceGradient
       ? cloneReferenceGradient(patch.referenceGradient)
       : prevBar.referenceGradient,
@@ -631,16 +310,7 @@ export function syncBarPatchToDockSettings(
     nextIcon.backgroundOpacity = hIcon.backgroundOpacity;
     nextIcon.showLiquidGlass = hIcon.showLiquidGlass;
     iconChanged = true;
-  } else if (
-    patch.bgMode === 'glass' ||
-    patch.bgMode === 'solid' ||
-    patch.bgMode === 'live'
-  ) {
-    nextIcon.bgMode = patch.bgMode;
-    iconChanged = true;
   }
-  // Note: patch.bgMode === 'photo' is intentionally NOT mirrored to iconStyle.bgMode
-  // so uploading a dock bar photo never breaks or switches the icon's background.
 
   if (patch.capsuleRadius !== undefined && Number.isFinite(patch.capsuleRadius)) {
     nextIcon.shape = capsuleRadiusToIconShape(patch.capsuleRadius);
@@ -790,13 +460,14 @@ export const DOCK_CAPSULE_RADIUS_PRESETS: { radius: number; label: string }[] = 
 ];
 
 export const DEFAULT_DOCK_BAR_STYLE: DockBarStyleSettings = {
-  bgMode: 'solid',
+  bgMode: 'panel',
   barOpacity: 100,
   panelId: 'crystal',
   panelOpacity: 100,
   panelTintEnabled: false,
   panelTintColor: '#ffffff',
   panelExtraBorder: false,
+  centerBandEnabled: false,
   capsuleRadius: DOCK_CAPSULE_RADIUS,
   rimGloss: 0,
   reflectionStrength: 62,
@@ -1028,9 +699,6 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
   };
 }
 
-const VALID_BAR_BG_MODES = new Set<DockBarBgMode>(['glass', 'panel', 'live', 'solid', 'photo']);
-const VALID_PANEL_IDS = new Set<DockPanelPresetId>(DOCK_PANEL_PRESETS.map((p) => p.id));
-
 export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
@@ -1064,15 +732,9 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
   ];
 
   return {
-    bgMode:
-      typeof obj.bgMode === 'string' && VALID_BAR_BG_MODES.has(obj.bgMode as DockBarBgMode)
-        ? (obj.bgMode as DockBarBgMode)
-        : DEFAULT_DOCK_BAR_STYLE.bgMode,
+    bgMode: 'panel',
     barOpacity: clampInt(obj.barOpacity, 0, 100, DEFAULT_DOCK_BAR_STYLE.barOpacity),
-    panelId:
-      typeof obj.panelId === 'string' && VALID_PANEL_IDS.has(obj.panelId as DockPanelPresetId)
-        ? (obj.panelId as DockPanelPresetId)
-        : DEFAULT_DOCK_BAR_STYLE.panelId,
+    panelId: 'crystal',
     panelOpacity: clampInt(obj.panelOpacity, 30, 200, DEFAULT_DOCK_BAR_STYLE.panelOpacity),
     panelTintEnabled:
       typeof obj.panelTintEnabled === 'boolean'
@@ -1086,6 +748,10 @@ export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
       typeof obj.panelExtraBorder === 'boolean'
         ? obj.panelExtraBorder
         : DEFAULT_DOCK_BAR_STYLE.panelExtraBorder,
+    centerBandEnabled:
+      typeof obj.centerBandEnabled === 'boolean'
+        ? obj.centerBandEnabled
+        : DEFAULT_DOCK_BAR_STYLE.centerBandEnabled,
     capsuleRadius: clampInt(obj.capsuleRadius, 0, 112, DEFAULT_DOCK_BAR_STYLE.capsuleRadius),
     rimGloss: clampInt(obj.rimGloss, 0, 100, DEFAULT_DOCK_BAR_STYLE.rimGloss),
     reflectionStrength: clampInt(obj.reflectionStrength, 0, 100, DEFAULT_DOCK_BAR_STYLE.reflectionStrength),
@@ -1521,58 +1187,9 @@ function drawDockRimGloss(
   ctx.restore();
 }
 
-function drawDeterministicFrostTexture(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  alpha: number,
-  step: number
-): void {
-  ctx.save();
-  for (let py = y; py < y + h; py += step) {
-    const rowPhase = Math.sin(py * 0.37) * 0.5 + 0.5;
-    for (let px = x; px < x + w; px += step) {
-      const n = Math.sin(px * 12.9898 + py * 78.233) * 43758.5453;
-      const frac = n - Math.floor(n);
-      if (frac > 0.62) {
-        const bright = frac > 0.82 ? 255 : 225;
-        ctx.fillStyle = `rgba(${bright},${bright},${bright},${(alpha * (0.4 + rowPhase * 0.6)).toFixed(4)})`;
-        ctx.fillRect(px, py, step, step);
-      }
-    }
-  }
-  ctx.restore();
-}
-
-function drawBrushedMetalStreaks(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  brightAlpha: number,
-  darkAlpha: number,
-  step: number
-): void {
-  ctx.save();
-  for (let row = 0; row < h; row += step) {
-    const wave = Math.sin(row * 0.63) + Math.cos(row * 1.91) * 0.6 + Math.sin(row * 3.7) * 0.35;
-    if (wave > 0.25) {
-      ctx.fillStyle = `rgba(255,255,255,${(brightAlpha * Math.min(1, wave * 0.6)).toFixed(4)})`;
-      ctx.fillRect(x, y + row, w, step);
-    } else if (wave < -0.3) {
-      ctx.fillStyle = `rgba(10,16,28,${(darkAlpha * Math.min(1, Math.abs(wave) * 0.6)).toFixed(4)})`;
-      ctx.fillRect(x, y + row, w, step);
-    }
-  }
-  ctx.restore();
-}
-
 /**
- * Multi-layered procedural Dock Bar surface renderer.
- * Strictly clips and strokes within the exact capsule rect (boxX, boxY, boxW, boxH).
+ * Single-material Dock Bar renderer: clean Liquid Glass only.
+ * Preview and PNG export both use this exact Canvas path.
  */
 export function renderProceduralDockPanel(params: {
   ctx: CanvasRenderingContext2D;
@@ -1585,10 +1202,11 @@ export function renderProceduralDockPanel(params: {
   opacityPct: number;
   rimWidth: number;
   rimGloss?: number;
+  highlight?: number;
   tintEnabled?: boolean;
   tintColor?: string;
   extraBorder?: boolean;
-  reflectionStrength?: number;
+  centerBandEnabled?: boolean;
   highQuality?: boolean;
 }): void {
   const {
@@ -1597,437 +1215,127 @@ export function renderProceduralDockPanel(params: {
     boxY,
     boxW,
     boxH,
-    panelId,
     opacityPct,
     rimWidth,
     rimGloss = 0,
+    highlight = 78,
     tintEnabled = false,
     tintColor = '#ffffff',
     extraBorder = false,
-    reflectionStrength = 0,
-    highQuality = true,
+    centerBandEnabled = false,
   } = params;
-  const r = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
-  const scale = boxW / DOCK_CAPSULE_W;
-  const op = clamp(opacityPct, 30, 200) / 100;
-  const baseAlpha = Math.min(1, op);
-  const boost = op > 1 ? Math.min(0.45, (op - 1) * 0.45) : 0;
-  const lw = Math.max(0.9, rimWidth * scale);
+  const radius = clamp(params.radius, 0, Math.min(boxW, boxH) / 2);
+  const opacity = clamp(opacityPct, 30, 200) / 100;
+  const boost = Math.max(0, Math.min(0.24, opacity - 1));
+  const strength = clamp(highlight / 100, 0, 1);
+  const gloss = clamp(rimGloss / 100, 0, 1);
+  const lineWidth = Math.max(0.9, rimWidth);
 
   ctx.save();
-  traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, r);
+  traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
   ctx.clip();
-  ctx.globalAlpha = baseAlpha;
+  ctx.globalAlpha = Math.min(1, opacity);
 
-  if (panelId === 'crystal') {
-    // iOS Liquid Crystal: airy translucent optical lens with bright top meniscus & soft bottom caustic
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(240,248,255,${(0.38 + boost).toFixed(3)})`);
-    base.addColorStop(0.28, `rgba(225,238,255,${(0.16 + boost * 0.6).toFixed(3)})`);
-    base.addColorStop(0.72, `rgba(210,228,250,${(0.14 + boost * 0.6).toFixed(3)})`);
-    base.addColorStop(1, `rgba(245,250,255,${(0.32 + boost).toFixed(3)})`);
-    ctx.fillStyle = base;
+  // One continuous translucent body gradient: no hard stops or texture bands.
+  const body = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+  body.addColorStop(0, `rgba(242,248,255,${(0.38 + boost).toFixed(3)})`);
+  body.addColorStop(0.28, `rgba(224,236,250,${(0.30 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(0.52, `rgba(220,233,248,${(0.31 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(0.78, `rgba(229,239,251,${(0.34 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(1, `rgba(246,250,255,${(0.42 + boost).toFixed(3)})`);
+  ctx.fillStyle = body;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  // Broad, soft top reflection — deliberately no narrow streaks or caustic ribbons.
+  const topReflection = ctx.createRadialGradient(
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.02,
+    boxH * 0.02,
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.05,
+    boxW * 0.62
+  );
+  topReflection.addColorStop(0, `rgba(255,255,255,${(0.46 * strength).toFixed(3)})`);
+  topReflection.addColorStop(0.42, `rgba(255,255,255,${(0.16 * strength).toFixed(3)})`);
+  topReflection.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = topReflection;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  // Smooth lower bounce makes the glass look dimensional without creating a stripe.
+  const lowerBounce = ctx.createLinearGradient(boxX, boxY + boxH * 0.68, boxX, boxY + boxH);
+  lowerBounce.addColorStop(0, 'rgba(255,255,255,0)');
+  lowerBounce.addColorStop(0.62, `rgba(232,242,255,${(0.06 * strength).toFixed(3)})`);
+  lowerBounce.addColorStop(1, `rgba(255,255,255,${(0.22 * strength).toFixed(3)})`);
+  ctx.fillStyle = lowerBounce;
+  ctx.fillRect(boxX, boxY + boxH * 0.68, boxW, boxH * 0.32);
+
+  // Optional soft dark center band. Off by default; no other material uses it.
+  if (centerBandEnabled) {
+    const centerBand = ctx.createLinearGradient(0, boxY + boxH * 0.38, 0, boxY + boxH * 0.78);
+    centerBand.addColorStop(0, 'rgba(8,14,24,0)');
+    centerBand.addColorStop(0.34, 'rgba(8,14,24,0.10)');
+    centerBand.addColorStop(0.56, 'rgba(8,14,24,0.14)');
+    centerBand.addColorStop(0.76, 'rgba(8,14,24,0.09)');
+    centerBand.addColorStop(1, 'rgba(8,14,24,0)');
+    ctx.fillStyle = centerBand;
     ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    // Top optical meniscus highlight
-    const meniscus = ctx.createRadialGradient(
-      boxX + boxW * 0.5,
-      boxY - boxH * 0.35,
-      boxH * 0.15,
-      boxX + boxW * 0.5,
-      boxY + boxH * 0.05,
-      boxW * 0.56
-    );
-    meniscus.addColorStop(0, 'rgba(255,255,255,0.68)');
-    meniscus.addColorStop(0.42, 'rgba(255,255,255,0.18)');
-    meniscus.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = meniscus;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.55);
-
-    // Subtle left-to-right lens refraction caustic band
-    const band = ctx.createLinearGradient(boxX, boxY + boxH * 0.72, boxX, boxY + boxH);
-    band.addColorStop(0, 'rgba(255,255,255,0)');
-    band.addColorStop(0.55, 'rgba(195,228,255,0.22)');
-    band.addColorStop(1, 'rgba(255,255,255,0.48)');
-    ctx.fillStyle = band;
-    ctx.fillRect(boxX, boxY + boxH * 0.72, boxW, boxH * 0.28);
-
-    // Side prism bloom
-    const leftGlow = ctx.createRadialGradient(boxX, boxY + boxH * 0.5, 0, boxX, boxY + boxH * 0.5, boxH * 0.9);
-    leftGlow.addColorStop(0, 'rgba(255,255,255,0.34)');
-    leftGlow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = leftGlow;
-    ctx.fillRect(boxX, boxY, boxH, boxH);
-  } else if (panelId === 'iosFrost') {
-    // iOS Frosted Ice: milky diffused frosted glass with delicate crystalline micro-grain
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(248,250,255,${(0.64 + boost * 0.5).toFixed(3)})`);
-    base.addColorStop(0.5, `rgba(235,241,249,${(0.52 + boost * 0.5).toFixed(3)})`);
-    base.addColorStop(1, `rgba(222,231,243,${(0.62 + boost * 0.5).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    drawDeterministicFrostTexture(ctx, boxX, boxY, boxW, boxH, 0.08, highQuality ? 4 : 8);
-
-    const topVeil = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.36);
-    topVeil.addColorStop(0, 'rgba(255,255,255,0.42)');
-    topVeil.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = topVeil;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.36);
-  } else if (panelId === 'iosDarkGlass') {
-    // iOS Dark Glass: deep smoked optical lens with crisp specular rim
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(38,44,58,${(0.68 + boost * 0.4).toFixed(3)})`);
-    base.addColorStop(0.45, `rgba(18,22,30,${(0.58 + boost * 0.4).toFixed(3)})`);
-    base.addColorStop(1, `rgba(12,15,22,${(0.74 + boost * 0.4).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const sheen = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.42);
-    sheen.addColorStop(0, 'rgba(230,242,255,0.28)');
-    sheen.addColorStop(0.25, 'rgba(220,235,255,0.08)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.42);
-
-    const bounce = ctx.createLinearGradient(boxX, boxY + boxH * 0.78, boxX, boxY + boxH);
-    bounce.addColorStop(0, 'rgba(180,210,255,0)');
-    bounce.addColorStop(1, 'rgba(180,210,255,0.16)');
-    ctx.fillStyle = bounce;
-    ctx.fillRect(boxX, boxY + boxH * 0.78, boxW, boxH * 0.22);
-  } else if (panelId === 'oneUiClean') {
-    // One UI Clean Light: restrained calm matte satin surface, minimal glare
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(247,248,251,${(0.84 + boost * 0.25).toFixed(3)})`);
-    base.addColorStop(1, `rgba(234,237,243,${(0.88 + boost * 0.2).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const softShade = ctx.createLinearGradient(boxX, boxY + boxH * 0.84, boxX, boxY + boxH);
-    softShade.addColorStop(0, 'rgba(15,23,42,0)');
-    softShade.addColorStop(1, 'rgba(15,23,42,0.06)');
-    ctx.fillStyle = softShade;
-    ctx.fillRect(boxX, boxY + boxH * 0.84, boxW, boxH * 0.16);
-  } else if (panelId === 'pearl') {
-    // One UI Pearl Matte: warm silk pearlescent matte finish
-    const base = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    base.addColorStop(0, `rgba(252,247,240,${(0.82 + boost * 0.25).toFixed(3)})`);
-    base.addColorStop(0.5, `rgba(246,243,248,${(0.78 + boost * 0.25).toFixed(3)})`);
-    base.addColorStop(1, `rgba(235,238,244,${(0.84 + boost * 0.25).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const silk = ctx.createRadialGradient(
-      boxX + boxW * 0.3,
-      boxY + boxH * 0.15,
-      0,
-      boxX + boxW * 0.3,
-      boxY + boxH * 0.15,
-      boxW * 0.65
-    );
-    silk.addColorStop(0, 'rgba(255,252,245,0.38)');
-    silk.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = silk;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-  } else if (panelId === 'oneUiDark') {
-    // One UI Calm Slate: uniform soft charcoal matte, clean geometry
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(45,49,58,${(0.86 + boost * 0.2).toFixed(3)})`);
-    base.addColorStop(1, `rgba(31,34,42,${(0.90 + boost * 0.18).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const softLift = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.22);
-    softLift.addColorStop(0, 'rgba(255,255,255,0.07)');
-    softLift.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = softLift;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.22);
-  } else if (panelId === 'xiaomiCrystal') {
-    // Xiaomi / HyperOS Depth Crystal: expressive layered translucency + inner recessed shelf + diagonal sweep
-    const base = ctx.createLinearGradient(boxX, boxY, boxX + boxW * 0.85, boxY + boxH);
-    base.addColorStop(0, `rgba(210,234,255,${(0.40 + boost * 0.6).toFixed(3)})`);
-    base.addColorStop(0.5, `rgba(235,244,255,${(0.24 + boost * 0.5).toFixed(3)})`);
-    base.addColorStop(1, `rgba(182,216,255,${(0.42 + boost * 0.6).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    // Diagonal light sweep
-    const sweep = ctx.createLinearGradient(boxX + boxW * 0.12, boxY, boxX + boxW * 0.58, boxY + boxH);
-    sweep.addColorStop(0, 'rgba(255,255,255,0)');
-    sweep.addColorStop(0.45, 'rgba(255,255,255,0.32)');
-    sweep.addColorStop(0.55, 'rgba(255,255,255,0.12)');
-    sweep.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sweep;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    // Inner recessed glass shelf
-    const inset = Math.max(2, 10 * scale);
-    ctx.save();
-    traceDockRoundRectPath(ctx, boxX + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2, Math.max(2, r - inset));
-    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-    ctx.lineWidth = Math.max(0.75, 1.5 * scale);
-    ctx.stroke();
-    ctx.restore();
-  } else if (panelId === 'smokyAcrylic') {
-    // Xiaomi Smoky Acrylic: deep translucent graphite with crisp diagonal highlight
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, `rgba(34,42,58,${(0.74 + boost * 0.35).toFixed(3)})`);
-    base.addColorStop(0.52, `rgba(20,26,38,${(0.68 + boost * 0.35).toFixed(3)})`);
-    base.addColorStop(1, `rgba(10,14,22,${(0.84 + boost * 0.25).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const diag = ctx.createLinearGradient(boxX, boxY, boxX + boxW * 0.72, boxY + boxH * 0.9);
-    diag.addColorStop(0, 'rgba(186,220,255,0.22)');
-    diag.addColorStop(0.38, 'rgba(255,255,255,0.06)');
-    diag.addColorStop(0.42, 'rgba(255,255,255,0)');
-    diag.addColorStop(1, 'rgba(110,165,255,0.14)');
-    ctx.fillStyle = diag;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const inset = Math.max(2, 8 * scale);
-    ctx.save();
-    traceDockRoundRectPath(ctx, boxX + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2, Math.max(2, r - inset));
-    ctx.strokeStyle = 'rgba(195,220,255,0.18)';
-    ctx.lineWidth = Math.max(0.75, 1.2 * scale);
-    ctx.stroke();
-    ctx.restore();
-  } else if (panelId === 'aurora') {
-    // Xiaomi Aurora Prism: iridescent chromatic glass refraction
-    const base = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    base.addColorStop(0, `rgba(56,189,248,${(0.46 + boost * 0.4).toFixed(3)})`);
-    base.addColorStop(0.35, `rgba(129,140,248,${(0.38 + boost * 0.4).toFixed(3)})`);
-    base.addColorStop(0.68, `rgba(192,132,252,${(0.42 + boost * 0.4).toFixed(3)})`);
-    base.addColorStop(1, `rgba(45,212,191,${(0.48 + boost * 0.4).toFixed(3)})`);
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const prismL = ctx.createRadialGradient(boxX + boxW * 0.16, boxY + boxH * 0.12, 0, boxX + boxW * 0.16, boxY + boxH * 0.12, boxW * 0.42);
-    prismL.addColorStop(0, 'rgba(165,243,252,0.52)');
-    prismL.addColorStop(1, 'rgba(165,243,252,0)');
-    ctx.fillStyle = prismL;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const prismR = ctx.createRadialGradient(boxX + boxW * 0.84, boxY + boxH * 0.88, 0, boxX + boxW * 0.84, boxY + boxH * 0.88, boxW * 0.42);
-    prismR.addColorStop(0, 'rgba(244,114,182,0.42)');
-    prismR.addColorStop(1, 'rgba(244,114,182,0)');
-    ctx.fillStyle = prismR;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const glassTop = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.44);
-    glassTop.addColorStop(0, 'rgba(255,255,255,0.44)');
-    glassTop.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glassTop;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.44);
-  } else if (panelId === 'silverRim') {
-    // Author: Brushed Aluminum with procedural metallic streaks and machined double bezel
-    const metal = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    metal.addColorStop(0, 'rgba(218,225,234,0.92)');
-    metal.addColorStop(0.28, 'rgba(242,246,251,0.94)');
-    metal.addColorStop(0.54, 'rgba(176,187,202,0.90)');
-    metal.addColorStop(0.78, 'rgba(232,238,245,0.94)');
-    metal.addColorStop(1, 'rgba(155,168,184,0.92)');
-    ctx.fillStyle = metal;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    drawBrushedMetalStreaks(ctx, boxX, boxY, boxW, boxH, 0.16, 0.08, highQuality ? 2 : 3);
-
-    const inset = Math.max(2, 9 * scale);
-    ctx.save();
-    traceDockRoundRectPath(ctx, boxX + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2, Math.max(2, r - inset));
-    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-    ctx.lineWidth = Math.max(0.8, 1.8 * scale);
-    ctx.stroke();
-    ctx.restore();
-  } else if (panelId === 'titanium') {
-    // Author: Matte Titanium with cold satin volume & recessed chamfer groove
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, 'rgba(92,104,122,0.94)');
-    base.addColorStop(0.42, 'rgba(62,72,88,0.95)');
-    base.addColorStop(1, 'rgba(34,42,54,0.97)');
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    drawBrushedMetalStreaks(ctx, boxX, boxY, boxW, boxH, 0.08, 0.14, highQuality ? 2 : 4);
-
-    // Anodized sheen highlight across center
-    const sheen = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY);
-    sheen.addColorStop(0, 'rgba(255,255,255,0)');
-    sheen.addColorStop(0.32, 'rgba(220,235,255,0.16)');
-    sheen.addColorStop(0.68, 'rgba(255,255,255,0.03)');
-    sheen.addColorStop(1, 'rgba(220,235,255,0.12)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    // Recessed chamfer groove
-    const inset = Math.max(2, 11 * scale);
-    ctx.save();
-    traceDockRoundRectPath(ctx, boxX + inset, boxY + inset, boxW - inset * 2, boxH - inset * 2, Math.max(2, r - inset));
-    ctx.strokeStyle = 'rgba(10,14,22,0.52)';
-    ctx.lineWidth = Math.max(1, 2.2 * scale);
-    ctx.stroke();
-    traceDockRoundRectPath(
-      ctx,
-      boxX + inset + 1.5 * scale,
-      boxY + inset + 1.5 * scale,
-      boxW - (inset + 1.5 * scale) * 2,
-      boxH - (inset + 1.5 * scale) * 2,
-      Math.max(1, r - inset - 1.5 * scale)
-    );
-    ctx.strokeStyle = 'rgba(215,228,245,0.28)';
-    ctx.lineWidth = Math.max(0.6, 1 * scale);
-    ctx.stroke();
-    ctx.restore();
-  } else if (panelId === 'midnight') {
-    // Author: Obsidian Gloss with sharp piano-black mirror cut
-    const base = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    base.addColorStop(0, 'rgba(22,26,36,0.96)');
-    base.addColorStop(0.49, 'rgba(10,12,18,0.97)');
-    base.addColorStop(0.51, 'rgba(3,4,8,0.99)');
-    base.addColorStop(1, 'rgba(12,15,24,0.98)');
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    // Crisp upper lacquer reflection
-    const mirror = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.48);
-    mirror.addColorStop(0, 'rgba(255,255,255,0.26)');
-    mirror.addColorStop(0.65, 'rgba(200,220,255,0.06)');
-    mirror.addColorStop(1, 'rgba(255,255,255,0.11)');
-    ctx.fillStyle = mirror;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.48);
-
-    // Subtle cool lower reflection
-    const foot = ctx.createLinearGradient(boxX, boxY + boxH * 0.85, boxX, boxY + boxH);
-    foot.addColorStop(0, 'rgba(148,163,184,0)');
-    foot.addColorStop(1, 'rgba(148,163,184,0.16)');
-    ctx.fillStyle = foot;
-    ctx.fillRect(boxX, boxY + boxH * 0.85, boxW, boxH * 0.15);
-  } else {
-    // Author: Neon Contour — deep dark violet glass with dual cyan-magenta inner glow
-    const base = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    base.addColorStop(0, 'rgba(24,14,48,0.88)');
-    base.addColorStop(0.5, 'rgba(15,16,38,0.86)');
-    base.addColorStop(1, 'rgba(14,28,50,0.88)');
-    ctx.fillStyle = base;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const glowL = ctx.createRadialGradient(boxX + boxW * 0.12, boxY + boxH * 0.5, 0, boxX + boxW * 0.12, boxY + boxH * 0.5, boxW * 0.35);
-    glowL.addColorStop(0, 'rgba(232,121,249,0.28)');
-    glowL.addColorStop(1, 'rgba(232,121,249,0)');
-    ctx.fillStyle = glowL;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const glowR = ctx.createRadialGradient(boxX + boxW * 0.88, boxY + boxH * 0.5, 0, boxX + boxW * 0.88, boxY + boxH * 0.5, boxW * 0.35);
-    glowR.addColorStop(0, 'rgba(34,211,238,0.26)');
-    glowR.addColorStop(1, 'rgba(34,211,238,0)');
-    ctx.fillStyle = glowR;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-
-    const topGlow = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH * 0.35);
-    topGlow.addColorStop(0, 'rgba(255,255,255,0.18)');
-    topGlow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = topGlow;
-    ctx.fillRect(boxX, boxY, boxW, boxH * 0.35);
   }
 
-  // Optional user color tint (applied gently inside clipped capsule)
   if (tintEnabled && tintColor) {
-    const rgb = hexToRgb(tintColor);
+    const tint = hexToRgb(tintColor);
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.34)`;
+    ctx.fillStyle = `rgba(${tint.r},${tint.g},${tint.b},0.28)`;
     ctx.fillRect(boxX, boxY, boxW, boxH);
     ctx.restore();
   }
 
-  // Tunable optical reflection sweep, clipped to the panel silhouette.
-  if (reflectionStrength > 0) {
-    const reflect = clamp(reflectionStrength / 100, 0, 1);
-    const sweep = ctx.createLinearGradient(boxX + boxW * 0.18, boxY + boxH, boxX + boxW * 0.76, boxY);
-    sweep.addColorStop(0, 'rgba(255,255,255,0)');
-    sweep.addColorStop(0.42, `rgba(255,255,255,${(0.05 * reflect).toFixed(3)})`);
-    sweep.addColorStop(0.52, `rgba(255,255,255,${(0.24 * reflect).toFixed(3)})`);
-    sweep.addColorStop(0.62, `rgba(255,255,255,${(0.04 * reflect).toFixed(3)})`);
-    sweep.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sweep;
-    ctx.fillRect(boxX, boxY, boxW, boxH);
+  if (gloss > 0) {
+    const rimLight = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+    rimLight.addColorStop(0, `rgba(255,255,255,${(0.72 * gloss).toFixed(3)})`);
+    rimLight.addColorStop(0.32, `rgba(255,255,255,${(0.18 * gloss).toFixed(3)})`);
+    rimLight.addColorStop(0.76, `rgba(255,255,255,${(0.10 * gloss).toFixed(3)})`);
+    rimLight.addColorStop(1, `rgba(255,255,255,${(0.52 * gloss).toFixed(3)})`);
+    ctx.save();
+    traceDockRoundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+    ctx.lineWidth = Math.max(2, boxH * 0.02);
+    ctx.strokeStyle = rimLight;
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Optional user rim gloss slider
-  if (rimGloss > 0) {
-    drawDockRimGloss(ctx, boxX, boxY, boxW, boxH, r, rimGloss);
-  }
-
-  // Signature style edge border strictly inside the capsule
+  const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
+  edge.addColorStop(0, 'rgba(255,255,255,0.92)');
+  edge.addColorStop(0.5, 'rgba(235,245,255,0.28)');
+  edge.addColorStop(1, 'rgba(255,255,255,0.76)');
   ctx.save();
-  const half = lw / 2;
-  traceDockRoundRectPath(ctx, boxX + half, boxY + half, boxW - lw, boxH - lw, Math.max(0.5, r - half));
-  ctx.lineWidth = lw;
-  if (panelId === 'neon') {
-    const neonEdge = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    neonEdge.addColorStop(0, 'rgba(232,121,249,0.96)');
-    neonEdge.addColorStop(0.5, 'rgba(167,139,250,0.88)');
-    neonEdge.addColorStop(1, 'rgba(34,211,238,0.96)');
-    ctx.shadowColor = 'rgba(192,132,252,0.85)';
-    ctx.shadowBlur = Math.max(4, 16 * scale);
-    ctx.strokeStyle = neonEdge;
-    ctx.stroke();
-  } else if (panelId === 'aurora') {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    edge.addColorStop(0, 'rgba(186,230,253,0.92)');
-    edge.addColorStop(0.5, 'rgba(255,255,255,0.68)');
-    edge.addColorStop(1, 'rgba(249,168,212,0.90)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  } else if (panelId === 'oneUiClean' || panelId === 'pearl') {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    edge.addColorStop(0, 'rgba(255,255,255,0.85)');
-    edge.addColorStop(1, 'rgba(15,23,42,0.12)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  } else if (panelId === 'oneUiDark') {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    edge.addColorStop(0, 'rgba(255,255,255,0.18)');
-    edge.addColorStop(1, 'rgba(255,255,255,0.05)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  } else if (panelId === 'silverRim') {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    edge.addColorStop(0, 'rgba(255,255,255,0.95)');
-    edge.addColorStop(0.5, 'rgba(148,163,184,0.65)');
-    edge.addColorStop(1, 'rgba(255,255,255,0.88)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  } else if (panelId === 'titanium') {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-    edge.addColorStop(0, 'rgba(226,232,240,0.58)');
-    edge.addColorStop(0.5, 'rgba(100,116,139,0.28)');
-    edge.addColorStop(1, 'rgba(15,23,42,0.72)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  } else {
-    const edge = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-    edge.addColorStop(0, 'rgba(255,255,255,0.88)');
-    edge.addColorStop(0.48, 'rgba(255,255,255,0.24)');
-    edge.addColorStop(1, 'rgba(255,255,255,0.68)');
-    ctx.strokeStyle = edge;
-    ctx.stroke();
-  }
+  const half = lineWidth / 2;
+  traceDockRoundRectPath(
+    ctx,
+    boxX + half,
+    boxY + half,
+    boxW - lineWidth,
+    boxH - lineWidth,
+    Math.max(0.5, radius - half)
+  );
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = edge;
+  ctx.stroke();
   ctx.restore();
 
   if (extraBorder) {
     ctx.save();
-    const extraOffset = lw + Math.max(1.2, 2.5 * scale);
+    const inset = lineWidth + 2.5;
     traceDockRoundRectPath(
       ctx,
-      boxX + extraOffset,
-      boxY + extraOffset,
-      boxW - extraOffset * 2,
-      boxH - extraOffset * 2,
-      Math.max(0.5, r - extraOffset)
+      boxX + inset,
+      boxY + inset,
+      boxW - inset * 2,
+      boxH - inset * 2,
+      Math.max(0.5, radius - inset)
     );
-    ctx.lineWidth = Math.max(0.75, 1.4 * scale);
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = Math.max(0.75, lineWidth * 0.7);
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)';
     ctx.stroke();
     ctx.restore();
   }
@@ -2127,10 +1435,11 @@ export function renderDockBarCanvas(params: {
       opacityPct: barStyle.panelOpacity,
       rimWidth: Math.max(1.2, rimWidth),
       rimGloss: barStyle.rimGloss,
+      highlight: settings.highlight,
       tintEnabled: barStyle.panelTintEnabled,
       tintColor: barStyle.panelTintColor,
       extraBorder: barStyle.panelExtraBorder,
-      reflectionStrength: barStyle.reflectionStrength,
+      centerBandEnabled: barStyle.centerBandEnabled === true,
       highQuality,
     });
     drawCtx.restore();

@@ -491,7 +491,8 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   for (const id of ['ios26', 'neon', 'ocean']) {
     assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'auto');
   }
-  assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'solid');
+  assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'panel');
+  assert.equal(DEFAULT_DOCK_BAR_STYLE.centerBandEnabled, false);
   assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
   assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'solid');
   assert.equal(DEFAULT_DOCK_ICON_STYLE.iconOpacity, 100);
@@ -512,7 +513,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     iconSize: 256,
     iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, bgMode: 'live', shape: 'squircle' },
   });
-  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-solid-r78.png`);
+  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-panel-crystal.png`);
   assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-solid-ios.png`);
   assert.equal(bigIconName, 'icon-500x500-solid-ios.png');
   assert.equal(glassDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
@@ -540,6 +541,14 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   const barOnly = syncBarPatchToDockSettings(DEFAULT_DOCK_SETTINGS, { barOpacity: 50 });
   assert.equal(barOnly.barStyle.barOpacity, 50);
   assert.equal(barOnly.iconStyle.iconOpacity, 100);
+
+  const legacyMaterialPatch = syncBarPatchToDockSettings(DEFAULT_DOCK_SETTINGS, {
+    bgMode: 'solid',
+    panelId: 'midnight',
+  });
+  assert.equal(legacyMaterialPatch.barStyle.bgMode, 'panel');
+  assert.equal(legacyMaterialPatch.barStyle.panelId, 'crystal');
+  assert.equal(legacyMaterialPatch.barStyle.centerBandEnabled, false);
 
   const iconOnly = syncIconPatchToDockSettings(barOnly, { iconOpacity: 0 });
   assert.equal(iconOnly.iconStyle.iconOpacity, 0);
@@ -583,24 +592,26 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(styledSanitized.iconStyle.referenceGradient.softness, 20);
   assert.equal(styledSanitized.iconStyle.referenceGradient.intensity, 150);
 
-  assert.equal(DOCK_PANEL_PRESETS.length, 13);
+  assert.equal(DOCK_PANEL_PRESETS.length, 1);
+  assert.equal(DOCK_PANEL_PRESETS[0].label, 'Liquid Glass');
   assert.ok(DOCK_PANEL_PRESETS.every((p) => p.box.w > 0));
 
   const panelDockName = getDockExportFilename('dock', {
     ...DEFAULT_DOCK_SETTINGS,
-    barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'panel', panelId: 'silverRim' },
+    barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'panel', panelId: 'crystal' },
   });
   const liveDockName = getDockExportFilename('dock', {
     ...DEFAULT_DOCK_SETTINGS,
     barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'live', capsuleRadius: 44 },
   });
-  assert.equal(panelDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-panel-silverRim.png`);
+  assert.equal(panelDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-panel-crystal.png`);
   assert.equal(liveDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-live-r44.png`);
 
   const barSanitized = sanitizeDockSettings({
     barStyle: {
-      bgMode: 'panel',
+      bgMode: 'solid',
       panelId: 'smokyAcrylic',
+      centerBandEnabled: true,
       panelOpacity: 999,
       capsuleRadius: 200,
       rimGloss: -20,
@@ -614,7 +625,17 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     },
   });
   assert.equal(barSanitized.barStyle.bgMode, 'panel');
-  assert.equal(barSanitized.barStyle.panelId, 'smokyAcrylic');
+  assert.equal(barSanitized.barStyle.panelId, 'crystal');
+  assert.equal(barSanitized.barStyle.centerBandEnabled, true);
+
+  // A previously selected Obsidian material (with the hard 49–51% dark stop)
+  // migrates to the clean single Liquid Glass surface and hides its center band.
+  const legacyMidnight = sanitizeDockSettings({
+    barStyle: { bgMode: 'panel', panelId: 'midnight' },
+  });
+  assert.equal(legacyMidnight.barStyle.bgMode, 'panel');
+  assert.equal(legacyMidnight.barStyle.panelId, 'crystal');
+  assert.equal(legacyMidnight.barStyle.centerBandEnabled, false);
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
