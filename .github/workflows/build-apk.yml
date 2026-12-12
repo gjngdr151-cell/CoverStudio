@@ -10,7 +10,6 @@ on:
       - feature/icon-samsung-shape-cutout-performance
       - fix/icon-samsung-parity-cover-panel-motion
       - perf/reduce-ui-transparency-effects
-      - feature/dock-liquid-glass-only-center-band
 
 permissions:
   contents: read
