@@ -1664,7 +1664,7 @@ export function renderDockBarCanvas(params: {
   barBgPhotoImg?: HTMLImageElement | null;
   highQuality?: boolean;
 }): void {
-  const { ctx, settings, highQuality = true } = params;
+  const { ctx, settings } = params;
   const barStyle = settings.barStyle ?? DEFAULT_DOCK_BAR_STYLE;
   const barAlpha = clamp(
     Number.isFinite(barStyle.barOpacity) ? barStyle.barOpacity : DEFAULT_DOCK_BAR_STYLE.barOpacity,
@@ -1719,7 +1719,6 @@ export function renderDockBarCanvas(params: {
     tintColor: barStyle.panelTintColor,
     density: settings.density,
     glassEdge: barStyle.glassEdge,
-    highQuality,
   });
   drawCtx.restore();
 
