@@ -1011,7 +1011,7 @@ test('Icon exports keep high-quality supersampling while live previews use a lig
 });
 
 test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silhouette individuality, and Canvas/SVG parity', () => {
-  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung'] as const;
+  const shapes = ['squircle', 'ios', 'circle', 'square', 'samsung', 'oneuiClassic'] as const;
 
   for (const kind of [...shapes, 'rounded'] as const) {
     const pts = sampleIconGeometryContour(kind, {
@@ -1036,6 +1036,17 @@ test('Unified vector geometry satisfies 8-fold symmetry, G1/G2 continuity, silho
       assert.ok(nearestDiag < 1e-4, `${kind} failed diagonal symmetry at (${px}, ${py})`);
     }
   }
+
+  const oneUiClassic = getNormalizedIconCommands('oneuiClassic');
+  assert.deepEqual(oneUiClassic, [
+    { type: 'M', x: 0.5, y: 0 },
+    { type: 'C', cp1x: 0.1, cp1y: 0, cp2x: 0, cp2y: 0.1, x: 0, y: 0.5 },
+    { type: 'C', cp1x: 0, cp1y: 0.9, cp2x: 0.1, cp2y: 1, x: 0.5, y: 1 },
+    { type: 'C', cp1x: 0.9, cp1y: 1, cp2x: 1, cp2y: 0.9, x: 1, y: 0.5 },
+    { type: 'C', cp1x: 1, cp1y: 0.1, cp2x: 0.9, cp2y: 0, x: 0.5, y: 0 },
+    { type: 'Z' },
+  ]);
+  assert.equal(ICON_SHAPE_OPTICAL_INSET.oneuiClassic, 0);
 
   const samsungCommands = getNormalizedIconCommands('samsung');
   assert.equal(samsungCommands.filter((command) => command.type === 'L').length, 360);

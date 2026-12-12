@@ -199,6 +199,7 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
   { id: 'square', label: 'Квадрат', sub: 'Ровный' },
   { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
+  { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
 
 export interface IconSurfaceRect {
@@ -1506,7 +1507,7 @@ export function resolveLiquidGlassShapeParams(
     const plateKind = resolved.plateShape === 'match' ? settings.shape : resolved.plateShape;
     if (plateKind === 'square') return { cornerR: 0, isRounded: false };
     if (plateKind === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
-    if (plateKind === 'squircle' || plateKind === 'samsung') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+    if (plateKind === 'squircle' || plateKind === 'samsung' || plateKind === 'oneuiClassic') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
     if (plateKind === 'rounded') {
       return {
         cornerR: Math.round((innerSize * clamp(resolved.radiusPct, 0, 50)) / 100),
@@ -1518,7 +1519,7 @@ export function resolveLiquidGlassShapeParams(
   if (settings.shape === 'square') return { cornerR: 0, isRounded: false };
   if (settings.shape === 'circle') return { cornerR: Math.round(innerSize * 0.5), isRounded: true };
   if (settings.shape === 'magicos') return { cornerR: Math.round(innerSize * 0.408), isRounded: true };
-  if (settings.shape === 'squircle' || settings.shape === 'samsung') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
+  if (settings.shape === 'squircle' || settings.shape === 'samsung' || settings.shape === 'oneuiClassic') return { cornerR: Math.round(innerSize * 0.36), isRounded: true };
   return { cornerR: Math.round(innerSize * 0.25), isRounded: true };
 }
 
