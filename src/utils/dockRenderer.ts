@@ -700,9 +700,6 @@ export function sanitizeDockIconStyle(raw: unknown): DockIconStyleSettings {
   };
 }
 
-const VALID_BAR_BG_MODES = new Set<DockBarBgMode>(['glass', 'panel', 'live', 'solid', 'photo']);
-const VALID_PANEL_IDS = new Set<DockPanelPresetId>(DOCK_PANEL_PRESETS.map((p) => p.id));
-
 export function sanitizeDockBarStyle(raw: unknown): DockBarStyleSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
@@ -1242,10 +1239,10 @@ export function renderProceduralDockPanel(params: {
 
   // One continuous translucent body gradient: no hard stops or texture bands.
   const body = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
-  body.addColorStop(0, `rgba(242,248,255,${(0.42 + boost).toFixed(3)})`);
-  body.addColorStop(0.24, `rgba(218,231,247,${(0.25 + boost * 0.7).toFixed(3)})`);
-  body.addColorStop(0.52, `rgba(132,148,169,${(0.17 + boost * 0.5).toFixed(3)})`);
-  body.addColorStop(0.78, `rgba(205,220,239,${(0.25 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(0, `rgba(242,248,255,${(0.38 + boost).toFixed(3)})`);
+  body.addColorStop(0.28, `rgba(224,236,250,${(0.30 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(0.52, `rgba(220,233,248,${(0.31 + boost * 0.7).toFixed(3)})`);
+  body.addColorStop(0.78, `rgba(229,239,251,${(0.34 + boost * 0.7).toFixed(3)})`);
   body.addColorStop(1, `rgba(246,250,255,${(0.42 + boost).toFixed(3)})`);
   ctx.fillStyle = body;
   ctx.fillRect(boxX, boxY, boxW, boxH);
