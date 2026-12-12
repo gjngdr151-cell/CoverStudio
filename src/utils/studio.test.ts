@@ -581,7 +581,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     },
   });
   assert.equal(styledSanitized.iconStyle.shape, 'circle');
-  assert.equal(styledSanitized.iconStyle.bgMode, 'solid');
+  assert.equal(styledSanitized.iconStyle.bgMode, 'glass');
   assert.equal(styledSanitized.iconStyle.padding, 16);
   assert.equal(styledSanitized.iconStyle.solidColor, '#123456');
   assert.equal(styledSanitized.iconStyle.rimGloss, 100);
@@ -611,7 +611,6 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     barStyle: {
       bgMode: 'solid',
       panelId: 'smokyAcrylic',
-      centerBandEnabled: true,
       panelOpacity: 999,
       capsuleRadius: 200,
       rimGloss: -20,
@@ -626,16 +625,14 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   });
   assert.equal(barSanitized.barStyle.bgMode, 'panel');
   assert.equal(barSanitized.barStyle.panelId, 'crystal');
-  assert.equal(barSanitized.barStyle.centerBandEnabled, true);
+  assert.equal((barSanitized.barStyle as unknown as Record<string, unknown>).centerBandEnabled, undefined);
 
-  // A previously selected Obsidian material (with the hard 49–51% dark stop)
-  // migrates to the clean single Liquid Glass surface and hides its center band.
+  // A previously selected Obsidian material migrates to the clean single Liquid Glass surface.
   const legacyMidnight = sanitizeDockSettings({
     barStyle: { bgMode: 'panel', panelId: 'midnight' },
   });
   assert.equal(legacyMidnight.barStyle.bgMode, 'panel');
   assert.equal(legacyMidnight.barStyle.panelId, 'crystal');
-  assert.equal(legacyMidnight.barStyle.centerBandEnabled, false);
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
@@ -1315,6 +1312,7 @@ test('Stage 5: Dock Bar exposes only Liquid Glass and migrates every retired mat
     bgPreset: 'sunset',
     iconStyle: {
       ...DEFAULT_DOCK_ICON_STYLE,
+      shape: 'circle',
       overlayScale: 135,
       overlayX: 12,
       overlayY: -8,
@@ -1330,8 +1328,9 @@ test('Stage 5: Dock Bar exposes only Liquid Glass and migrates every retired mat
   assert.equal(synced.iconStyle.overlayX, 12);
   assert.equal(synced.iconStyle.overlayY, -8);
   const preset = DOCK_PANEL_PRESETS[0];
-  assert.equal(synced.iconStyle.solidColor, preset.harmony.icon.solidColor);
-  assert.equal(synced.iconStyle.shape, preset.harmony.icon.shape);
+  assert.equal(synced.iconStyle.shape, 'circle');
+  assert.equal(synced.barStyle.capsuleRadius, base.barStyle.capsuleRadius);
+  assert.equal(synced.iconStyle.backgroundOpacity, synced.barStyle.panelOpacity);
 
   // Any retired preset id safely falls back to Liquid Glass when harmonized.
   const unsynced = buildHarmonizedDockSettings(base, 'neon', false);
@@ -1360,34 +1359,18 @@ test('Dock Bar removes MagicOS 8 while preserving Dark Squircle and migrating le
   assert.equal(capsuleRadiusToIconShape(20), 'ios');
 });
 
-test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters and is idempotent', () => {
-  // Active shape <-> capsuleRadius preset round-trip
-  const pairs: [number, 'square' | 'ios' | 'squircle' | 'circle'][] = [
-    [0, 'square'],
-    [44, 'ios'],
-    [78, 'squircle'],
-    [112, 'circle'],
-  ];
-  for (const [radius, shape] of pairs) {
-    assert.equal(capsuleRadiusToIconShape(radius), shape);
-    assert.equal(iconShapeToCapsuleRadius(shape), radius);
-  }
-
+test('Dock Bar and icon share Liquid Glass optics without linking their geometry', () => {
   const start = sanitizeDockSettings({
     iconSize: 384,
     bgPreset: 'sunset',
     barStyle: {
       ...DEFAULT_DOCK_BAR_STYLE,
-      panelId: 'crystal',
-      panelExtraBorder: true,
-      bgPhotoZoom: 128,
-      bgPhotoX: -14,
-      bgPhotoY: 9,
-      bgPhotoBlur: 6,
-      bgPhotoBrightness: 112,
+      capsuleRadius: 44,
+      panelExtraBorder: false,
     },
     iconStyle: {
       ...DEFAULT_DOCK_ICON_STYLE,
+      shape: 'circle',
       padding: 12,
       plateEnabled: true,
       platePreset: 'border',
@@ -1399,53 +1382,31 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
       overlayRotation: 15,
       overlayOpacity: 88,
       overlayShadow: 40,
-      bgPhotoZoom: 115,
-      bgPhotoX: 5,
-      bgPhotoY: -7,
     },
   });
 
-  // Bar -> Icon: every paired parameter
-  const grad: [string, string, string] = ['#112233', '#445566', '#778899'];
+  // Dock Bar -> icon: optical material values are mirrored, but icon shape/padding stay independent.
   const fromBar = syncBarPatchToDockSettings(start, {
-    bgMode: 'solid',
-    capsuleRadius: 44,
-    solidColor: '#2244aa',
-    solidDepth: true,
-    rimGloss: 82,
+    capsuleRadius: 20,
     panelOpacity: 76,
-    showLiquidGlass: false,
-    glassEdge: 64,
-    glassWave: 28,
+    rimGloss: 82,
     panelTintEnabled: true,
     panelTintColor: '#ff3366',
-    referenceGradient: {
-      style: LIVE_GRADIENT_PRESETS[0].id,
-      colors: grad,
-      softness: 65,
-      intensity: 115,
-    },
+    panelExtraBorder: true,
   });
-
-  assert.equal(fromBar.iconStyle.bgMode, 'solid');
-  assert.equal(fromBar.iconStyle.shape, 'ios');
-  assert.equal(fromBar.iconStyle.solidColor, '#2244aa');
-  assert.equal(fromBar.iconStyle.solidDepth, true);
-  assert.equal(fromBar.iconStyle.rimGloss, 82);
+  assert.equal(fromBar.barStyle.bgMode, 'panel');
+  assert.equal(fromBar.barStyle.panelId, 'crystal');
+  assert.equal(fromBar.barStyle.capsuleRadius, 20);
+  assert.equal(fromBar.iconStyle.bgMode, 'glass');
+  assert.equal(fromBar.iconStyle.shape, 'circle');
+  assert.equal(fromBar.iconStyle.padding, 12);
   assert.equal(fromBar.iconStyle.backgroundOpacity, 76);
-  assert.equal(fromBar.iconStyle.showLiquidGlass, false);
-  assert.equal(fromBar.iconStyle.glassEdge, 64);
-  assert.equal(fromBar.iconStyle.glassWave, 28);
-  assert.equal(fromBar.iconStyle.plateTintEnabled, true);
-  assert.equal(fromBar.iconStyle.plateTintColor, '#ff3366');
-  assert.deepEqual(fromBar.iconStyle.referenceGradient.colors, ['#112233', '#445566', '#778899']);
-  // Must deep-clone colors array (no shared reference between bar and icon)
-  assert.notEqual(fromBar.barStyle.referenceGradient.colors, fromBar.iconStyle.referenceGradient.colors);
-
-  // User data & unique icon fields untouched after Bar -> Icon sync
+  assert.equal(fromBar.iconStyle.rimGloss, 82);
+  assert.equal(fromBar.iconStyle.materialTintEnabled, true);
+  assert.equal(fromBar.iconStyle.materialTintColor, '#ff3366');
+  assert.equal(fromBar.iconStyle.materialExtraBorder, true);
   assert.equal(fromBar.iconSize, 384);
   assert.equal(fromBar.bgPreset, start.bgPreset);
-  assert.equal(fromBar.iconStyle.padding, 12);
   assert.equal(fromBar.iconStyle.plateEnabled, true);
   assert.equal(fromBar.iconStyle.platePreset, 'border');
   assert.equal(fromBar.iconStyle.plateScale, 108);
@@ -1456,134 +1417,106 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
   assert.equal(fromBar.iconStyle.overlayRotation, 15);
   assert.equal(fromBar.iconStyle.overlayOpacity, 88);
   assert.equal(fromBar.iconStyle.overlayShadow, 40);
-  assert.equal(fromBar.iconStyle.bgPhotoZoom, 115);
-  assert.equal(fromBar.iconStyle.bgPhotoX, 5);
-  assert.equal(fromBar.iconStyle.bgPhotoY, -7);
 
-  // Icon -> Bar: every paired parameter
+  // Icon -> Dock Bar: shared optics flow back, but changing the icon shape never changes capsule radius.
   const fromIcon = syncIconPatchToDockSettings(fromBar, {
-    bgMode: 'live',
-    shape: 'circle',
-    solidColor: '#192837',
-    solidDepth: false,
-    rimGloss: 45,
+    shape: 'square',
+    padding: 6,
     backgroundOpacity: 92,
-    showLiquidGlass: true,
-    glassEdge: 35,
-    glassWave: 72,
-    plateTintEnabled: false,
-    plateTintColor: '#00cc88',
-    referenceGradient: {
-      style: LIVE_GRADIENT_PRESETS[0].id,
-      colors: ['#aa0000', '#00aa00', '#0000aa'],
-      softness: 50,
-      intensity: 100,
-    },
+    rimGloss: 45,
+    materialTintEnabled: false,
+    materialTintColor: '#00cc88',
+    materialExtraBorder: false,
   });
-
-  assert.equal(fromIcon.barStyle.bgMode, 'panel');
-  assert.equal(fromIcon.barStyle.capsuleRadius, 112);
-  assert.equal(fromIcon.barStyle.solidColor, '#192837');
-  assert.equal(fromIcon.barStyle.solidDepth, false);
-  assert.equal(fromIcon.barStyle.rimGloss, 45);
+  assert.equal(fromIcon.iconStyle.shape, 'square');
+  assert.equal(fromIcon.iconStyle.padding, 6);
+  assert.equal(fromIcon.barStyle.capsuleRadius, 20);
   assert.equal(fromIcon.barStyle.panelOpacity, 92);
-  assert.equal(fromIcon.barStyle.showLiquidGlass, true);
-  assert.equal(fromIcon.barStyle.glassEdge, 35);
-  assert.equal(fromIcon.barStyle.glassWave, 72);
+  assert.equal(fromIcon.barStyle.rimGloss, 45);
   assert.equal(fromIcon.barStyle.panelTintEnabled, false);
   assert.equal(fromIcon.barStyle.panelTintColor, '#00cc88');
-  assert.deepEqual(fromIcon.barStyle.referenceGradient.colors, ['#aa0000', '#00aa00', '#0000aa']);
-  assert.notEqual(fromIcon.barStyle.referenceGradient.colors, fromIcon.iconStyle.referenceGradient.colors);
+  assert.equal(fromIcon.barStyle.panelExtraBorder, false);
 
-  // Unique bar fields & user photo adjustments untouched after Icon -> Bar sync
-  assert.equal(fromIcon.barStyle.panelId, 'crystal');
-  assert.equal(fromIcon.barStyle.panelExtraBorder, true);
-  assert.equal(fromIcon.barStyle.bgPhotoZoom, 128);
-  assert.equal(fromIcon.barStyle.bgPhotoX, -14);
-  assert.equal(fromIcon.barStyle.bgPhotoY, 9);
-  assert.equal(fromIcon.barStyle.bgPhotoBlur, 6);
-  assert.equal(fromIcon.barStyle.bgPhotoBrightness, 112);
-  assert.equal(fromIcon.iconSize, 384);
-  assert.equal(fromIcon.bgPreset, start.bgPreset);
+  // The other direction still preserves an icon shape when only the capsule is edited.
+  const changedCapsule = syncBarPatchToDockSettings(fromIcon, { capsuleRadius: 112 });
+  assert.equal(changedCapsule.barStyle.capsuleRadius, 112);
+  assert.equal(changedCapsule.iconStyle.shape, 'square');
 
-  // Dark Squircle preset harmonizes dock bar without resetting overlays or bar photo framing
-  const darkSquircle = syncIconPatchToDockSettings(fromIcon, {
-    shape: 'squircle',
-    bgMode: 'solid',
-    solidColor: '#1b1c1f',
-    solidDepth: true,
-    rimGloss: 75,
-    showLiquidGlass: false,
-    padding: 0,
+  // Round trip is stable and no linked geometry drifts.
+  const roundTrip = syncIconPatchToDockSettings(changedCapsule, {
+    shape: 'ios',
+    backgroundOpacity: changedCapsule.barStyle.panelOpacity,
+    rimGloss: changedCapsule.barStyle.rimGloss,
+    materialTintEnabled: changedCapsule.barStyle.panelTintEnabled,
+    materialTintColor: changedCapsule.barStyle.panelTintColor,
+    materialExtraBorder: changedCapsule.barStyle.panelExtraBorder,
   });
-  assert.equal(darkSquircle.barStyle.bgMode, 'panel');
-  assert.equal(darkSquircle.barStyle.solidColor, '#1b1c1f');
-  assert.equal(darkSquircle.barStyle.solidDepth, true);
-  assert.equal(darkSquircle.barStyle.rimGloss, 75);
-  assert.equal(darkSquircle.barStyle.showLiquidGlass, false);
-  assert.equal(darkSquircle.barStyle.capsuleRadius, 78);
-  assert.equal(darkSquircle.iconStyle.padding, 0);
-  assert.equal(darkSquircle.iconStyle.overlayScale, 142);
-
-  // Idempotency (no cyclic drift when mirroring back)
-  const roundTrip = syncBarPatchToDockSettings(darkSquircle, {
-    capsuleRadius: darkSquircle.barStyle.capsuleRadius,
-    solidColor: darkSquircle.barStyle.solidColor,
-    solidDepth: darkSquircle.barStyle.solidDepth,
-    rimGloss: darkSquircle.barStyle.rimGloss,
-    showLiquidGlass: darkSquircle.barStyle.showLiquidGlass,
-  });
-  assert.deepEqual(roundTrip.barStyle, darkSquircle.barStyle);
-  assert.deepEqual(roundTrip.iconStyle, darkSquircle.iconStyle);
+  assert.equal(roundTrip.barStyle.capsuleRadius, 112);
+  assert.equal(roundTrip.iconStyle.shape, 'ios');
+  assert.equal(roundTrip.barStyle.panelOpacity, 92);
+  assert.equal(roundTrip.iconStyle.backgroundOpacity, 92);
 });
 
-test('Dock Bar <-> Icon sync preserves unique settings while keeping Liquid Glass only', () => {
+test('Dock Bar and icon retain Liquid Glass through settings sync and preserve independent photos and overlays', () => {
   const base = sanitizeDockSettings({
     iconSize: 500,
     barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'glass' },
     iconStyle: {
       ...DEFAULT_DOCK_ICON_STYLE,
       bgMode: 'solid',
+      shape: 'squircle',
       overlayScale: 125,
       overlayX: -22,
       overlayY: 18,
     },
   });
 
-  // Legacy attempts to switch the Dock Bar to a photo material remain Liquid Glass.
+  // Legacy attempts to switch the Dock Bar material are normalized to Liquid Glass.
   const barPhoto = syncBarPatchToDockSettings(base, { bgMode: 'photo' });
   assert.equal(barPhoto.barStyle.bgMode, 'panel');
   assert.equal(barPhoto.barStyle.panelId, 'crystal');
-  assert.equal(barPhoto.iconStyle.bgMode, 'solid');
+  assert.equal(barPhoto.iconStyle.bgMode, 'glass');
 
-  // Icon photos remain available independently and never replace the Dock Bar material.
+  // An icon photo stays an optional background under the same Liquid Glass surface.
   const iconPhoto = syncIconPatchToDockSettings(base, { bgMode: 'photo' });
   assert.equal(iconPhoto.iconStyle.bgMode, 'photo');
   assert.equal(iconPhoto.barStyle.bgMode, 'panel');
   assert.equal(iconPhoto.barStyle.panelId, 'crystal');
 
-  // Dragging bar photo leaves iconStyle reference untouched
-  const draggedBar = syncBarPatchToDockSettings(base, { bgPhotoX: 30, bgPhotoY: -15, bgPhotoZoom: 150 });
+  const iconGlass = syncIconPatchToDockSettings(iconPhoto, { bgMode: 'glass' });
+  assert.equal(iconGlass.iconStyle.bgMode, 'glass');
+
+  // Dragging a Dock Bar photo adjustment cannot mutate icon layers or geometry.
+  const draggedBar = syncBarPatchToDockSettings(base, {
+    bgPhotoX: 30,
+    bgPhotoY: -15,
+    bgPhotoZoom: 150,
+  });
   assert.equal(draggedBar.iconStyle, base.iconStyle);
 
-  // Dragging icon overlay / changing unique fields leaves barStyle reference untouched
+  // Editing icon overlay / shape does not alter Dock Bar geometry or unrelated material settings.
   const draggedIcon = syncIconPatchToDockSettings(base, {
     overlayX: 40,
     overlayY: -30,
     overlayScale: 160,
     overlayShadow: 80,
     padding: 8,
+    shape: 'circle',
   });
   assert.equal(draggedIcon.barStyle, base.barStyle);
+  assert.equal(draggedIcon.iconStyle.shape, 'circle');
+  assert.equal(draggedIcon.iconStyle.overlayScale, 160);
+  assert.equal(draggedIcon.iconStyle.overlayX, 40);
+  assert.equal(draggedIcon.iconStyle.overlayY, -30);
+  assert.equal(draggedIcon.iconStyle.padding, 8);
 
-  // The one remaining Liquid Glass preset harmonizes and preserves overlays
+  // Harmonizing to Liquid Glass keeps the icon's own geometry and overlays intact.
   for (const preset of DOCK_PANEL_PRESETS) {
     const applied = buildHarmonizedDockSettings(base, preset.id);
     assert.equal(applied.barStyle.bgMode, 'panel');
-    assert.equal(applied.barStyle.panelId, preset.id);
-    assert.equal(applied.iconStyle.shape, preset.harmony.icon.shape);
-    assert.equal(applied.iconStyle.bgMode, preset.harmony.icon.bgMode);
-    assert.equal(applied.iconStyle.solidColor, preset.harmony.icon.solidColor);
+    assert.equal(applied.barStyle.panelId, 'crystal');
+    assert.equal(applied.barStyle.capsuleRadius, base.barStyle.capsuleRadius);
+    assert.equal(applied.iconStyle.shape, base.iconStyle.shape);
     assert.equal(applied.iconStyle.overlayScale, 125);
     assert.equal(applied.iconStyle.overlayX, -22);
     assert.equal(applied.iconStyle.overlayY, 18);
