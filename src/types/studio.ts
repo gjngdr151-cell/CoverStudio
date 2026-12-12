@@ -247,6 +247,9 @@ export interface DockBarStyleSettings {
   panelExtraBorder: boolean;
   capsuleRadius: number;
   rimGloss: number;
+  reflectionStrength: number;
+  glowIntensity: number;
+  shadowDepth: number;
   solidColor: string;
   solidDepth: boolean;
   referenceGradient: ReferenceGradientConfig;
