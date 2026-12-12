@@ -1450,7 +1450,8 @@ function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
       value ^= value >>> 15;
       value = Math.imul(value, 0x846ca68b);
       value ^= value >>> 16;
-      return (value & 7) - 3;
+      const sample = value & 7;
+      return sample < 4 ? sample - 3 : sample - 4;
     };
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
@@ -1464,7 +1465,7 @@ function applyLiquidGlassExportDither(canvas: HTMLCanvasElement): void {
 
         // Alpha is the missing channel: its quantization survives RGB-only noise
         // and appears as horizontal bands on different wallpaper backgrounds.
-        data[i + 3] = Math.max(0, Math.min(255, alpha + noiseAt(x, y, 19)));
+        data[i + 3] = Math.max(0, Math.min(255, alpha + Math.sign(noiseAt(x, y, 19))));
       }
     }
     ctx.putImageData(image, 0, 0);
