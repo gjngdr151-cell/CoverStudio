@@ -744,13 +744,33 @@ export function sanitizeDockSettings(raw: unknown): DockSettings {
     ? clamp(Math.round(borderRaw * 2) / 2, 0, 8)
     : DEFAULT_DOCK_SETTINGS.borderWidth;
 
-  const barStyle = sanitizeDockBarStyle(obj.barStyle);
-  const iconStyle = sanitizeDockIconStyle(obj.iconStyle);
+  const initialBarStyle = sanitizeDockBarStyle(obj.barStyle);
+  const initialIconStyle = sanitizeDockIconStyle(obj.iconStyle);
+
+  // One-time compatibility migration: if the Dock Bar still has its former
+  // default material value but the old standalone icon had a custom value,
+  // keep that user adjustment and promote it to the shared material.
+  const sharedPanelOpacity =
+    initialBarStyle.panelOpacity === DEFAULT_DOCK_BAR_STYLE.panelOpacity &&
+    initialIconStyle.backgroundOpacity !== DEFAULT_DOCK_ICON_STYLE.backgroundOpacity
+      ? initialIconStyle.backgroundOpacity
+      : initialBarStyle.panelOpacity;
+  const sharedRimGloss =
+    initialBarStyle.rimGloss === DEFAULT_DOCK_BAR_STYLE.rimGloss &&
+    initialIconStyle.rimGloss !== DEFAULT_DOCK_ICON_STYLE.rimGloss
+      ? initialIconStyle.rimGloss
+      : initialBarStyle.rimGloss;
+
+  const barStyle: DockBarStyleSettings = {
+    ...initialBarStyle,
+    panelOpacity: sharedPanelOpacity,
+    rimGloss: sharedRimGloss,
+  };
   const synchronizedIconStyle: DockIconStyleSettings = {
-    ...iconStyle,
-    bgMode: iconStyle.bgMode === 'photo' ? 'photo' : 'glass',
-    backgroundOpacity: barStyle.panelOpacity,
-    rimGloss: barStyle.rimGloss,
+    ...initialIconStyle,
+    bgMode: initialIconStyle.bgMode === 'photo' ? 'photo' : 'glass',
+    backgroundOpacity: sharedPanelOpacity,
+    rimGloss: sharedRimGloss,
     materialTintEnabled: barStyle.panelTintEnabled,
     materialTintColor: barStyle.panelTintColor,
     materialExtraBorder: barStyle.panelExtraBorder,
