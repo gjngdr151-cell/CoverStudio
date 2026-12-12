@@ -1585,6 +1585,121 @@ function drawLiquidGlassSurface(
   ctx.fillStyle = spectral;
   ctx.fillRect(x, y, w, h);
 
+  // Each Liquid Glass profile has its own optical microstructure, not only a different tint.
+  if (profileId === 'xiaomiCrystal') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const prismBand = ctx.createLinearGradient(x + w * 0.12, y + h, x + w * 0.58, y);
+    prismBand.addColorStop(0, liquidRgba(palette.cool, 0));
+    prismBand.addColorStop(0.34, liquidRgba(palette.cool, 0.16));
+    prismBand.addColorStop(0.48, liquidRgba('#ffffff', 0.28));
+    prismBand.addColorStop(0.56, liquidRgba(palette.warm, 0.18));
+    prismBand.addColorStop(1, liquidRgba(palette.warm, 0));
+    ctx.fillStyle = prismBand;
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 3; i += 1) {
+      const offset = i * h * 0.17;
+      ctx.beginPath();
+      ctx.moveTo(x + w * (0.18 + i * 0.08), y + h);
+      ctx.lineTo(x + w * (0.56 + i * 0.08), y);
+      const ray = ctx.createLinearGradient(x, y + h, x + w, y);
+      ray.addColorStop(0, liquidRgba(palette.cool, 0));
+      ray.addColorStop(0.52, liquidRgba('#ffffff', 0.28 - i * 0.05));
+      ray.addColorStop(1, liquidRgba(palette.warm, 0));
+      ctx.strokeStyle = ray;
+      ctx.lineWidth = Math.max(1, (2.4 - i * 0.45) * scale);
+      ctx.stroke();
+      void offset;
+    }
+    ctx.restore();
+  } else if (profileId === 'aurora') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 3; i += 1) {
+      const bandY = y + h * (0.22 + i * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.03, bandY);
+      ctx.bezierCurveTo(x + w * 0.22, bandY - h * 0.30, x + w * 0.42, bandY + h * 0.28, x + w * 0.62, bandY - h * 0.04);
+      ctx.bezierCurveTo(x + w * 0.79, bandY - h * 0.24, x + w * 0.90, bandY + h * 0.18, x + w * 1.03, bandY - h * 0.12);
+      const aurora = ctx.createLinearGradient(x, bandY - h * 0.25, x + w, bandY + h * 0.2);
+      aurora.addColorStop(0, liquidRgba(palette.cool, 0));
+      aurora.addColorStop(0.3, liquidRgba(palette.cool, 0.16));
+      aurora.addColorStop(0.65, liquidRgba(palette.warm, 0.18));
+      aurora.addColorStop(1, liquidRgba(palette.warm, 0));
+      ctx.strokeStyle = aurora;
+      ctx.lineWidth = Math.max(3, h * 0.055);
+      ctx.shadowColor = liquidRgba(palette.cool, 0.30);
+      ctx.shadowBlur = 12 * scale;
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (profileId === 'iosDarkGlass') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const smokedSheen = ctx.createLinearGradient(x, y, x, y + h * 0.46);
+    smokedSheen.addColorStop(0, liquidRgba('#ffffff', 0.32));
+    smokedSheen.addColorStop(0.12, liquidRgba(palette.cool, 0.16));
+    smokedSheen.addColorStop(0.42, liquidRgba('#ffffff', 0.025));
+    smokedSheen.addColorStop(1, liquidRgba('#ffffff', 0));
+    ctx.fillStyle = smokedSheen;
+    ctx.fillRect(x, y, w, h * 0.46);
+    ctx.fillStyle = liquidRgba(palette.cool, 0.12);
+    ctx.fillRect(x + w * 0.04, y + h * 0.13, w * 0.92, Math.max(1, h * 0.008));
+    ctx.restore();
+  } else if (profileId === 'oneUiDark') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const sapphireRay = ctx.createLinearGradient(x + w * 0.2, y, x + w * 0.42, y + h);
+    sapphireRay.addColorStop(0, liquidRgba('#ffffff', 0));
+    sapphireRay.addColorStop(0.38, liquidRgba(palette.cool, 0.24));
+    sapphireRay.addColorStop(0.5, liquidRgba('#ffffff', 0.36));
+    sapphireRay.addColorStop(0.62, liquidRgba(palette.cool, 0.12));
+    sapphireRay.addColorStop(1, liquidRgba('#ffffff', 0));
+    ctx.fillStyle = sapphireRay;
+    ctx.fillRect(x, y, w, h);
+    const sapphireRim = ctx.createLinearGradient(x, y + h * 0.7, x + w, y + h * 0.7);
+    sapphireRim.addColorStop(0, liquidRgba(palette.cool, 0));
+    sapphireRim.addColorStop(0.26, liquidRgba(palette.cool, 0.18));
+    sapphireRim.addColorStop(0.72, liquidRgba('#ffffff', 0.10));
+    sapphireRim.addColorStop(1, liquidRgba(palette.cool, 0));
+    ctx.fillStyle = sapphireRim;
+    ctx.fillRect(x, y + h * 0.68, w, Math.max(2, h * 0.035));
+    ctx.restore();
+  } else if (profileId === 'pearl') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const opalVeil = ctx.createLinearGradient(x, y, x + w, y + h);
+    opalVeil.addColorStop(0, liquidRgba('#fff4dd', 0.18));
+    opalVeil.addColorStop(0.30, liquidRgba(palette.cool, 0.16));
+    opalVeil.addColorStop(0.58, liquidRgba(palette.warm, 0.16));
+    opalVeil.addColorStop(0.82, liquidRgba('#ffffff', 0.13));
+    opalVeil.addColorStop(1, liquidRgba(palette.cool, 0.06));
+    ctx.fillStyle = opalVeil;
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 2; i += 1) {
+      const cx = x + w * (0.24 + i * 0.48);
+      const cy = y + h * (0.35 + i * 0.22);
+      const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.28);
+      cloud.addColorStop(0, liquidRgba(i === 0 ? palette.cool : palette.warm, 0.20));
+      cloud.addColorStop(1, liquidRgba('#ffffff', 0));
+      ctx.fillStyle = cloud;
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  } else {
+    // Clear crystal: a clean lens focal highlight and a fine inner specular line.
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const lens = ctx.createRadialGradient(x + w * 0.48, y + h * 0.08, 0, x + w * 0.48, y + h * 0.08, w * 0.40);
+    lens.addColorStop(0, liquidRgba('#ffffff', 0.22));
+    lens.addColorStop(1, liquidRgba('#ffffff', 0));
+    ctx.fillStyle = lens;
+    ctx.fillRect(x, y, w, h * 0.58);
+    ctx.fillStyle = liquidRgba('#ffffff', 0.22);
+    ctx.fillRect(x + w * 0.06, y + h * 0.105, w * 0.88, Math.max(1, h * 0.006));
+    ctx.restore();
+  }
+
   // Flowing caustic ribbons: smooth, deterministic paths with layered highlights.
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
