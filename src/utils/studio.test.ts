@@ -450,6 +450,25 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(sanitized.colorHex, DEFAULT_DOCK_SETTINGS.colorHex);
   assert.equal(sanitized.bgPreset, DEFAULT_DOCK_SETTINGS.bgPreset);
 
+  const dockOptics = sanitizeDockSettings({
+    barStyle: {
+      reflectionAngle: 999,
+      reflectionWidth: -5,
+      surfaceRoughness: 125,
+      glowIntensity: -8,
+      glowColor: '#12abef',
+      shadowDepth: 140,
+      shadowSoftness: -10,
+    },
+  }).barStyle;
+  assert.equal(dockOptics.reflectionAngle, 360);
+  assert.equal(dockOptics.reflectionWidth, 10);
+  assert.equal(dockOptics.surfaceRoughness, 100);
+  assert.equal(dockOptics.glowIntensity, 0);
+  assert.equal(dockOptics.glowColor, '#12abef');
+  assert.equal(dockOptics.shadowDepth, 100);
+  assert.equal(dockOptics.shadowSoftness, 0);
+
   const liquidVars = computeDockGlassVars({ ...DEFAULT_DOCK_SETTINGS, ...DOCK_LIQUID_PRESET });
   assert.equal(liquidVars['--glass-saturate'], '185%');
   assert.equal(liquidVars['--glass-blur'], '2px');
