@@ -654,14 +654,26 @@ export function IconLayersPanel({
               <span>Обрезать по контуру иконки</span>
             </label>
 
-            <button
-              type="button"
-              onClick={() => onApplyFit(activeLayer.id, 'auto')}
-              className={`w-full ${BTN_SECONDARY}`}
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-              <span>По центру и авто-подгонка</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onCommitLayerPatch(activeLayer.id, { x: 0, y: 0, fit: 'manual' })}
+                className={`min-h-[42px] ${BTN_SECONDARY}`}
+                title="Выравнивает слой по центру, сохраняя масштаб и поворот"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Точно по центру</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onApplyFit(activeLayer.id, 'auto')}
+                className={`min-h-[42px] ${BTN_SECONDARY}`}
+                title="Центрирует и подбирает масштаб под форму"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Автоподгонка</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
