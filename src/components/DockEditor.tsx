@@ -148,7 +148,7 @@ export function DockEditor({
     }
   });
   const [activeTab, setActiveTab] = useState<DockTabId>('optics');
-  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>('style');
+  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>('material');
   const [iconSubTab, setIconSubTab] = useState<DockIconSubTab>('style');
   const [mobileSheetTab, setMobileSheetTab] = useState<DockTabId | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -1299,31 +1299,59 @@ export function DockEditor({
                   transformOrigin: 'top center',
                 }}
               >
-                {barStyle.bgMode === 'glass' ? (
+                <div
+                  data-testid="dock-capsule-preview"
+                  className="absolute inset-0"
+                  style={{
+                    filter: barStyle.shadowDepth > 0
+                      ? `drop-shadow(0 ${(2 + barStyle.shadowDepth * 0.08).toFixed(1)}px ${(3 + barStyle.shadowSoftness * 0.22).toFixed(1)}px rgba(0,0,0,${(barStyle.shadowDepth / 100 * 0.48).toFixed(3)}))`
+                      : undefined,
+                  }}
+                >
                   <div
-                    data-testid="dock-capsule-preview"
-                    className="dock-shape liquid-glass"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute"
                     style={{
-                      ...dockOpticsStyle,
-                      borderRadius: `${barStyle.capsuleRadius}px`,
+                      left: DOCK_CAPSULE_X,
+                      top: DOCK_CAPSULE_Y,
+                      width: DOCK_CAPSULE_W,
+                      height: DOCK_CAPSULE_H,
+                      borderRadius: barStyle.capsuleRadius,
+                      backdropFilter: `blur(${settings.blur}px) saturate(${settings.mode === 'liquid' ? 185 : 140}%)`,
+                      WebkitBackdropFilter: `blur(${settings.blur}px) saturate(${settings.mode === 'liquid' ? 185 : 140}%)`,
+                      background: barStyle.bgMode === 'glass'
+                        ? 'var(--glass-bg, rgba(255,255,255,0.08))'
+                        : 'rgba(255,255,255,0.012)',
+                      boxShadow: barStyle.glowIntensity > 0
+                        ? `0 0 ${(5 + barStyle.glowIntensity * 0.3).toFixed(1)}px ${barStyle.glowColor}`
+                        : undefined,
                     }}
-                  >
-                    {barStyle.rimGloss > 0 && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0"
-                        style={{
-                          borderRadius: 'inherit',
-                          background: `radial-gradient(110% 55% at 50% -10%, rgba(255,255,255,${(0.24 * (barStyle.rimGloss / 100)).toFixed(3)}) 0%, transparent 65%)`,
-                        }}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    data-testid="dock-capsule-preview"
-                    className="absolute inset-0"
-                  >
+                  />
+                  {barStyle.bgMode === 'glass' ? (
+                    <div
+                      className="dock-shape liquid-glass absolute"
+                      style={{
+                        ...dockOpticsStyle,
+                        left: DOCK_CAPSULE_X,
+                        top: DOCK_CAPSULE_Y,
+                        borderRadius: `${barStyle.capsuleRadius}px`,
+                        width: DOCK_CAPSULE_W,
+                        height: DOCK_CAPSULE_H,
+                        backgroundColor: 'transparent',
+                      }}
+                    >
+                      {barStyle.rimGloss > 0 && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            borderRadius: 'inherit',
+                            background: `radial-gradient(110% 55% at 50% -10%, rgba(255,255,255,${(0.24 * (barStyle.rimGloss / 100)).toFixed(3)}) 0%, transparent 65%)`,
+                          }}
+                        />
+                      )}
+                    </div>
+                  ) : (
                     <canvas
                       ref={dockCanvasRef}
                       data-testid="dock-capsule-canvas"
@@ -1340,8 +1368,8 @@ export function DockEditor({
                         canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
                       }`}
                     />
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           </div>
