@@ -450,25 +450,6 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   assert.equal(sanitized.colorHex, DEFAULT_DOCK_SETTINGS.colorHex);
   assert.equal(sanitized.bgPreset, DEFAULT_DOCK_SETTINGS.bgPreset);
 
-  const dockOptics = sanitizeDockSettings({
-    barStyle: {
-      reflectionAngle: 999,
-      reflectionWidth: -5,
-      surfaceRoughness: 125,
-      glowIntensity: -8,
-      glowColor: '#12abef',
-      shadowDepth: 140,
-      shadowSoftness: -10,
-    },
-  }).barStyle;
-  assert.equal(dockOptics.reflectionAngle, 360);
-  assert.equal(dockOptics.reflectionWidth, 10);
-  assert.equal(dockOptics.surfaceRoughness, 100);
-  assert.equal(dockOptics.glowIntensity, 0);
-  assert.equal(dockOptics.glowColor, '#12abef');
-  assert.equal(dockOptics.shadowDepth, 100);
-  assert.equal(dockOptics.shadowSoftness, 0);
-
   const liquidVars = computeDockGlassVars({ ...DEFAULT_DOCK_SETTINGS, ...DOCK_LIQUID_PRESET });
   assert.equal(liquidVars['--glass-saturate'], '185%');
   assert.equal(liquidVars['--glass-blur'], '2px');
@@ -510,7 +491,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
   for (const id of ['ios26', 'neon', 'ocean']) {
     assert.equal(sanitizeDockSettings({ bgPreset: id }).bgPreset, 'auto');
   }
-  assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'panel');
+  assert.equal(DEFAULT_DOCK_BAR_STYLE.bgMode, 'solid');
   assert.equal(DEFAULT_DOCK_BAR_STYLE.barOpacity, 100);
   assert.equal(DEFAULT_DOCK_ICON_STYLE.bgMode, 'solid');
   assert.equal(DEFAULT_DOCK_ICON_STYLE.iconOpacity, 100);
@@ -531,7 +512,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     iconSize: 256,
     iconStyle: { ...DEFAULT_DOCK_ICON_STYLE, bgMode: 'live', shape: 'squircle' },
   });
-  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-panel-crystal.png`);
+  assert.equal(dockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-solid-r78.png`);
   assert.equal(iconName, `icon-${DOCK_ICON_SIZE}x${DOCK_ICON_SIZE}-solid-ios.png`);
   assert.equal(bigIconName, 'icon-500x500-solid-ios.png');
   assert.equal(glassDockName, `dock-${DOCK_CANVAS_W}x${DOCK_CANVAS_H}-liquid-18p-3b.png`);
@@ -633,7 +614,7 @@ test('dockRenderer sanitizes settings, computes CSS optical vars, and export nam
     },
   });
   assert.equal(barSanitized.barStyle.bgMode, 'panel');
-  assert.equal(barSanitized.barStyle.panelId, 'crystal');
+  assert.equal(barSanitized.barStyle.panelId, 'smokyAcrylic');
   assert.equal(barSanitized.barStyle.panelOpacity, 200);
   assert.equal(barSanitized.barStyle.capsuleRadius, 112);
   assert.equal(barSanitized.barStyle.rimGloss, 0);
@@ -1279,7 +1260,7 @@ test('getCachedLiveThumb zeroes width and height of evicted canvas beyond 48 ent
   }
 });
 
-test('Stage 5: Dock Bar exposes Liquid Glass profiles, migrates retired materials, and preserves exact geometry', () => {
+test('Stage 5: procedural dock bar presets expose 4 families, preserve legacy IDs, exact geometry, and harmonize icon', () => {
   const groupIds = DOCK_PANEL_GROUPS.map((g) => g.id);
   assert.deepEqual(groupIds, ['ios', 'oneui', 'xiaomi', 'author']);
 
@@ -1297,20 +1278,28 @@ test('Stage 5: Dock Bar exposes Liquid Glass profiles, migrates retired material
     assert.deepEqual(preset.box, { x: 33, y: 51, w: 958, h: 224, r: 78 });
   }
 
-  // Only Liquid Glass optical profiles are selectable after hydration.
-  const liquidIds = ['crystal', 'xiaomiCrystal', 'aurora', 'iosDarkGlass', 'oneUiDark', 'pearl'] as const;
-  for (const id of liquidIds) {
+  // All 8 legacy preset IDs remain valid after sanitization
+  const legacyIds = [
+    'crystal',
+    'silverRim',
+    'smokyAcrylic',
+    'midnight',
+    'pearl',
+    'neon',
+    'aurora',
+    'titanium',
+  ] as const;
+  for (const id of legacyIds) {
     const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
     assert.equal(sanitized.barStyle.panelId, id);
   }
-  // Previous frost, acrylic, lacquer and metal materials migrate to clear glass.
-  for (const id of ['iosFrost', 'oneUiClean', 'silverRim', 'titanium', 'smokyAcrylic', 'midnight', 'neon']) {
+
+  // All 5 new preset IDs are also accepted
+  const newIds = ['iosFrost', 'iosDarkGlass', 'oneUiClean', 'oneUiDark', 'xiaomiCrystal'] as const;
+  for (const id of newIds) {
     const sanitized = sanitizeDockSettings({ barStyle: { bgMode: 'panel', panelId: id } });
-    assert.equal(sanitized.barStyle.panelId, 'crystal');
+    assert.equal(sanitized.barStyle.panelId, id);
   }
-  const migrated = sanitizeDockSettings({ barStyle: { bgMode: 'solid', panelId: 'silverRim' } });
-  assert.equal(migrated.barStyle.bgMode, 'panel');
-  assert.equal(migrated.barStyle.panelId, 'crystal');
 
   // buildHarmonizedDockSettings with syncIcon=true updates both bar and icon without touching size/bg/overlay
   const base = sanitizeDockSettings({
@@ -1484,7 +1473,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     },
   });
 
-  assert.equal(fromIcon.barStyle.bgMode, 'panel');
+  assert.equal(fromIcon.barStyle.bgMode, 'live');
   assert.equal(fromIcon.barStyle.capsuleRadius, 112);
   assert.equal(fromIcon.barStyle.solidColor, '#192837');
   assert.equal(fromIcon.barStyle.solidDepth, false);
@@ -1519,7 +1508,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
     showLiquidGlass: false,
     padding: 0,
   });
-  assert.equal(darkSquircle.barStyle.bgMode, 'panel');
+  assert.equal(darkSquircle.barStyle.bgMode, 'solid');
   assert.equal(darkSquircle.barStyle.solidColor, '#1b1c1f');
   assert.equal(darkSquircle.barStyle.solidDepth, true);
   assert.equal(darkSquircle.barStyle.rimGloss, 75);
@@ -1541,7 +1530,7 @@ test('Dock Bar <-> Icon bidirectional sync covers all paired visual parameters a
   assert.deepEqual(roundTrip.iconStyle, darkSquircle.iconStyle);
 });
 
-test('Dock Bar <-> Icon sync protects independent settings and preserves legacy preset harmony', () => {
+test('Dock Bar <-> Icon sync protects user photos, overlays, unique settings, and all 13 presets', () => {
   const base = sanitizeDockSettings({
     iconSize: 500,
     barStyle: { ...DEFAULT_DOCK_BAR_STYLE, bgMode: 'glass' },
@@ -1554,15 +1543,15 @@ test('Dock Bar <-> Icon sync protects independent settings and preserves legacy 
     },
   });
 
-  // Legacy photo-mode writes are ignored; the Dock remains Liquid Glass.
+  // Switching bar to photo mode does NOT overwrite icon bgMode
   const barPhoto = syncBarPatchToDockSettings(base, { bgMode: 'photo' });
-  assert.equal(barPhoto.barStyle.bgMode, 'panel');
+  assert.equal(barPhoto.barStyle.bgMode, 'photo');
   assert.equal(barPhoto.iconStyle.bgMode, 'solid');
 
   // Switching icon to photo mode does NOT overwrite bar bgMode
   const iconPhoto = syncIconPatchToDockSettings(base, { bgMode: 'photo' });
   assert.equal(iconPhoto.iconStyle.bgMode, 'photo');
-  assert.equal(iconPhoto.barStyle.bgMode, 'panel');
+  assert.equal(iconPhoto.barStyle.bgMode, 'glass');
 
   // Dragging bar photo leaves iconStyle reference untouched
   const draggedBar = syncBarPatchToDockSettings(base, { bgPhotoX: 30, bgPhotoY: -15, bgPhotoZoom: 150 });

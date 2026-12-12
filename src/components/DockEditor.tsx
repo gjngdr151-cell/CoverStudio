@@ -27,8 +27,6 @@ import {
   DOCK_CANVAS_W,
   DOCK_CAPSULE_H,
   DOCK_CAPSULE_W,
-  DOCK_CAPSULE_X,
-  DOCK_CAPSULE_Y,
   DOCK_ICON_SHAPE_OPTIONS,
   DOCK_ICON_SIZE,
   DOCK_WALLPAPER_PRESETS,
@@ -76,7 +74,7 @@ import {
 } from '../utils/uiConstants';
 import { createZipBlob, dataUrlToBytes, triggerBlobDownload } from '../utils/zip';
 import { CutoutModal } from './CutoutModal';
-import { DockBarPanel } from './DockBarPanel';
+import { DOCK_BAR_BG_LABELS, DockBarPanel, type DockBarSubTab } from './DockBarPanel';
 import { DOCK_ICON_BG_LABELS, DockIconPanel, type DockIconSubTab } from './DockIconPanel';
 import { IconSizeControl } from './IconSizeControl';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -150,6 +148,7 @@ export function DockEditor({
     }
   });
   const [activeTab, setActiveTab] = useState<DockTabId>('optics');
+  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>('style');
   const [iconSubTab, setIconSubTab] = useState<DockIconSubTab>('style');
   const [mobileSheetTab, setMobileSheetTab] = useState<DockTabId | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -613,8 +612,9 @@ export function DockEditor({
       setBarBgPhotoImg(img);
       setBarBgPhotoName(file.name);
       setActiveTab('optics');
+      setBarSubTab('style');
       if (!isDesktop) setMobileSheetTab('optics');
-      commitBarStyle({ bgMode: 'panel' });
+      commitBarStyle({ bgMode: 'photo' });
       void saveDockAssetToDb('barBg', blob ?? file, file.name).catch(() => {});
       onToast('Фоновая текстура док-бара загружена', 'success');
     } catch (err) {
@@ -742,8 +742,9 @@ export function DockEditor({
 
   const activePanelImg: HTMLImageElement | null = null;
 
-  // Preview and PNG export use the same deterministic high-quality Canvas renderer.
+  // Render live styled dock bar canvas when using PNG panels, live gradients, solid colors, or custom photos
   useEffect(() => {
+    if (barStyle.bgMode === 'glass') return;
     const raf = requestAnimationFrame(() => {
       const canvas = dockCanvasRef.current;
       if (!canvas) return;
@@ -756,13 +757,13 @@ export function DockEditor({
       renderDockBarCanvas({
         ctx,
         settings,
-        panelImg: null,
-        barBgPhotoImg: null,
-        highQuality: true,
+        panelImg: activePanelImg,
+        barBgPhotoImg,
+        highQuality: false,
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [settings]);
+  }, [settings, barStyle.bgMode, activePanelImg, barBgPhotoImg]);
 
   // Render the live icon canvas (glass, gradient, solid, photo, shapes and raster overlays)
   useEffect(() => {
@@ -870,6 +871,10 @@ export function DockEditor({
       {tab === 'optics' && (
         <DockBarPanel
           settings={settings}
+          activeSubTab={barSubTab}
+          onSubTabChange={setBarSubTab}
+          barBgPhotoImg={barBgPhotoImg}
+          barBgPhotoName={barBgPhotoName}
           onCommitSettings={(patch) => commitSettings(patch)}
           onCommitBarStyle={(patch) => commitBarStyle(patch)}
           onResetBarStyle={() => {
@@ -889,6 +894,14 @@ export function DockEditor({
               },
             });
             onToast('Стиль док-бара сброшен', 'info');
+          }}
+          onPickBarBgPhoto={() => barBgPhotoInputRef.current?.click()}
+          onClearBarBgPhoto={() => {
+            dockSlotGenRef.current.barBg += 1;
+            setBarBgPhotoImg(null);
+            setBarBgPhotoName('');
+            void deleteDockAssetFromDb('barBg').catch(() => {});
+            commitBarStyle({ bgMode: 'solid' });
           }}
         />
       )}
@@ -1087,7 +1100,7 @@ export function DockEditor({
   const activeShapeLabel =
     DOCK_ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label ?? 'iOS';
   const activeBgLabel = DOCK_ICON_BG_LABELS[iconStyle.bgMode] ?? 'Цвет';
-  const activeBarBgLabel = 'Liquid Glass';
+  const activeBarBgLabel = DOCK_BAR_BG_LABELS[barStyle.bgMode] ?? 'Однотонный';
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-start gap-6">
@@ -1286,24 +1299,49 @@ export function DockEditor({
                   transformOrigin: 'top center',
                 }}
               >
-                <div data-testid="dock-capsule-preview" className="absolute inset-0">
-                  <canvas
-                    ref={dockCanvasRef}
-                    data-testid="dock-capsule-canvas"
-                    width={DOCK_CANVAS_W}
-                    height={DOCK_CANVAS_H}
-                    onPointerDown={handleBarPointerDown}
-                    onPointerMove={handleCanvasPointerMove}
-                    onPointerUp={handleCanvasPointerUp}
-                    onPointerCancel={handleCanvasPointerUp}
-                    onDoubleClick={() => {
-                      if (canDragBarBg) commitBarStyle({ bgPhotoX: 0, bgPhotoY: 0 });
+                {barStyle.bgMode === 'glass' ? (
+                  <div
+                    data-testid="dock-capsule-preview"
+                    className="dock-shape liquid-glass"
+                    style={{
+                      ...dockOpticsStyle,
+                      borderRadius: `${barStyle.capsuleRadius}px`,
                     }}
-                    className={`relative z-10 w-full h-full block select-none ${
-                      canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
-                    }`}
-                  />
-                </div>
+                  >
+                    {barStyle.rimGloss > 0 && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          borderRadius: 'inherit',
+                          background: `radial-gradient(110% 55% at 50% -10%, rgba(255,255,255,${(0.24 * (barStyle.rimGloss / 100)).toFixed(3)}) 0%, transparent 65%)`,
+                        }}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    data-testid="dock-capsule-preview"
+                    className="absolute inset-0"
+                  >
+                    <canvas
+                      ref={dockCanvasRef}
+                      data-testid="dock-capsule-canvas"
+                      width={DOCK_CANVAS_W}
+                      height={DOCK_CANVAS_H}
+                      onPointerDown={handleBarPointerDown}
+                      onPointerMove={handleCanvasPointerMove}
+                      onPointerUp={handleCanvasPointerUp}
+                      onPointerCancel={handleCanvasPointerUp}
+                      onDoubleClick={() => {
+                        if (canDragBarBg) commitBarStyle({ bgPhotoX: 0, bgPhotoY: 0 });
+                      }}
+                      className={`relative z-10 w-full h-full block select-none ${
+                        canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
+                      }`}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
