@@ -1141,14 +1141,35 @@ function renderLiquidGlassSurface(params: {
   ctx.fillStyle = body;
   ctx.fillRect(x, y, w, h);
 
-  // Full replacement recolors the glass base with multiply, preserving its luminance texture.
+  // Recolor RGB from the original luminance while keeping each pixel's alpha intact.
+  // This preserves glass texture and transparency without making the surface opaque.
   if (tintEnabled && tintColor && tintMode === 'replace') {
     const tint = hexToRgb(tintColor);
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgb(${tint.r},${tint.g},${tint.b})`;
-    ctx.fillRect(x, y, w, h);
-    ctx.restore();
+    const left = Math.max(0, Math.floor(x));
+    const top = Math.max(0, Math.floor(y));
+    const right = Math.min(ctx.canvas.width, Math.ceil(x + w));
+    const bottom = Math.min(ctx.canvas.height, Math.ceil(y + h));
+    if (right > left && bottom > top) {
+      try {
+        const image = ctx.getImageData(left, top, right - left, bottom - top);
+        const pixels = image.data;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + 3] === 0) continue;
+          const luminance = (
+            pixels[i] * 0.2126 +
+            pixels[i + 1] * 0.7152 +
+            pixels[i + 2] * 0.0722
+          ) / 255;
+          pixels[i] = Math.round(tint.r * luminance);
+          pixels[i + 1] = Math.round(tint.g * luminance);
+          pixels[i + 2] = Math.round(tint.b * luminance);
+          // pixels[i + 3] deliberately remains unchanged.
+        }
+        ctx.putImageData(image, left, top);
+      } catch {
+        // If pixel readback is unavailable, keep the original glass render intact.
+      }
+    }
   }
 
   const topReflection = ctx.createRadialGradient(
