@@ -147,17 +147,35 @@ export function DockIconPanel({
                 onChange={(e) => onCommitBarStyle({ panelTintEnabled: e.target.checked })}
                 className="w-4 h-4 accent-[var(--cs-accent)]"
               />
-              <span>Тонировать так же, как док-бар</span>
+              <span>Изменять цвет общего Liquid Glass</span>
             </label>
             {barStyle.panelTintEnabled && (
-              <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)]">
-                <span>Цвет стекла</span>
+              <>
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-[var(--cs-text-muted)]">Режим изменения цвета</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" aria-pressed={barStyle.panelTintMode === 'tint'}
+                      onClick={() => onCommitBarStyle({ panelTintMode: 'tint' })}
+                      className={`min-h-[38px] px-2 text-[11px] font-medium ${getOptionChipClass(barStyle.panelTintMode === 'tint')}`}>Тонировка</button>
+                    <button type="button" aria-pressed={barStyle.panelTintMode === 'replace'}
+                      onClick={() => onCommitBarStyle({ panelTintMode: 'replace' })}
+                      className={`min-h-[38px] px-2 text-[11px] font-medium ${getOptionChipClass(barStyle.panelTintMode === 'replace')}`}>Полная замена</button>
+                  </div>
+                  <p className="text-[10px] leading-snug text-[var(--cs-text-muted)]">
+                    {barStyle.panelTintMode === 'replace'
+                      ? 'Полностью меняет оттенок, сохраняя прозрачность, текстуру и световые эффекты.'
+                      : 'Мягко добавляет цвет к исходному оттенку стекла.'}
+                  </p>
+                </div>
+                <label className="flex items-center justify-between gap-3 text-xs text-[var(--cs-text)]">
+                <span>Цвет материала</span>
                 <ColorField
                   value={barStyle.panelTintColor}
                   onChange={(value) => onCommitBarStyle({ panelTintColor: value })}
-                  ariaLabel="Общий цвет Liquid Glass"
+                  ariaLabel="Цвет общего Liquid Glass"
                 />
-              </label>
+                </label>
+              </>
             )}
           </div>
         </>
