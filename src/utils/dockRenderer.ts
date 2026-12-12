@@ -2,7 +2,6 @@ import type {
   DockBarStyleSettings,
   DockBgPresetId,
   DockGlassMode,
-  DockIconBgMode,
   DockIconStyleSettings,
   DockPanelGroupId,
   DockPanelPresetId,
@@ -296,6 +295,7 @@ export function syncBarPatchToDockSettings(
     ...prevIcon,
     bgMode: prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
   };
+  if (nextIcon.bgMode !== prevIcon.bgMode) iconChanged = true;
   if (patch.panelOpacity !== undefined && Number.isFinite(patch.panelOpacity)) {
     nextIcon.backgroundOpacity = clamp(Math.round(patch.panelOpacity), 30, 200);
     iconChanged = true;
@@ -338,7 +338,10 @@ export function syncIconPatchToDockSettings(
   const nextIcon: DockIconStyleSettings = {
     ...prevIcon,
     ...patch,
-    bgMode: patch.bgMode === 'photo' || prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
+    bgMode:
+      patch.bgMode !== undefined
+        ? patch.bgMode === 'photo' ? 'photo' : 'glass'
+        : prevIcon.bgMode === 'photo' ? 'photo' : 'glass',
     referenceGradient: patch.referenceGradient
       ? cloneReferenceGradient(patch.referenceGradient)
       : prevIcon.referenceGradient,
@@ -484,7 +487,6 @@ export const DOCK_GLASS_TINTS = [
 
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const VALID_SHAPES = new Set<IconShape>(DOCK_ICON_SHAPE_OPTIONS.map((o) => o.id));
-const VALID_BG_MODES = new Set<DockIconBgMode>(['glass', 'live', 'solid', 'photo', 'plate']);
 const VALID_PLATE_PRESETS = new Set<IconPlatePresetId>(['borderAlt', 'border', 'both', 'dark', 'glass', 'custom']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
 const VALID_STYLES = new Set<IconOverlayStyle>(ICON_STYLE_OPTIONS.map((o) => o.id));
