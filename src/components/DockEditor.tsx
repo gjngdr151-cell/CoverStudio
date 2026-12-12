@@ -1303,9 +1303,10 @@ export function DockEditor({
                   data-testid="dock-capsule-preview"
                   className="absolute inset-0"
                   style={{
-                    filter: barStyle.shadowDepth > 0
-                      ? `drop-shadow(0 ${(2 + barStyle.shadowDepth * 0.08).toFixed(1)}px ${(3 + barStyle.shadowSoftness * 0.22).toFixed(1)}px rgba(0,0,0,${(barStyle.shadowDepth / 100 * 0.48).toFixed(3)}))`
-                      : undefined,
+                    filter: [
+                      ...(barStyle.shadowDepth > 0 ? [`drop-shadow(0 ${(2 + barStyle.shadowDepth * 0.08).toFixed(1)}px ${(3 + barStyle.shadowSoftness * 0.22).toFixed(1)}px rgba(0,0,0,${(barStyle.shadowDepth / 100 * 0.48).toFixed(3)}))`] : []),
+                      ...(barStyle.bgMode === 'glass' && barStyle.glowIntensity > 0 ? [`drop-shadow(0 0 ${(5 + barStyle.glowIntensity * 0.3).toFixed(1)}px ${barStyle.glowColor})`] : []),
+                    ].join(' ') || undefined,
                   }}
                 >
                   <div
@@ -1322,9 +1323,7 @@ export function DockEditor({
                       background: barStyle.bgMode === 'glass'
                         ? 'var(--glass-bg, rgba(255,255,255,0.08))'
                         : 'rgba(255,255,255,0.012)',
-                      boxShadow: barStyle.glowIntensity > 0
-                        ? `0 0 ${(5 + barStyle.glowIntensity * 0.3).toFixed(1)}px ${barStyle.glowColor}`
-                        : undefined,
+
                     }}
                   />
                   {barStyle.bgMode === 'glass' ? (
