@@ -27,6 +27,8 @@ import {
   DOCK_CANVAS_W,
   DOCK_CAPSULE_H,
   DOCK_CAPSULE_W,
+  DOCK_CAPSULE_X,
+  DOCK_CAPSULE_Y,
   DOCK_ICON_SHAPE_OPTIONS,
   DOCK_ICON_SIZE,
   DOCK_WALLPAPER_PRESETS,
@@ -612,7 +614,7 @@ export function DockEditor({
       setBarBgPhotoImg(img);
       setBarBgPhotoName(file.name);
       setActiveTab('optics');
-      setBarSubTab('style');
+      setBarSubTab('scene');
       if (!isDesktop) setMobileSheetTab('optics');
       commitBarStyle({ bgMode: 'photo' });
       void saveDockAssetToDb('barBg', blob ?? file, file.name).catch(() => {});
