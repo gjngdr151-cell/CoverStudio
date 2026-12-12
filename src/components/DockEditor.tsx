@@ -76,7 +76,7 @@ import {
 } from '../utils/uiConstants';
 import { createZipBlob, dataUrlToBytes, triggerBlobDownload } from '../utils/zip';
 import { CutoutModal } from './CutoutModal';
-import { DOCK_BAR_BG_LABELS, DockBarPanel, type DockBarSubTab } from './DockBarPanel';
+import { DockBarPanel } from './DockBarPanel';
 import { DOCK_ICON_BG_LABELS, DockIconPanel, type DockIconSubTab } from './DockIconPanel';
 import { IconSizeControl } from './IconSizeControl';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -150,7 +150,6 @@ export function DockEditor({
     }
   });
   const [activeTab, setActiveTab] = useState<DockTabId>('optics');
-  const [barSubTab, setBarSubTab] = useState<DockBarSubTab>('material');
   const [iconSubTab, setIconSubTab] = useState<DockIconSubTab>('style');
   const [mobileSheetTab, setMobileSheetTab] = useState<DockTabId | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -614,9 +613,8 @@ export function DockEditor({
       setBarBgPhotoImg(img);
       setBarBgPhotoName(file.name);
       setActiveTab('optics');
-      setBarSubTab('scene');
       if (!isDesktop) setMobileSheetTab('optics');
-      commitBarStyle({ bgMode: 'photo' });
+      commitBarStyle({ bgMode: 'panel' });
       void saveDockAssetToDb('barBg', blob ?? file, file.name).catch(() => {});
       onToast('Фоновая текстура док-бара загружена', 'success');
     } catch (err) {
@@ -744,9 +742,8 @@ export function DockEditor({
 
   const activePanelImg: HTMLImageElement | null = null;
 
-  // Render live styled dock bar canvas when using PNG panels, live gradients, solid colors, or custom photos
+  // Preview and PNG export use the same deterministic high-quality Canvas renderer.
   useEffect(() => {
-    if (barStyle.bgMode === 'glass') return;
     const raf = requestAnimationFrame(() => {
       const canvas = dockCanvasRef.current;
       if (!canvas) return;
@@ -759,13 +756,13 @@ export function DockEditor({
       renderDockBarCanvas({
         ctx,
         settings,
-        panelImg: activePanelImg,
-        barBgPhotoImg,
-        highQuality: false,
+        panelImg: null,
+        barBgPhotoImg: null,
+        highQuality: true,
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [settings, barStyle.bgMode, activePanelImg, barBgPhotoImg]);
+  }, [settings]);
 
   // Render the live icon canvas (glass, gradient, solid, photo, shapes and raster overlays)
   useEffect(() => {
@@ -873,10 +870,6 @@ export function DockEditor({
       {tab === 'optics' && (
         <DockBarPanel
           settings={settings}
-          activeSubTab={barSubTab}
-          onSubTabChange={setBarSubTab}
-          barBgPhotoImg={barBgPhotoImg}
-          barBgPhotoName={barBgPhotoName}
           onCommitSettings={(patch) => commitSettings(patch)}
           onCommitBarStyle={(patch) => commitBarStyle(patch)}
           onResetBarStyle={() => {
@@ -903,7 +896,7 @@ export function DockEditor({
             setBarBgPhotoImg(null);
             setBarBgPhotoName('');
             void deleteDockAssetFromDb('barBg').catch(() => {});
-            commitBarStyle({ bgMode: 'solid' });
+            commitBarStyle({ bgMode: 'panel' });
           }}
         />
       )}
@@ -1102,7 +1095,7 @@ export function DockEditor({
   const activeShapeLabel =
     DOCK_ICON_SHAPE_OPTIONS.find((s) => s.id === iconStyle.shape)?.label ?? 'iOS';
   const activeBgLabel = DOCK_ICON_BG_LABELS[iconStyle.bgMode] ?? 'Цвет';
-  const activeBarBgLabel = DOCK_BAR_BG_LABELS[barStyle.bgMode] ?? 'Однотонный';
+  const activeBarBgLabel = 'Liquid Glass';
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-start gap-6">
@@ -1301,77 +1294,23 @@ export function DockEditor({
                   transformOrigin: 'top center',
                 }}
               >
-                <div
-                  data-testid="dock-capsule-preview"
-                  className="absolute inset-0"
-                  style={{
-                    filter: barStyle.bgMode === 'glass'
-                      ? [
-                          ...(barStyle.shadowDepth > 0 ? [`drop-shadow(0 ${(2 + barStyle.shadowDepth * 0.08).toFixed(1)}px ${(3 + barStyle.shadowSoftness * 0.22).toFixed(1)}px rgba(0,0,0,${(barStyle.shadowDepth / 100 * 0.48).toFixed(3)}))`] : []),
-                          ...(barStyle.glowIntensity > 0 ? [`drop-shadow(0 0 ${(5 + barStyle.glowIntensity * 0.3).toFixed(1)}px ${barStyle.glowColor})`] : []),
-                        ].join(' ') || undefined
-                      : undefined,
-                  }}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute"
-                    style={{
-                      left: DOCK_CAPSULE_X,
-                      top: DOCK_CAPSULE_Y,
-                      width: DOCK_CAPSULE_W,
-                      height: DOCK_CAPSULE_H,
-                      borderRadius: barStyle.capsuleRadius,
-                      backdropFilter: `blur(${settings.blur}px) saturate(${settings.mode === 'liquid' ? 185 : 140}%)`,
-                      WebkitBackdropFilter: `blur(${settings.blur}px) saturate(${settings.mode === 'liquid' ? 185 : 140}%)`,
-                      background: barStyle.bgMode === 'glass'
-                        ? 'var(--glass-bg, rgba(255,255,255,0.08))'
-                        : 'rgba(255,255,255,0.012)',
-
+                <div data-testid="dock-capsule-preview" className="absolute inset-0">
+                  <canvas
+                    ref={dockCanvasRef}
+                    data-testid="dock-capsule-canvas"
+                    width={DOCK_CANVAS_W}
+                    height={DOCK_CANVAS_H}
+                    onPointerDown={handleBarPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={handleCanvasPointerUp}
+                    onPointerCancel={handleCanvasPointerUp}
+                    onDoubleClick={() => {
+                      if (canDragBarBg) commitBarStyle({ bgPhotoX: 0, bgPhotoY: 0 });
                     }}
+                    className={`relative z-10 w-full h-full block select-none ${
+                      canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
+                    }`}
                   />
-                  {barStyle.bgMode === 'glass' ? (
-                    <div
-                      className="dock-shape liquid-glass absolute"
-                      style={{
-                        ...dockOpticsStyle,
-                        left: DOCK_CAPSULE_X,
-                        top: DOCK_CAPSULE_Y,
-                        borderRadius: `${barStyle.capsuleRadius}px`,
-                        width: DOCK_CAPSULE_W,
-                        height: DOCK_CAPSULE_H,
-                        backgroundColor: 'transparent',
-                      }}
-                    >
-                      {barStyle.rimGloss > 0 && (
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0"
-                          style={{
-                            borderRadius: 'inherit',
-                            background: `radial-gradient(110% 55% at 50% -10%, rgba(255,255,255,${(0.24 * (barStyle.rimGloss / 100)).toFixed(3)}) 0%, transparent 65%)`,
-                          }}
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <canvas
-                      ref={dockCanvasRef}
-                      data-testid="dock-capsule-canvas"
-                      width={DOCK_CANVAS_W}
-                      height={DOCK_CANVAS_H}
-                      onPointerDown={handleBarPointerDown}
-                      onPointerMove={handleCanvasPointerMove}
-                      onPointerUp={handleCanvasPointerUp}
-                      onPointerCancel={handleCanvasPointerUp}
-                      onDoubleClick={() => {
-                        if (canDragBarBg) commitBarStyle({ bgPhotoX: 0, bgPhotoY: 0 });
-                      }}
-                      className={`relative z-10 w-full h-full block select-none ${
-                        canDragBarBg ? 'touch-none cursor-grab active:cursor-grabbing' : 'touch-pan-y cursor-default'
-                      }`}
-                    />
-                  )}
                 </div>
               </div>
             </div>
