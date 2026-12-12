@@ -607,6 +607,8 @@ export function syncBarPatchToDockSettings(
   const nextBar: DockBarStyleSettings = {
     ...prevBar,
     ...patch,
+    // Dock Bar is now exclusively Liquid Glass; ignore legacy mode switches.
+    bgMode: 'panel',
     referenceGradient: patch.referenceGradient
       ? cloneReferenceGradient(patch.referenceGradient)
       : prevBar.referenceGradient,
