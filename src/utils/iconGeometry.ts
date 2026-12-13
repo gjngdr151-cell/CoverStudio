@@ -130,9 +130,6 @@ function computeIosQuadrantParams(rArc = IOS_ARC_RADIUS, dCenter = IOS_ARC_CENTE
 }
 
 const IOS_Q1 = computeIosQuadrantParams();
-// Separate iOS 27 preset based on the supplied 22.37% corner-radius specification.
-const IOS27_ARC_RADIUS = 0.2237;
-const IOS27_Q1 = computeIosQuadrantParams(IOS27_ARC_RADIUS, IOS27_ARC_RADIUS);
 
 /** Rotate point (x, y) around (0.5, 0.5) by 90° * q clockwise in screen coords (Y down). */
 function rot90(x: number, y: number, q: 0 | 1 | 2 | 3): [number, number] {
@@ -232,7 +229,63 @@ function buildRoundedCommands(radiusRatio: number): VectorCommand[] {
 const CIRCLE_COMMANDS: VectorCommand[] = buildFourSegmentBezierLoop(CIRCLE_KAPPA);
 const SQUIRCLE_COMMANDS: VectorCommand[] = buildFourSegmentBezierLoop(SQUIRCLE_KAPPA);
 const IOS_COMMANDS: VectorCommand[] = buildIosCommands();
-const IOS27_COMMANDS: VectorCommand[] = buildIosCommands(IOS27_Q1);
+/**
+ * Exact iOS 27 App Icon Shape path extracted from Apple's official
+ * iOS-27-Icon-Templates-Photoshop-Illustrator.dmg:
+ * Illustrator/App Icon Template.ai, 1024x1024 artboard, OCG layer "App Icon Shape".
+ *
+ * Coordinates are normalized from the source PDF's original Bézier path after
+ * applying its (1, 0, 0, 1, 1023.9999, 373.0001) transform and flipping PDF Y.
+ * Keep the full cubic sequence: replacing this with a radius-based approximation
+ * loses Apple's continuous corner transition.
+ */
+const IOS27_COMMANDS: VectorCommand[] = [
+  { type: 'M', x: 0.999999902, y: 0.63574209 },
+  { type: 'C', cp1x: 0.999999902, cp1y: 0.64965127, cp2x: 1.000005762, cp2y: 0.66355752, x: 0.999917871, y: 0.677466699 },
+  { type: 'C', cp1x: 0.999850488, cp1y: 0.689181543, cp2x: 0.999715723, cp2y: 0.700894434, x: 0.99939834, y: 0.712606348 },
+  { type: 'C', cp1x: 0.998705957, cp1y: 0.738127832, cp2x: 0.997204004, cp2y: 0.76387002, x: 0.992667871, y: 0.789108301 },
+  { type: 'C', cp1x: 0.988065332, cp1y: 0.81471084, cp2x: 0.98055459, cp2y: 0.838538965, x: 0.96871377, y: 0.861800684 },
+  { type: 'C', cp1x: 0.957076074, cp1y: 0.884664941, cp2x: 0.941869043, cp2y: 0.905586816, x: 0.923728418, y: 0.923728418 },
+  { type: 'C', cp1x: 0.905586816, cp1y: 0.941869043, cp2x: 0.884664941, cp2y: 0.957076074, x: 0.861800684, y: 0.96871377 },
+  { type: 'C', cp1x: 0.838538965, cp1y: 0.98055459, cp2x: 0.81471084, cp2y: 0.988065332, x: 0.789108301, y: 0.992667871 },
+  { type: 'C', cp1x: 0.76387002, cp1y: 0.997204004, cp2x: 0.738127832, cp2y: 0.998705957, x: 0.712606348, y: 0.99939834 },
+  { type: 'C', cp1x: 0.700894434, cp1y: 0.999715723, cp2x: 0.689181543, cp2y: 0.999850488, x: 0.677466699, y: 0.999917871 },
+  { type: 'C', cp1x: 0.66355752, cp1y: 1.000005762, cp2x: 0.64965127, cp2y: 0.999999902, x: 0.63574209, y: 0.999999902 },
+  { type: 'L', x: 0.364257715, y: 0.999999902 },
+  { type: 'C', cp1x: 0.350348535, cp1y: 0.999999902, cp2x: 0.336442285, cp2y: 1.000005762, x: 0.322533105, y: 0.999917871 },
+  { type: 'C', cp1x: 0.310818262, cp1y: 0.999850488, cp2x: 0.299105371, cp2y: 0.999715723, x: 0.287393457, y: 0.99939834 },
+  { type: 'C', cp1x: 0.261872949, cp1y: 0.998705957, cp2x: 0.236129785, cp2y: 0.997204004, x: 0.21089248, y: 0.992667871 },
+  { type: 'C', cp1x: 0.185288965, cp1y: 0.988065332, cp2x: 0.16146084, cp2y: 0.98055459, x: 0.138199121, y: 0.96871377 },
+  { type: 'C', cp1x: 0.11533584, cp1y: 0.957076074, cp2x: 0.094412988, cp2y: 0.941869043, x: 0.076272363, y: 0.923728418 },
+  { type: 'C', cp1x: 0.058130762, cp1y: 0.905586816, cp2x: 0.042924707, cp2y: 0.884664941, x: 0.031286035, y: 0.861800684 },
+  { type: 'C', cp1x: 0.019446191, cp1y: 0.838538965, cp2x: 0.011934473, cp2y: 0.81471084, x: 0.00733291, y: 0.789108301 },
+  { type: 'C', cp1x: 0.002795801, cp1y: 0.76387002, cp2x: 0.001293848, cp2y: 0.738127832, x: 0.000602441, y: 0.712606348 },
+  { type: 'C', cp1x: 0.000284082, cp1y: 0.700894434, cp2x: 0.000149316, cp2y: 0.689181543, x: 0.000081934, y: 0.677466699 },
+  { type: 'C', cp1x: -0.000005957, cp1y: 0.66355752, cp2x: -9.8e-8, cp2y: 0.64965127, x: -9.8e-8, y: 0.63574209 },
+  { type: 'L', x: -9.8e-8, y: 0.364257715 },
+  { type: 'C', cp1x: -9.8e-8, cp1y: 0.350348535, cp2x: -0.000005957, cp2y: 0.336442285, x: 0.000081934, y: 0.322533105 },
+  { type: 'C', cp1x: 0.000149316, cp1y: 0.310818262, cp2x: 0.000284082, cp2y: 0.299105371, x: 0.000602441, y: 0.287393457 },
+  { type: 'C', cp1x: 0.001293848, cp1y: 0.261872949, cp2x: 0.002795801, cp2y: 0.236129785, x: 0.00733291, y: 0.21089248 },
+  { type: 'C', cp1x: 0.011934473, cp1y: 0.185288965, cp2x: 0.019446191, cp2y: 0.16146084, x: 0.031286035, y: 0.138199121 },
+  { type: 'C', cp1x: 0.042924707, cp1y: 0.11533584, cp2x: 0.058130762, cp2y: 0.094412988, x: 0.076272363, y: 0.076272363 },
+  { type: 'C', cp1x: 0.094412988, cp1y: 0.058130762, cp2x: 0.11533584, cp2y: 0.042924707, x: 0.138199121, y: 0.031286035 },
+  { type: 'C', cp1x: 0.16146084, cp1y: 0.019446191, cp2x: 0.185288965, cp2y: 0.011934473, x: 0.21089248, y: 0.00733291 },
+  { type: 'C', cp1x: 0.236129785, cp1y: 0.002795801, cp2x: 0.261872949, cp2y: 0.001293848, x: 0.287393457, y: 0.000601465 },
+  { type: 'C', cp1x: 0.299105371, cp1y: 0.000284082, cp2x: 0.310818262, cp2y: 0.000149316, x: 0.322533105, y: 0.000081934 },
+  { type: 'C', cp1x: 0.336442285, cp1y: -0.000005957, cp2x: 0.350348535, cp2y: -9.8e-8, x: 0.364257715, y: -9.8e-8 },
+  { type: 'L', x: 0.63574209, y: -9.8e-8 },
+  { type: 'C', cp1x: 0.64965127, cp1y: -9.8e-8, cp2x: 0.66355752, cp2y: -0.000005957, x: 0.677466699, y: 0.000081934 },
+  { type: 'C', cp1x: 0.689181543, cp1y: 0.000149316, cp2x: 0.700894434, cp2y: 0.000284082, x: 0.712606348, y: 0.000601465 },
+  { type: 'C', cp1x: 0.738127832, cp1y: 0.001293848, cp2x: 0.76387002, cp2y: 0.002795801, x: 0.789108301, y: 0.00733291 },
+  { type: 'C', cp1x: 0.81471084, cp1y: 0.011934473, cp2x: 0.838538965, cp2y: 0.019446191, x: 0.861800684, y: 0.031286035 },
+  { type: 'C', cp1x: 0.884664941, cp1y: 0.042924707, cp2x: 0.905586816, cp2y: 0.058130762, x: 0.923728418, y: 0.076272363 },
+  { type: 'C', cp1x: 0.941869043, cp1y: 0.094412988, cp2x: 0.957076074, cp2y: 0.11533584, x: 0.96871377, y: 0.138199121 },
+  { type: 'C', cp1x: 0.98055459, cp1y: 0.16146084, cp2x: 0.988065332, cp2y: 0.185288965, x: 0.992667871, y: 0.21089248 },
+  { type: 'C', cp1x: 0.997204004, cp1y: 0.236129785, cp2x: 0.998705957, cp2y: 0.261872949, x: 0.99939834, y: 0.287393457 },
+  { type: 'C', cp1x: 0.999715723, cp1y: 0.299105371, cp2x: 0.999850488, cp2y: 0.310818262, x: 0.999917871, y: 0.322533105 },
+  { type: 'C', cp1x: 1.000005762, cp1y: 0.336442285, cp2x: 0.999999902, cp2y: 0.350348535, x: 0.999999902, y: 0.364257715 },
+  { type: 'Z' },
+];
 const SQUARE_COMMANDS: VectorCommand[] = [
   { type: 'M', x: 0, y: 0 },
   { type: 'L', x: 1, y: 0 },
