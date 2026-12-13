@@ -123,7 +123,7 @@ export const ICON_PLATE_PRESETS: IconPlatePresetDefinition[] = [
 export const DEFAULT_ICON_SETTINGS: IconSettings = {
   name: 'app-icon',
   size: 500,
-  shape: 'squircle',
+  shape: 'oneuiClassic',
   padding: 0,
   bgMode: 'solid',
   backgroundOpacity: 100,
@@ -201,6 +201,11 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
   { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
+
+// Only the Icon Editor's Form tab hides these two choices; shared geometry options remain available to Dock Bar.
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
+  (option) => option.id !== 'squircle' && option.id !== 'samsung'
+);
 
 export interface IconSurfaceRect {
   fullSize: number;

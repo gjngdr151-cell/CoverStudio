@@ -47,6 +47,7 @@ import {
   ICON_PLATE_BORDER_SRC,
   ICON_PLATE_SHAPE_OPTIONS,
   ICON_SHAPE_OPTIONS,
+  ICON_EDITOR_SHAPE_OPTIONS,
   computeIconGuideLayout,
   computeIconSurfaceRect,
   drawIconGuideOverlay,
@@ -701,12 +702,14 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
 });
 
 test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values normalize safely', () => {
-  assert.equal(DEFAULT_ICON_SETTINGS.shape, 'squircle');
+  assert.equal(DEFAULT_ICON_SETTINGS.shape, 'oneuiClassic');
   assert.ok(!ICON_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)));
   assert.deepEqual(
     ICON_SHAPE_OPTIONS.map((o) => o.id),
     ['squircle', 'ios', 'circle', 'square', 'samsung', 'oneuiClassic']
   );
+
+  assert.deepEqual(ICON_EDITOR_SHAPE_OPTIONS.map((o) => o.id), ['ios', 'circle', 'square', 'oneuiClassic']);
 
   assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
   assert.deepEqual(
@@ -726,9 +729,9 @@ test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values norm
   assert.equal(sqPadded.padPx, Math.round(256 * (ICON_SHAPE_OPTICAL_INSET.ios + 0.1)));
   assert.equal(sqPadded.innerSize, 256 - sqPadded.padPx * 2);
 
-  // Legacy saved projects with shape/plateShape='magicos' migrate safely to default squircle/match
+  // Legacy saved projects with shape/plateShape='magicos' migrate safely to the default icon shape/match
   const migrated = sanitizeIconSettings({ shape: 'magicos', plateShape: 'magicos' });
-  assert.equal(migrated.shape, 'squircle');
+  assert.equal(migrated.shape, 'oneuiClassic');
   assert.equal(migrated.plateShape, 'match');
 });
 
