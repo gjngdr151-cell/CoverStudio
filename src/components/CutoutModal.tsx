@@ -17,14 +17,12 @@ import type { StageBackdrop } from '../types/studio';
 import { clamp } from '../utils/color';
 import {
   applyBrushStroke,
-  autoCutout,
   defringeEdges,
   findAlphaBounds,
-  floodOrGlobalCutout,
   invertMask,
-  manualBgCutout,
   smoothCutoutAlphaEdges,
 } from '../utils/cutout';
+import { runCutoutTask } from '../utils/cutoutWorker';
 import {
   BTN_GHOST_ICON,
   BTN_PRIMARY,
@@ -72,6 +70,7 @@ export function CutoutModal({
   const [autoCrop, setAutoCrop] = useState(true);
   const [backdrop, setBackdrop] = useState<StageBackdrop>('checker');
   const [liveMode, setLiveMode] = useState<'auto' | 'white' | 'black' | null>(null);
+  const [liveRunVersion, setLiveRunVersion] = useState(0);
   const [compareOrig, setCompareOrig] = useState(false);
   const [zoom2x, setZoom2x] = useState(false);
   const [historyLen, setHistoryLen] = useState(0);
@@ -87,6 +86,16 @@ export function CutoutModal({
   const historyRef = useRef<Uint8ClampedArray[]>([]);
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
+  const lastLiveModeRunAtRef = useRef(0);
+  const previewInitializedRef = useRef(false);
+  const activeCutoutAbortRef = useRef<AbortController | null>(null);
+  const activeCutoutKindRef = useRef<'live' | 'wand' | null>(null);
+
+  const cancelActiveCutout = () => {
+    activeCutoutAbortRef.current?.abort();
+    activeCutoutAbortRef.current = null;
+    activeCutoutKindRef.current = null;
+  };
 
   const renderPreview = useCallback(
     (overrideDefringe?: number, forceOriginal?: boolean) => {
@@ -131,7 +140,7 @@ export function CutoutModal({
   }, []);
 
   const runLiveMode = useCallback(
-    (
+    async (
       mode: 'auto' | 'white' | 'black',
       tol: number,
       feath: number,
@@ -142,24 +151,48 @@ export function CutoutModal({
       const { w, h } = dimsRef.current;
       if (!orig || !w || !h) return;
 
-      if (mode === 'auto') {
-        const { mask } = autoCutout(orig, w, h, {
-          tolerance: tol,
-          feather: feath,
-          globalMode: globalFlag,
-          removeSpecks: specksFlag,
-        });
-        maskRef.current = mask;
-      } else {
-        maskRef.current = manualBgCutout(orig, w, h, mode, tol, feath, globalFlag);
+      cancelActiveCutout();
+      const controller = new AbortController();
+      activeCutoutAbortRef.current = controller;
+      activeCutoutKindRef.current = 'live';
+      try {
+        const result = mode === 'auto'
+          ? await runCutoutTask({
+              type: 'auto',
+              rgba: orig,
+              w,
+              h,
+              options: { tolerance: tol, feather: feath, globalMode: globalFlag, removeSpecks: specksFlag },
+            }, controller.signal)
+          : await runCutoutTask({
+              type: 'manual',
+              rgba: orig,
+              w,
+              h,
+              preset: mode,
+              tolerance: tol,
+              feather: feath,
+              globalMode: globalFlag,
+            }, controller.signal);
+
+        if (controller.signal.aborted || activeCutoutAbortRef.current !== controller) return;
+        maskRef.current = result.mask;
+        renderPreviewRef.current();
+      } catch (error) {
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error;
+      } finally {
+        if (activeCutoutAbortRef.current === controller) {
+          activeCutoutAbortRef.current = null;
+          activeCutoutKindRef.current = null;
+        }
       }
-      renderPreviewRef.current();
     },
     []
   );
 
   useEffect(() => {
     if (!open || !sourceImg || sourceImg.naturalWidth === 0) return;
+    previewInitializedRef.current = false;
     const nw = sourceImg.naturalWidth;
     const nh = sourceImg.naturalHeight;
     const ratio = Math.min(1, MAX_CUTOUT_DIM / Math.max(nw, nh));
@@ -206,17 +239,33 @@ export function CutoutModal({
         c.width = w;
         c.height = h;
       }
+      previewInitializedRef.current = true;
       renderPreviewRef.current(undefined, false);
     });
   }, [open, sourceImg]);
 
   useEffect(() => {
     if (!open || !liveMode) return;
-    runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
-  }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, runLiveMode]);
+    // Throttle requests while sliders move; the pixel work itself runs off-thread.
+    const elapsed = Date.now() - lastLiveModeRunAtRef.current;
+    const delay = Math.max(0, 120 - elapsed);
+    const timer = window.setTimeout(() => {
+      lastLiveModeRunAtRef.current = Date.now();
+      void runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      // Do not cancel a newer wand task started by a pointer event in this render.
+      if (activeCutoutKindRef.current === 'live') cancelActiveCutout();
+    };
+  }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
+
+  useEffect(() => () => cancelActiveCutout(), [open]);
 
   useEffect(() => {
-    if (open) renderPreview(defringe, compareOrig);
+    // The source-image initialization effect already draws the first frame.
+    // Avoid a second full-resolution pixel pass before its animation frame runs.
+    if (open && previewInitializedRef.current) renderPreview(defringe, compareOrig);
   }, [open, defringe, edgeSmooth, compareOrig, renderPreview]);
 
   useEscapeKey(open, onClose);
@@ -225,10 +274,13 @@ export function CutoutModal({
     if (!origRgbaRef.current) return;
     if (liveMode !== mode) pushUndo();
     setLiveMode(mode);
-    runLiveMode(mode, tolerance, feather, globalMode, removeSpecks);
+    // The effect performs the work once after React has committed the mode.
+    // Incrementing the version also lets tapping the active mode run it again.
+    setLiveRunVersion((version) => version + 1);
   };
 
   const handleUndo = () => {
+    cancelActiveCutout();
     const prev = historyRef.current.pop();
     if (!prev) return;
     setLiveMode(null);
@@ -238,6 +290,7 @@ export function CutoutModal({
   };
 
   const handleReset = () => {
+    cancelActiveCutout();
     if (!origAlphaRef.current) return;
     pushUndo();
     setLiveMode(null);
@@ -246,6 +299,7 @@ export function CutoutModal({
   };
 
   const handleInvert = () => {
+    cancelActiveCutout();
     if (!origRgbaRef.current || !maskRef.current) return;
     pushUndo();
     setLiveMode(null);
@@ -263,6 +317,7 @@ export function CutoutModal({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (compareOrig) return;
+    cancelActiveCutout();
     const orig = origRgbaRef.current;
     const mask = maskRef.current;
     const { w, h } = dimsRef.current;
@@ -277,21 +332,35 @@ export function CutoutModal({
       if (orig[idx + 3] < 10) return;
       pushUndo();
       setLiveMode(null);
-      maskRef.current = floodOrGlobalCutout(
-        orig,
+      const controller = new AbortController();
+      activeCutoutAbortRef.current = controller;
+      activeCutoutKindRef.current = 'wand';
+      void runCutoutTask({
+        type: 'flood',
+        rgba: orig,
         mask,
         w,
         h,
-        [[ix, iy]],
-        { r: orig[idx], g: orig[idx + 1], b: orig[idx + 2] },
-        {
+        seeds: [[ix, iy]],
+        targetColor: { r: orig[idx], g: orig[idx + 1], b: orig[idx + 2] },
+        options: {
           tolerance,
           feather,
           globalMode,
           gradientStep: Math.min(24, Math.round(tolerance * 0.3)),
+        },
+      }, controller.signal).then((result) => {
+        if (controller.signal.aborted || activeCutoutAbortRef.current !== controller) return;
+        maskRef.current = result.mask;
+        renderPreview();
+      }).catch((error) => {
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error;
+      }).finally(() => {
+        if (activeCutoutAbortRef.current === controller) {
+          activeCutoutAbortRef.current = null;
+          activeCutoutKindRef.current = null;
         }
-      );
-      renderPreview();
+      });
       return;
     }
 

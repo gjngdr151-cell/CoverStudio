@@ -33,24 +33,38 @@ import {
 let iconEditorPromise: Promise<{
   default: typeof import('./components/IconEditor').IconEditor;
 }> | null = null;
-const loadIconEditor = () =>
-  (iconEditorPromise ??= import('./components/IconEditor').then((m) => ({
-    default: m.IconEditor,
-  })));
+const loadIconEditor = () => {
+  if (!iconEditorPromise) {
+    iconEditorPromise = import('./components/IconEditor')
+      .then((m) => ({ default: m.IconEditor }))
+      .catch((error) => {
+        iconEditorPromise = null;
+        throw error;
+      });
+  }
+  return iconEditorPromise;
+};
 
 let dockEditorPromise: Promise<{
   default: typeof import('./components/DockEditor').DockEditor;
 }> | null = null;
-const loadDockEditor = () =>
-  (dockEditorPromise ??= import('./components/DockEditor').then((m) => ({
-    default: m.DockEditor,
-  })));
+const loadDockEditor = () => {
+  if (!dockEditorPromise) {
+    dockEditorPromise = import('./components/DockEditor')
+      .then((m) => ({ default: m.DockEditor }))
+      .catch((error) => {
+        dockEditorPromise = null;
+        throw error;
+      });
+  }
+  return dockEditorPromise;
+};
 
 function preloadStudioMode(mode: 'covers' | 'icons' | 'dock'): void {
   if (mode === 'icons') {
-    void loadIconEditor();
+    void loadIconEditor().catch(() => {});
   } else if (mode === 'dock') {
-    void loadDockEditor();
+    void loadDockEditor().catch(() => {});
   }
 }
 
@@ -338,44 +352,64 @@ export default function App() {
     dock: studioMode === 'dock',
   });
 
-  // Gentle sequential idle preload of editor chunks AFTER initial paint (never parallel, never 3D).
+  // Warm editor chunks during the first available idle windows. Imports remain
+  // sequential to avoid a simultaneous parse/decode spike on lower-memory phones.
   useEffect(() => {
     let cancelled = false;
-    let t1: number | undefined;
-    let t2: number | undefined;
-    let idleId: number | undefined;
+    const idleIds = new Set<number>();
+    const timerIds = new Set<number>();
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    const scheduleIdle = (fn: () => void, delayMs: number) => {
-      return window.setTimeout(() => {
-        if (cancelled) return;
-        if (typeof win.requestIdleCallback === 'function') {
-          idleId = win.requestIdleCallback(() => {
-            if (!cancelled) fn();
-          }, { timeout: 2000 });
-        } else {
-          fn();
-        }
-      }, delayMs);
+
+    const scheduleIdle = (fn: () => void) => {
+      if (typeof win.requestIdleCallback === 'function') {
+        const id = win.requestIdleCallback(() => {
+          if (!cancelled) fn();
+        }, { timeout: 1400 });
+        idleIds.add(id);
+        return;
+      }
+
+      const id = window.setTimeout(() => {
+        if (!cancelled) fn();
+      }, 250);
+      timerIds.add(id);
     };
-    t1 = scheduleIdle(() => {
+
+    // Preload and mount each editor progressively while the main thread is idle.
+    // Mounting hidden editors lets their IndexedDB hydration and first canvas preview
+    // finish before the user opens the mode. They remain mounted afterwards, so
+    // switching modes does not recreate their state or reload their assets.
+    scheduleIdle(() => {
       void loadIconEditor()
+        .then(() => {
+          if (!cancelled) {
+            setVisitedModes((prev) => (prev.icons ? prev : { ...prev, icons: true }));
+          }
+        })
         .catch(() => {})
         .finally(() => {
-          if (cancelled) return;
-          t2 = scheduleIdle(() => {
-            void loadDockEditor().catch(() => {});
-          }, 900);
+          if (!cancelled) {
+            scheduleIdle(() => {
+              void loadDockEditor()
+                .then(() => {
+                  if (!cancelled) {
+                    setVisitedModes((prev) => (prev.dock ? prev : { ...prev, dock: true }));
+                  }
+                })
+                .catch(() => {});
+            });
+          }
         });
-    }, 1400);
+    });
+
     return () => {
       cancelled = true;
-      if (t1 !== undefined) window.clearTimeout(t1);
-      if (t2 !== undefined) window.clearTimeout(t2);
-      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
-        win.cancelIdleCallback(idleId);
+      timerIds.forEach((id) => window.clearTimeout(id));
+      if (typeof win.cancelIdleCallback === 'function') {
+        idleIds.forEach((id) => win.cancelIdleCallback?.(id));
       }
     };
   }, []);

@@ -20,6 +20,13 @@ test('workspace transitions use opacity only on editor roots', () => {
   assert.match(app, /studioMode === 'covers' \? 'cs-studio-mode-enter flex/);
 });
 
+test('editor instances are mounted progressively after their chunks load during idle time', () => {
+  assert.match(app, /Preload and mount each editor progressively while the main thread is idle[\s\S]*?scheduleIdle\(\(\) => \{/);
+  assert.match(app, /loadIconEditor\(\)[\s\S]*?setVisitedModes\(\(prev\) => \(prev\.icons \? prev : \{ \.\.\.prev, icons: true \}\)\)/);
+  assert.match(app, /loadDockEditor\(\)[\s\S]*?setVisitedModes\(\(prev\) => \(prev\.dock \? prev : \{ \.\.\.prev, dock: true \}\)\)/);
+  assert.match(app, /if \(!cancelled\) \{\s*setVisitedModes/);
+});
+
 test('settings panel motion is keyed to tab changes, not slider updates', () => {
   assert.match(coverSidebar, /activeTab === 'effects' && \(\s*<div key=\{activeTab\} className="cs-panel-enter/);
   assert.match(coverSidebar, /activeTab === 'background' && \(\s*<div key=\{activeTab\} className="cs-panel-enter/);
@@ -49,7 +56,7 @@ test('tab and mobile navigation activation have perceptible one-shot motion', ()
 });
 
 test('workspace, panel and dialog motion use strengthened durations without moving fixed roots', () => {
-  assert.match(css, /cs-studio-mode-enter 250ms/);
+  assert.match(css, /cs-studio-mode-enter 110ms/);
   assert.match(css, /cs-panel-enter 230ms/);
   assert.match(css, /--cs-dur-panel: 280ms/);
   assert.match(css, /translate3d\(0, 18px, 0\) scale\(0\.965\)/);

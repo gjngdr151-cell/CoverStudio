@@ -423,8 +423,8 @@ textarea:focus-visible {
 }
 
 .cs-studio-mode-enter {
-  /* Opacity only: fixed mobile workspaces remain viewport-anchored. */
-  animation: cs-studio-mode-enter 250ms var(--cs-ease-emphasized) both;
+  /* Keep the mode cue subtle; editor preparation happens before activation. */
+  animation: cs-studio-mode-enter 110ms var(--cs-ease-emphasized) both;
 }
 
 /* Re-mounted settings panels and expandable content share the same motion curve. */
