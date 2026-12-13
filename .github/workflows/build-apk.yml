@@ -17,6 +17,7 @@ on:
       - feature/liquid-glass-full-color-replacement
       - feature/recessed-luminous-acrylic-icon-style
       - feature/acrylic-liquid-glass-object-style
+      - ui/mode-selector-selected-surface
 
 permissions:
   contents: read
