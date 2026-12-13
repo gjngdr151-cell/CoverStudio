@@ -1,4 +1,4 @@
-name: Inspect official Apple iOS 27 vector geometry
+name: Extract normalized official Apple iOS 27 mask path
 
 on:
   push:
@@ -9,10 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
+  extract:
     runs-on: ubuntu-latest
     steps:
-      - name: Inventory Illustrator PDF vector and form objects
+      - name: Extract exact App Icon Shape Bézier commands from official AI
         shell: bash
         run: |
           set -euo pipefail
@@ -27,66 +27,116 @@ jobs:
           ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
           AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
           python3 - "$AI" <<'PY'
-          import sys,re
+          import sys,re,json,math
           from pypdf import PdfReader
           from pypdf.generic import IndirectObject
           r=PdfReader(sys.argv[1],strict=False)
-          p=r.pages[0]
-          print('PAGE_KEYS',list(p.keys()))
-          print('PAGE_DICT',p)
-          for key in ('/Contents','/Resources','/Annots','/Group','/PieceInfo'):
-              v=p.get(key)
-              print('PAGE_KEY',key,'VALUE',v)
-              if hasattr(v,'get_object'):
-                  try:
-                      o=v.get_object()
-                      print('RESOLVED_TYPE',type(o).__name__,'VALUE',o)
-                      if key=='/Contents':
-                          try: print('CONTENT_DATA_LEN',len(o.get_data()))
-                          except Exception as e: print('CONTENT_DECODE_ERROR',repr(e))
-                  except Exception as e: print('RESOLVE_ERROR',repr(e))
-          res=p.get('/Resources')
-          if res:
-              res=res.get_object()
-              for k,v in res.items():
-                  print('RESOURCE_KEY',k,'VALUE',v)
-                  if k=='/XObject':
-                      xo=v.get_object()
-                      for name,ref in xo.items():
-                          obj=ref.get_object()
-                          print('XOBJECT',name,'REF',ref,'DICT',obj)
-                          try:
-                              d=obj.get_data()
-                              print('XOBJECT_STREAM_LEN',len(d),'HEAD',d[:2500].decode('latin1','replace'))
-                          except Exception as e: print('XOBJECT_STREAM_ERR',repr(e))
-          root=r.trailer['/Root']
-          print('CATALOG_KEYS',list(root.keys()))
-          print('TRAILER_KEYS',list(r.trailer.keys()))
-          # Inventory every PDF indirect object and every decodable stream.
-          seen=set()
-          for gen, offsets in r.xref.items():
-              for num in sorted(offsets):
-                  if num==0 or (num,gen) in seen: continue
-                  seen.add((num,gen))
-                  try:
-                      obj=r.get_object(IndirectObject(num,gen,r))
-                  except Exception as e:
+          page=r.pages[0]
+          props=page['/Resources'].get_object()['/Properties'].get_object()
+          alias=None
+          for name,ref in props.items():
+              if ref.get_object().get('/Name')=='App Icon Shape':
+                  alias=str(name)
+          if alias is None:
+              raise SystemExit('Apple App Icon Shape layer not found')
+          contents=page['/Contents']
+          stream=contents.get_object()
+          data=stream.get_data()
+          s=data.decode('latin1')
+          marker=f'/OC {alias} BDC'
+          start=s.index(marker)+len(marker)
+          end=s.index('EMC',start)
+          block=s[start:end]
+          # The mask path is the first path following this explicit translation.
+          transform=re.search(r'q\s+1\s+0\s+0\s+1\s+([\d.]+)\s+([\d.]+)\s+cm',block)
+          if not transform:
+              raise SystemExit('Mask transform not found in Apple layer')
+          tx,ty=map(float,transform.groups())
+          p0=transform.end()
+          # Bound the target path at the next full-canvas rectangle (the mask fill complement).
+          rect=re.search(r'(?m)^\s*-1024\s+-373\s+1024\s+1024\s+re\s*$',block[p0:])
+          if not rect:
+              raise SystemExit('Mask complement rectangle boundary not found')
+          path=block[p0:p0+rect.start()]
+          tokens=re.findall(r'[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[A-Za-z]+',path)
+          commands=[]
+          nums=[]
+          counts={'m':2,'l':2,'c':6,'h':0}
+          for token in tokens:
+              if token in counts:
+                  n=counts[token]
+                  if len(nums)!=n:
+                      if token=='h' and len(nums)==0:
+                          commands.append({'type':'Z'})
+                          continue
+                      raise SystemExit(f'Bad operand count for {token}: {nums}')
+                  vals=list(map(float,nums)); nums=[]
+                  if token=='m':
+                      x,y=vals
+                      points=[(x,y)]
+                      commands.append({'type':'M'})
+                  elif token=='l':
+                      x,y=vals
+                      points=[(x,y)]
+                      commands.append({'type':'L'})
+                  elif token=='c':
+                      x1,y1,x2,y2,x,y=vals
+                      points=[(x1,y1),(x2,y2),(x,y)]
+                      commands.append({'type':'C'})
+                  elif token=='h':
+                      commands.append({'type':'Z'})
                       continue
-                  if hasattr(obj,'get_data'):
-                      try: d=obj.get_data()
-                      except Exception as e: d=b''
-                      dic={str(k):str(v)[:180] for k,v in obj.items()} if hasattr(obj,'items') else {}
-                      print('STREAM_OBJECT',num,gen,'LEN',len(d),'DICT',dic)
-                      if d:
-                          s=d.decode('latin1','replace')
-                          if any(x in s for x in ('/OC ',' BDC','EMC',' re',' c',' m',' l',' cm','Do')):
-                              print('VECTOR_STREAM_BEGIN',num,gen)
-                              print(s[:10000])
-                              print('VECTOR_STREAM_END',num,gen)
-                          for term in ('App Icon Shape','BDC','EMC'):
-                              if term in s: print('MATCH',term,'IN_STREAM',num,gen)
-                  elif hasattr(obj,'items'):
-                      d={str(k):str(v)[:120] for k,v in obj.items()}
-                      if any(x in str(d) for x in ('XObject','OCG','Page')):
-                          print('DICT_OBJECT',num,gen,d)
+                  mapped=[((tx+x)/1024.0,(1024.0-(ty+y))/1024.0) for x,y in points]
+                  cmd=commands[-1]
+                  if token=='M' or cmd['type']=='M':
+                      pass
+                  if token=='m':
+                      cmd.update({'x':mapped[0][0],'y':mapped[0][1]})
+                  elif token=='l':
+                      cmd.update({'x':mapped[0][0],'y':mapped[0][1]})
+                  elif token=='c':
+                      (a,b),(c,d),(e,f)=mapped
+                      cmd.update({'cp1x':a,'cp1y':b,'cp2x':c,'cp2y':d,'x':e,'y':f})
+              else:
+                  nums.append(token)
+          if nums:
+              raise SystemExit(f'Unconsumed operands: {nums}')
+          if not commands or commands[0]['type']!='M' or commands[-1]['type']!='Z':
+              raise SystemExit('The extracted path is not a closed vector contour')
+          # Format enough precision to preserve the original 0.001px vector rounding.
+          for c in commands:
+              for k,v in list(c.items()):
+                  if isinstance(v,float):
+                      c[k]=round(v,9)
+          pts=[]
+          for c in commands:
+              if c['type']=='M' or c['type']=='L': pts.append((c['x'],c['y']))
+              elif c['type']=='C': pts.append((c['x'],c['y']))
+          xs=[p[0] for p in pts]; ys=[p[1] for p in pts]
+          print('SOURCE_LAYER_ALIAS',alias)
+          print('SOURCE_PAGE_SIZE',page.mediabox)
+          print('SOURCE_TRANSLATION',tx,ty)
+          print('COMMAND_COUNT',len(commands),'CURVE_COUNT',sum(c['type']=='C' for c in commands),'LINE_COUNT',sum(c['type']=='L' for c in commands))
+          print('ENDPOINT_BOUNDS',min(xs),min(ys),max(xs),max(ys))
+          print('START_POINT',commands[0])
+          print('NORMALIZED_COMMANDS_JSON_BEGIN')
+          print(json.dumps(commands,separators=(',',':')))
+          print('NORMALIZED_COMMANDS_JSON_END')
+          # Sample cubic curves and verify the entire contour remains within the normalized canvas.
+          def cubic(p0,p1,p2,p3,t):
+              u=1-t
+              return u*u*u*p0+3*u*u*t*p1+3*u*t*t*p2+t*t*t*p3
+          pts2=[]; cur=None
+          for c in commands:
+              if c['type']=='M':
+                  cur=(c['x'],c['y']); pts2.append(cur)
+              elif c['type']=='L':
+                  cur=(c['x'],c['y']); pts2.append(cur)
+              elif c['type']=='C':
+                  for i in range(101):
+                      t=i/100
+                      pts2.append((cubic(cur[0],c['cp1x'],c['cp2x'],c['x'],t),cubic(cur[1],c['cp1y'],c['cp2y'],c['y'],t)))
+                  cur=(c['x'],c['y'])
+          print('SAMPLED_BOUNDS',min(x for x,y in pts2),min(y for x,y in pts2),max(x for x,y in pts2),max(y for x,y in pts2))
+          print('CLOSED_ENDPOINT_DISTANCE',math.hypot(commands[-2]['x']-commands[0]['x'],commands[-2]['y']-commands[0]['y']) if commands[-2]['type'] in ('C','L','M') else 0)
           PY
