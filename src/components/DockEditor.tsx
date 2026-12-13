@@ -82,6 +82,7 @@ import { MobileBottomSheet } from './MobileBottomSheet';
 const DOCK_SETTINGS_KEY = 'cover_studio_dock_settings_v1';
 const DOCK_EDITOR_VIEW_STATE_KEY = 'cover_studio_dock_editor_view_v1';
 const DOCK_WALLPAPER_THEME_MIGRATION_KEY = 'cover_studio_dock_wallpaper_theme_auto_v1';
+const DOCK_CONTOUR_DEFAULT_MIGRATION_KEY = 'cover_studio_dock_contour_default_zero_v1';
 
 interface DockEditorViewState {
   activeTab: DockTabId;
@@ -152,6 +153,7 @@ export function DockEditor({
       const saved = readStorage(DOCK_SETTINGS_KEY);
       if (!saved) {
         writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
+        writeStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY, '1');
         return { ...DEFAULT_DOCK_SETTINGS };
       }
       const restored = sanitizeDockSettings(JSON.parse(saved));
@@ -173,6 +175,13 @@ export function DockEditor({
           writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(restored));
         }
         writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
+      }
+      // Replace only the previous untouched default; custom contour settings remain intact.
+      if (readStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY) !== '1') {
+        if (restored.borderWidth === 2) {
+          restored.borderWidth = 0;
+        }
+        writeStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY, '1');
       }
       const normalized = JSON.stringify(restored);
       if (normalized !== saved) writeStorage(DOCK_SETTINGS_KEY, normalized);
