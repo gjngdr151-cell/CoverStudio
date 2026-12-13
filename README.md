@@ -1,16 +1,185 @@
-# Cover Studio
+<div align="center">
 
-Full offline project: React/TypeScript editor at the repository root and Android WebView wrapper in `android/`.
+  <img src="public/cover-studio-icon.svg" alt="Cover Studio" width="112" height="112" />
 
-See [AI_STUDIO_README.md](AI_STUDIO_README.md) for Google AI Studio instructions and project constraints.
+  # Cover Studio
 
-## Run the web app
+  **Офлайн-мастерская для создания обложек, иконок приложений и док-баров.**
+
+  Создавайте собственный визуальный стиль, работайте с изображениями, градиентами, слоями и эффектами материалов — прямо на устройстве.
+
+  [Исходный код](https://github.com/gjngdr151-cell/CoverStudio) · [Сборки Android](https://github.com/gjngdr151-cell/CoverStudio/actions/workflows/build-apk.yml) · [Сообщить об ошибке](https://github.com/gjngdr151-cell/CoverStudio/issues)
+
+  [![Android APK](https://github.com/gjngdr151-cell/CoverStudio/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/gjngdr151-cell/CoverStudio/actions/workflows/build-apk.yml)
+  ![Android](https://img.shields.io/badge/Android-6.0%2B-3DDC84?logo=android&logoColor=white)
+  ![Offline](https://img.shields.io/badge/Работа-офлайн-047A5A)
+  ![Version](https://img.shields.io/badge/Версия-1.0.0-5865F2)
+
+</div>
+
+---
+
+## О приложении
+
+**Cover Studio** объединяет три самостоятельных редактора в одном приложении. Оно предназначено для тех, кто хочет не просто выбрать готовый шаблон, а самостоятельно настроить композицию, форму, цвет, материалы и детали оформления.
+
+Приложение работает локально: для редактирования и экспорта не требуется аккаунт, облачный сервис или подключение к интернету. Android-версия не запрашивает разрешение на доступ в интернет.
+
+## Три редактора
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>Обложки</h3>
+      Создание обложек плейлистов и музыкальных подборок.
+      <ul>
+        <li>Квадратный и вертикальный форматы</li>
+        <li>Фотографии, цветовые палитры и градиенты</li>
+        <li>Заголовки, подзаголовки и типографика</li>
+        <li>Геометрические элементы и текстуры</li>
+        <li>Настройка света, оттенков и визуальных эффектов</li>
+        <li>Эффекты Liquid Glass</li>
+        <li>Экспорт в PNG, JPEG и WebP</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>Иконки</h3>
+      Создание и оформление иконок приложений.
+      <ul>
+        <li>Разные формы и контуры иконок</li>
+        <li>Однотонные фоны, фотографии и градиенты</li>
+        <li>Слои изображений и объектов</li>
+        <li>Вырезание объектов и удаление фона</li>
+        <li>Настройка масштаба, положения и поворота</li>
+        <li>Материалы и эффекты оформления</li>
+        <li>Настраиваемые размеры экспорта</li>
+      </ul>
+    </td>
+    <td width="33%" valign="top">
+      <h3>Док-бар</h3>
+      Создание собственного док-бара и согласованной иконки.
+      <ul>
+        <li>Настройка панели и её формы</li>
+        <li>Стеклянные, цветные и фотографические варианты</li>
+        <li>Настройка отдельной иконки</li>
+        <li>Обои и фон сцены</li>
+        <li>Свет, прозрачность, отражения и контуры</li>
+        <li>Вырезание и размещение объектов</li>
+        <li>Экспорт готового изображения</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+## Возможности
+
+- **Работа со слоями.** Добавляйте изображения и объекты, меняйте их положение и внешний вид.
+- **Вырезание объектов.** Подготавливайте изображения для дальнейшего оформления в редакторах.
+- **Гибкая настройка внешнего вида.** Используйте цвета, градиенты, фотографии, формы, прозрачность и эффекты материалов.
+- **История редактирования.** Отменяйте и повторяйте изменения там, где это предусмотрено редактором.
+- **Локальное сохранение.** Рабочие данные и настройки сохраняются на устройстве.
+- **Экспорт.** Сохраняйте готовые изображения в поддерживаемых форматах и размерах.
+
+> Cover Studio — редактор 2D-графики и визуальных эффектов. Это не приложение для 3D-моделирования и не содержит 3D-редактора.
+
+## Офлайн и конфиденциальность
+
+Cover Studio создан как локальное приложение:
+
+- редактирование выполняется на устройстве;
+- для основных функций не нужен аккаунт;
+- проекты не требуется отправлять на удалённый сервер;
+- Android-приложение не содержит разрешения `INTERNET`;
+- пользовательские изображения используются в процессе локальной работы.
+
+Сохранённые проекты и экспортированные файлы остаются под контролем пользователя.
+
+## Android
+
+Cover Studio поставляется как Android-приложение на базе WebView с локально встроенным интерфейсом.
+
+- Минимальная версия Android: **Android 6.0 (API 23)**.
+- Поддерживается светлая и тёмная тема с учётом системной темы Android.
+- Интерфейс адаптирован для мобильных экранов.
+- APK собирается как подписанная Release-сборка через GitHub Actions.
+
+### Скачать APK
+
+1. Откройте страницу [GitHub Actions — Build Cover Studio APK](https://github.com/gjngdr151-cell/CoverStudio/actions/workflows/build-apk.yml).
+2. Выберите последний успешный запуск workflow для ветки `main`.
+3. Внизу страницы запуска найдите раздел **Artifacts**.
+4. Скачайте архив с артефактом `app-release.apk` и установите APK на Android.
+
+Для установки APK, загруженного не из Google Play, Android может запросить разрешение на установку приложений из выбранного источника.
+
+## Сборка проекта
+
+### Требования
+
+- Node.js 22
+- Bun 1.4.5
+- JDK 17
+- Android SDK и Build Tools
+
+### Запуск веб-версии для разработки
 
 ```bash
 bun install --frozen-lockfile
 bun run dev
 ```
 
-## Build Android APK
+### Проверка и production-сборка
 
-Use the GitHub Actions workflow at `.github/workflows/build-apk.yml` (builds and verifies a signed Release APK using repository keystore secrets).
+```bash
+npm test
+bun run lint
+bun run build
+```
+
+### Сборка Android APK
+
+В репозитории настроен workflow **Build Cover Studio APK**.
+
+Он устанавливает зависимости, запускает тесты и проверку TypeScript, собирает веб-приложение, помещает его файлы в Android assets, затем создаёт и проверяет подписанный Release APK.
+
+Для подписания сборки в настройках GitHub Actions должны быть заданы секреты:
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Запустить сборку можно вручную через **Actions → Build Cover Studio APK → Run workflow**.
+
+## Технологии
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- HTML Canvas
+- Kotlin
+- Android WebView
+- Gradle
+- GitHub Actions
+
+## Структура проекта
+
+- `src/` — интерфейс и редакторы приложения.
+- `public/` — статические ресурсы.
+- `android/` — Android-проект и WebView-оболочка.
+- `.github/workflows/` — автоматическая сборка APK.
+
+## Обратная связь
+
+Если вы нашли ошибку или хотите предложить улучшение, создайте [Issue](https://github.com/gjngdr151-cell/CoverStudio/issues) в репозитории.
+
+---
+
+<div align="center">
+
+  **Cover Studio 1.0.0**
+
+  Создавайте. Настраивайте. Сохраняйте.
+
+</div>
