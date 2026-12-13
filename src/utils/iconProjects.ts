@@ -1465,8 +1465,15 @@ export async function hydrateDocumentAssets(
   doc: IconDocument,
   registry: IconAssetRegistry,
 ): Promise<void> {
-  const ids = collectDocumentAssetIds(doc);
-  await Promise.all(ids.map((id) => registry.ensureDecoded(id)));
+  // The legacy customPlateAssetId remains in project files for backward compatibility,
+  // but the current procedural plate renderer does not consume that bitmap.
+  // Keep the asset available for export without decoding an unused image into memory.
+  const ids = new Set<string>();
+  if (doc.bgPhotoAssetId) ids.add(doc.bgPhotoAssetId);
+  for (const layer of doc.layers) {
+    if (layer.assetId) ids.add(layer.assetId);
+  }
+  await Promise.all([...ids].map((id) => registry.ensureDecoded(id)));
 }
 
 export async function loadActiveOrLatestIconProject(
