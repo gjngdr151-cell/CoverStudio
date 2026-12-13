@@ -678,7 +678,7 @@ export default function App() {
       try {
         const stored = await loadWorkspaceFromIndexedDb();
         if (!alive) return;
-        if (stored && typeof stored === 'object') {
+        if (stored !== null && stored !== undefined) {
           const payload = await hydrateProjectPayload(stored);
           if (!alive) return;
           const restoredItems = payload.items.filter(
@@ -695,7 +695,7 @@ export default function App() {
             try {
               await registerCustomFontFace(payload.customFont);
             } catch {
-              if (alive) pushToast('Проект восстановлен, но пользовательский шрифт не удалось загрузить.', 'warning');
+              if (alive) pushToast('Проект восстановлен, но пользовательский шрифт не удалось загрузить.', 'info');
             }
             if (!alive) return;
             customFontRef.current = payload.customFont;
