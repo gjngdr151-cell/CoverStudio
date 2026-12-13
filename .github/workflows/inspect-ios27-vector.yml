@@ -1,0 +1,57 @@
+name: Inspect official Apple iOS 27 vector geometry
+
+on:
+  push:
+    branches:
+      - research/official-ios27-vector
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract and inspect Apple's Illustrator vector layer
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://devimages-cdn.apple.com/design/resources/download/iOS-27-Icon-Templates-Photoshop-Illustrator.dmg"
+          curl -fL --retry 3 -A "Mozilla/5.0" "$URL" -o "$RUNNER_TEMP/apple-ios27-template.dmg"
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full dmg2img qpdf poppler-utils
+          mkdir -p "$RUNNER_TEMP/apple-template"
+          dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img"
+          7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null
+          ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
+          AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
+          QDF="$RUNNER_TEMP/apple-template-qdf.pdf"
+          qpdf --qdf --object-streams=disable --stream-data=uncompress "$AI" "$QDF"
+          echo "PDF_METADATA_BEGIN"
+          pdfinfo "$AI" | head -n 20
+          echo "PDF_METADATA_END"
+          echo "LAYER_MATCH_CONTEXT_BEGIN"
+          python3 - "$QDF" <<'PY'
+          import sys
+          p=sys.argv[1]
+          b=open(p,'rb').read()
+          for term in (b'App Icon Shape', b'App Icon', b'Grid', b'BG'):
+              start=0
+              found=[]
+              while True:
+                  i=b.find(term,start)
+                  if i<0: break
+                  found.append(i); start=i+1
+              print(f'TERM {term.decode()} OFFSETS {found[:20]} TOTAL {len(found)}')
+              for i in found[:5]:
+                  lo=max(0,i-1200); hi=min(len(b),i+2200)
+                  print('--- CONTEXT ---')
+                  print(b[lo:hi].decode('latin1','replace'))
+          PY
+          echo "LAYER_MATCH_CONTEXT_END"
+          echo "OPTIONAL_CONTENT_BEGIN"
+          grep -a -n -E '/Type /OCG|/Name \(|/OC /| BDC| EMC|/Properties' "$QDF" | head -n 180 || true
+          echo "OPTIONAL_CONTENT_END"
+          echo "PDFTEXT_BEGIN"
+          pdftotext -layout "$AI" - | head -n 80 || true
+          echo "PDFTEXT_END"
