@@ -51,7 +51,7 @@ export const DOCK_ICON_RADIUS = 47;
 export const DOCK_ICON_RADIUS_REFERENCE_SIZE = 192;
 
 export const DEFAULT_DOCK_ICON_STYLE: DockIconStyleSettings = {
-  shape: 'ios',
+  shape: 'squircle',
   padding: 0,
   bgMode: 'glass',
   iconOpacity: 100,
