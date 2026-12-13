@@ -1,0 +1,41 @@
+name: Research official Apple iOS 27 icon template
+
+on:
+  push:
+    branches:
+      - research/official-ios27-template
+
+permissions:
+  contents: read
+
+jobs:
+  retrieve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch official Apple template and inspect package
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://devimages-cdn.apple.com/design/resources/download/iOS-27-Icon-Templates-Photoshop-Illustrator.dmg"
+          curl -fL --retry 3 --retry-delay 2 -A "Mozilla/5.0" "$URL" -o "$RUNNER_TEMP/apple-ios27-template.dmg"
+          echo "DOWNLOAD_OK"
+          ls -lh "$RUNNER_TEMP/apple-ios27-template.dmg"
+          file "$RUNNER_TEMP/apple-ios27-template.dmg"
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full dmg2img
+          echo "DMG_LISTING_BEGIN"
+          7z l "$RUNNER_TEMP/apple-ios27-template.dmg" | tail -n 100 || true
+          echo "DMG_LISTING_END"
+          mkdir -p "$RUNNER_TEMP/apple-template"
+          dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img" || true
+          if [ -f "$RUNNER_TEMP/apple-ios27-template.img" ]; then
+            echo "IMG_FILE:"
+            file "$RUNNER_TEMP/apple-ios27-template.img"
+            7z l "$RUNNER_TEMP/apple-ios27-template.img" | tail -n 100 || true
+            7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null 2>&1 || true
+          else
+            7z x -y "$RUNNER_TEMP/apple-ios27-template.dmg" "-o$RUNNER_TEMP/apple-template" >/dev/null 2>&1 || true
+          fi
+          echo "EXTRACTED_FILE_LIST_BEGIN"
+          find "$RUNNER_TEMP/apple-template" -type f -printf '%p (%s bytes)\n' | head -n 100
+          echo "EXTRACTED_FILE_LIST_END"
