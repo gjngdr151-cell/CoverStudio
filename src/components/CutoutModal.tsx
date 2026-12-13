@@ -72,6 +72,7 @@ export function CutoutModal({
   const [autoCrop, setAutoCrop] = useState(true);
   const [backdrop, setBackdrop] = useState<StageBackdrop>('checker');
   const [liveMode, setLiveMode] = useState<'auto' | 'white' | 'black' | null>(null);
+  const [liveRunVersion, setLiveRunVersion] = useState(0);
   const [compareOrig, setCompareOrig] = useState(false);
   const [zoom2x, setZoom2x] = useState(false);
   const [historyLen, setHistoryLen] = useState(0);
@@ -212,8 +213,13 @@ export function CutoutModal({
 
   useEffect(() => {
     if (!open || !liveMode) return;
-    runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
-  }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, runLiveMode]);
+    // Coalesce rapid range-input events so one expensive mask pass runs for
+    // the latest values instead of repeatedly blocking the WebView while dragging.
+    const timer = window.setTimeout(() => {
+      runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
+    }, 70);
+    return () => window.clearTimeout(timer);
+  }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
 
   useEffect(() => {
     if (open) renderPreview(defringe, compareOrig);
@@ -225,7 +231,9 @@ export function CutoutModal({
     if (!origRgbaRef.current) return;
     if (liveMode !== mode) pushUndo();
     setLiveMode(mode);
-    runLiveMode(mode, tolerance, feather, globalMode, removeSpecks);
+    // The effect performs the work once after React has committed the mode.
+    // Incrementing the version also lets tapping the active mode run it again.
+    setLiveRunVersion((version) => version + 1);
   };
 
   const handleUndo = () => {
