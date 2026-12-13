@@ -429,7 +429,7 @@ export const DEFAULT_DOCK_SETTINGS: DockSettings = {
   blur: 3,
   colorHex: '#ffffff',
   highlight: 88,
-  borderWidth: 2,
+  borderWidth: 0,
   iconSize: DOCK_ICON_SIZE,
   bgPreset: 'auto',
   barStyle: {
@@ -463,7 +463,15 @@ export const DOCK_WALLPAPER_PRESETS: DockWallpaperPreset[] = [
   {
     id: 'auto',
     label: 'Авто',
-    backgroundCss: 'linear-gradient(90deg, #eef0f3 0 50%, #171a20 50% 100%)',
+    backgroundCss: [
+      'radial-gradient(ellipse 75% 56% at 17% 9%, #f89ba9 0%, #f27b93 40%, #d96985 57%, transparent 64%)',
+      'radial-gradient(ellipse 82% 72% at 9% -14%, rgba(35, 23, 38, 0.96) 0%, rgba(65, 34, 54, 0.65) 32%, transparent 62%)',
+      'radial-gradient(ellipse 12% 25% at 76% 32%, rgba(255, 195, 129, 0.92) 0%, rgba(255, 185, 116, 0.34) 42%, transparent 76%)',
+      'radial-gradient(ellipse 29% 44% at 97% 24%, #075b38 0%, #19884e 38%, #39b77e 53%, #a9dec9 64%, transparent 72%)',
+      'radial-gradient(ellipse 60% 57% at 86% 108%, #075b3f 0%, #0c8b59 36%, #38ad85 52%, #91d2bd 63%, transparent 70%)',
+      'radial-gradient(ellipse 55% 52% at 52% 55%, rgba(70, 127, 224, 0.48) 0%, transparent 75%)',
+      'linear-gradient(150deg, #1949b9 0%, #2866d7 44%, #4382e4 63%, #1748b8 100%)',
+    ].join(', '),
   },
   {
     id: 'black',
