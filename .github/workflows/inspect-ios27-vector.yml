@@ -12,7 +12,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Extract and inspect Apple's Illustrator vector layer
+      - name: Extract the exact Apple App Icon Shape layer
         shell: bash
         run: |
           set -euo pipefail
@@ -23,35 +23,39 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apple-template"
           dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img"
           7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null
+          sudo chmod -R a+rX "$RUNNER_TEMP/apple-template"
           ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
           AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
           QDF="$RUNNER_TEMP/apple-template-qdf.pdf"
           qpdf --qdf --object-streams=disable --stream-data=uncompress "$AI" "$QDF"
-          echo "PDF_METADATA_BEGIN"
-          pdfinfo "$AI" | head -n 20
-          echo "PDF_METADATA_END"
-          echo "LAYER_MATCH_CONTEXT_BEGIN"
+          echo "PAGE_AND_LAYER_OBJECTS_BEGIN"
+          grep -a -n -E '/Type/Page|/Contents|/Type /OCG|/Name\(App Icon Shape\)|/MC5|BDC|EMC' "$QDF" | head -n 120 || true
+          echo "PAGE_AND_LAYER_OBJECTS_END"
+          echo "CONTENT_STREAM_BEGIN"
           python3 - "$QDF" <<'PY'
-          import sys
-          p=sys.argv[1]
-          b=open(p,'rb').read()
-          for term in (b'App Icon Shape', b'App Icon', b'Grid', b'BG'):
-              start=0
-              found=[]
-              while True:
-                  i=b.find(term,start)
-                  if i<0: break
-                  found.append(i); start=i+1
-              print(f'TERM {term.decode()} OFFSETS {found[:20]} TOTAL {len(found)}')
-              for i in found[:5]:
-                  lo=max(0,i-1200); hi=min(len(b),i+2200)
-                  print('--- CONTEXT ---')
-                  print(b[lo:hi].decode('latin1','replace'))
+          import sys,re
+          b=open(sys.argv[1],'rb').read()
+          m=re.search(rb'14 0 obj\s*<<.*?>>\s*stream\r?\n(.*?)\r?\nendstream',b,re.S)
+          if not m:
+              print('OBJECT_14_STREAM_NOT_FOUND')
+              sys.exit(0)
+          s=m.group(1).decode('latin1','replace')
+          print(s[:25000])
           PY
-          echo "LAYER_MATCH_CONTEXT_END"
-          echo "OPTIONAL_CONTENT_BEGIN"
-          grep -a -n -E '/Type /OCG|/Name \(|/OC /| BDC| EMC|/Properties' "$QDF" | head -n 180 || true
-          echo "OPTIONAL_CONTENT_END"
+          echo "CONTENT_STREAM_END"
+          echo "ALL_PAGE_MARKED_CONTENT_BEGIN"
+          python3 - "$QDF" <<'PY'
+          import sys,re
+          b=open(sys.argv[1],'rb').read()
+          m=re.search(rb'14 0 obj\s*<<.*?>>\s*stream\r?\n(.*?)\r?\nendstream',b,re.S)
+          if m:
+              s=m.group(1).decode('latin1','replace')
+              for match in re.finditer(r'/OC\s+/MC\d+\s+BDC',s):
+                  end=s.find('EMC',match.end())
+                  block=s[match.start():end+3 if end>=0 else len(s)]
+                  print('\n--- MARKED BLOCK ---\n'+block[:12000])
+          PY
+          echo "ALL_PAGE_MARKED_CONTENT_END"
           echo "PDFTEXT_BEGIN"
           pdftotext -layout "$AI" - | head -n 80 || true
           echo "PDFTEXT_END"
