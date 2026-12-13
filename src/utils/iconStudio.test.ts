@@ -1436,6 +1436,14 @@ test('iOS 27 is a distinct first-class icon mask and persists in icon projects',
   const ios27 = getNormalizedIconCommands('ios27');
   assert.notEqual(ios27, legacyIos);
   assert.notDeepEqual(ios27, legacyIos);
+  // Regression anchors from the official 1024x1024 Apple Illustrator vector layer.
+  assert.equal(ios27.length, 45);
+  assert.equal(ios27.filter((command) => command.type === 'C').length, 40);
+  assert.deepEqual(ios27[0], { type: 'M', x: 0.999999902, y: 0.63574209 });
+  assert.deepEqual(ios27[11], { type: 'L', x: 0.364257715, y: 0.999999902 });
+  assert.deepEqual(ios27[22], { type: 'L', x: -9.8e-8, y: 0.364257715 });
+  assert.deepEqual(ios27[33], { type: 'L', x: 0.63574209, y: -9.8e-8 });
+  assert.equal(ios27.at(-1)?.type, 'Z');
   assert.equal(ICON_SHAPE_OPTICAL_INSET.ios27, 0.04);
   assert.ok(ICON_SHAPE_OPTIONS.some((option) => option.id === 'ios27' && option.label === 'iOS 27'));
   assert.ok(ICON_EDITOR_SHAPE_OPTIONS.some((option) => option.id === 'ios27'));
