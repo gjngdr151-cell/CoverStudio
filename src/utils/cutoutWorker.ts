@@ -22,7 +22,7 @@ type CutoutTargetColor = { r: number; g: number; b: number };
 type WorkerRequest =
   | { type: 'auto'; rgba: ArrayBuffer; w: number; h: number; options: CutoutOptions }
   | { type: 'manual'; rgba: ArrayBuffer; w: number; h: number; preset: 'white' | 'black'; tolerance: number; feather: number; globalMode: boolean }
-  | { type: 'flood'; rgba: ArrayBuffer; mask: ArrayBuffer; w: number; h: number; seeds: [number, number][]; targetColor: RgbaColor | RgbaColor[]; options: CutoutOptions };
+  | { type: 'flood'; rgba: ArrayBuffer; mask: ArrayBuffer; w: number; h: number; seeds: [number, number][]; targetColor: CutoutTargetColor | CutoutTargetColor[]; options: CutoutOptions };
 
 type WorkerResponse =
   | { ok: true; mask: ArrayBuffer; palette?: RgbaColor[]; detectedColor?: RgbaColor }
