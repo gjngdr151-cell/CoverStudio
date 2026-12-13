@@ -9,13 +9,15 @@ import {
 export type CutoutTask =
   | { type: 'auto'; rgba: Uint8ClampedArray; w: number; h: number; options: CutoutOptions }
   | { type: 'manual'; rgba: Uint8ClampedArray; w: number; h: number; preset: 'white' | 'black'; tolerance: number; feather: number; globalMode: boolean }
-  | { type: 'flood'; rgba: Uint8ClampedArray; mask: Uint8ClampedArray; w: number; h: number; seeds: [number, number][]; targetColor: RgbaColor | RgbaColor[]; options: CutoutOptions };
+  | { type: 'flood'; rgba: Uint8ClampedArray; mask: Uint8ClampedArray; w: number; h: number; seeds: [number, number][]; targetColor: CutoutTargetColor | CutoutTargetColor[]; options: CutoutOptions };
 
 export interface CutoutTaskResult {
   mask: Uint8ClampedArray;
   palette?: RgbaColor[];
   detectedColor?: RgbaColor;
 }
+
+type CutoutTargetColor = { r: number; g: number; b: number };
 
 type WorkerRequest =
   | { type: 'auto'; rgba: ArrayBuffer; w: number; h: number; options: CutoutOptions }
