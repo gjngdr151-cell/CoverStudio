@@ -378,13 +378,28 @@ export default function App() {
       timerIds.add(id);
     };
 
+    // Preload and mount each editor progressively while the main thread is idle.
+    // Mounting hidden editors lets their IndexedDB hydration and first canvas preview
+    // finish before the user opens the mode. They remain mounted afterwards, so
+    // switching modes does not recreate their state or reload their assets.
     scheduleIdle(() => {
       void loadIconEditor()
+        .then(() => {
+          if (!cancelled) {
+            setVisitedModes((prev) => (prev.icons ? prev : { ...prev, icons: true }));
+          }
+        })
         .catch(() => {})
         .finally(() => {
           if (!cancelled) {
             scheduleIdle(() => {
-              void loadDockEditor().catch(() => {});
+              void loadDockEditor()
+                .then(() => {
+                  if (!cancelled) {
+                    setVisitedModes((prev) => (prev.dock ? prev : { ...prev, dock: true }));
+                  }
+                })
+                .catch(() => {});
             });
           }
         });
