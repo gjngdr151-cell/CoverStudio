@@ -30,6 +30,7 @@ import {
   autoCutout,
   findAlphaBounds,
   invertMask,
+  removeSmallSpecks,
   smoothCutoutAlphaEdges,
 } from './cutout';
 import {
@@ -378,6 +379,33 @@ test('cutout auto-removal, invert, brush, and alpha bounds work cleanly', () => 
   assert.equal(mask[3 * w + 3], 0);
 });
 
+
+test('cutout speck cleanup removes tiny islands and thin slivers without mutating its input', () => {
+  const w = 64;
+  const h = 64;
+  const mask = new Uint8ClampedArray(w * h);
+
+  // Main subject.
+  for (let y = 2; y < 22; y++) {
+    for (let x = 2; x < 22; x++) mask[y * w + x] = 255;
+  }
+  // A meaningful secondary component remains intact.
+  for (let y = 30; y < 33; y++) {
+    for (let x = 30; x < 33; x++) mask[y * w + x] = 255;
+  }
+  // A tiny detached island and a one-pixel-wide detached line are removed.
+  for (let y = 40; y < 42; y++) {
+    for (let x = 40; x < 42; x++) mask[y * w + x] = 255;
+  }
+  for (let x = 4; x < 26; x++) mask[54 * w + x] = 255;
+
+  const cleaned = removeSmallSpecks(mask, w, h);
+  assert.equal(cleaned[10 * w + 10], 255);
+  assert.equal(cleaned[31 * w + 31], 255);
+  assert.equal(cleaned[40 * w + 40], 0);
+  assert.equal(cleaned[54 * w + 10], 0);
+  assert.equal(mask[40 * w + 40], 255);
+});
 
 test('cutout edge smoothing softens only partial alpha and preserves RGB', () => {
   const w = 5;
