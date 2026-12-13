@@ -22,7 +22,7 @@ import {
   ICON_BLEND_OPTIONS,
   ICON_FIT_OPTIONS,
   ICON_SHAPE_OPTIONS,
-  ICON_STYLE_OPTIONS,
+  ICON_EDITOR_STYLE_OPTIONS,
 } from '../utils/iconRenderer';
 import {
   BTN_PRIMARY,
@@ -472,7 +472,7 @@ export function IconLayersPanel({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-[var(--cs-text-muted)]">Стиль объекта</span>
                 <span className="text-[10px] text-[var(--cs-text-muted)]">
-                  {ICON_STYLE_OPTIONS.find((s) => s.id === activeLayer.overlayStyle)?.label ?? 'Оригинал'}
+                  {ICON_EDITOR_STYLE_OPTIONS.find((s) => s.id === activeLayer.overlayStyle)?.label ?? 'Оригинал'}
                 </span>
               </div>
               <div
@@ -480,7 +480,7 @@ export function IconLayersPanel({
                 aria-label="Стиль поверхности активного слоя"
                 className="grid grid-cols-3 gap-1.5"
               >
-                {ICON_STYLE_OPTIONS.map((st) => {
+                {ICON_EDITOR_STYLE_OPTIONS.map((st) => {
                   const active = activeLayer.overlayStyle === st.id;
                   return (
                     <button

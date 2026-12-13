@@ -266,6 +266,15 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
 ];
 
+export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
+  { id: 'none', label: 'Оригинал', hint: 'Без обработки' },
+  { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
+  { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
+  { id: 'acrylicGlass', label: 'Акрил 2', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
+  { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
+  { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
+];
+
 export function clampIconSize(size: number): number {
   return Number.isFinite(size) ? clamp(Math.round(size), MIN_ICON_SIZE, MAX_ICON_SIZE) : MAX_ICON_SIZE;
 }
