@@ -30,6 +30,7 @@ export const ICON_SHAPE_OPTICAL_INSET: Record<IconShape, number> = {
   circle: 0.02, // 96.0% diameter
   squircle: 0.026, // 94.8% span
   ios: 0.04, // 92.0% span
+  ios27: 0.04, // iOS 27 Apple-style continuous corner geometry
   square: 0.056, // 88.8% span
   magicos: MAGICOS_INSET_RATIO, // Preserved strictly for legacy/Dock compatibility
   samsung: 0, // Its exact 1px/192px inset is encoded in the supplied contour itself.
@@ -40,6 +41,7 @@ export const ICON_SHAPE_SAFE_RATIOS: Record<IconShape, number> = {
   magicos: MAGICOS_SAFE_GLYPH_RATIO,
   squircle: 0.72,
   ios: 0.76,
+  ios27: 0.76,
   circle: 0.7,
   square: 0.8,
   samsung: 0.72,
@@ -81,10 +83,8 @@ const IOS_ARC_CENTER = 0.222;
 const IOS_SHOULDER_DEG = 26;
 const IOS_LEAD_LEN = 0.04;
 
-function computeIosQuadrantParams() {
+function computeIosQuadrantParams(rArc = IOS_ARC_RADIUS, dCenter = IOS_ARC_CENTER) {
   const theta = (IOS_SHOULDER_DEG * Math.PI) / 180;
-  const rArc = IOS_ARC_RADIUS;
-  const dCenter = IOS_ARC_CENTER;
 
   // Start & end of the central circular corner arc in top-right quadrant (corner at (1, 0))
   const a1x = 1 - dCenter + rArc * Math.sin(theta);
@@ -130,6 +130,9 @@ function computeIosQuadrantParams() {
 }
 
 const IOS_Q1 = computeIosQuadrantParams();
+// Separate iOS 27 preset based on the supplied 22.37% corner-radius specification.
+const IOS27_ARC_RADIUS = 0.2237;
+const IOS27_Q1 = computeIosQuadrantParams(IOS27_ARC_RADIUS, IOS27_ARC_RADIUS);
 
 /** Rotate point (x, y) around (0.5, 0.5) by 90° * q clockwise in screen coords (Y down). */
 function rot90(x: number, y: number, q: 0 | 1 | 2 | 3): [number, number] {
@@ -160,32 +163,32 @@ function buildFourSegmentBezierLoop(kappa: number): VectorCommand[] {
   return cmds;
 }
 
-function buildIosCommands(): VectorCommand[] {
-  const [sx, sy] = rot90(IOS_Q1.p0[0], IOS_Q1.p0[1], 0);
+function buildIosCommands(quadrant = IOS_Q1): VectorCommand[] {
+  const [sx, sy] = rot90(quadrant.p0[0], quadrant.p0[1], 0);
   const cmds: VectorCommand[] = [{ type: 'M', x: sx, y: sy }];
 
   for (let q = 0 as 0 | 1 | 2 | 3; q < 4; q = (q + 1) as 0 | 1 | 2 | 3) {
     // 1. Lead-in shoulder curve
-    const [i1x, i1y] = rot90(IOS_Q1.segIn.cp1[0], IOS_Q1.segIn.cp1[1], q);
-    const [i2x, i2y] = rot90(IOS_Q1.segIn.cp2[0], IOS_Q1.segIn.cp2[1], q);
-    const [i3x, i3y] = rot90(IOS_Q1.segIn.end[0], IOS_Q1.segIn.end[1], q);
+    const [i1x, i1y] = rot90(quadrant.segIn.cp1[0], quadrant.segIn.cp1[1], q);
+    const [i2x, i2y] = rot90(quadrant.segIn.cp2[0], quadrant.segIn.cp2[1], q);
+    const [i3x, i3y] = rot90(quadrant.segIn.end[0], quadrant.segIn.end[1], q);
     cmds.push({ type: 'C', cp1x: i1x, cp1y: i1y, cp2x: i2x, cp2y: i2y, x: i3x, y: i3y });
 
     // 2. Corner circular arc
-    const [a1x, a1y] = rot90(IOS_Q1.segArc.cp1[0], IOS_Q1.segArc.cp1[1], q);
-    const [a2x, a2y] = rot90(IOS_Q1.segArc.cp2[0], IOS_Q1.segArc.cp2[1], q);
-    const [a3x, a3y] = rot90(IOS_Q1.segArc.end[0], IOS_Q1.segArc.end[1], q);
+    const [a1x, a1y] = rot90(quadrant.segArc.cp1[0], quadrant.segArc.cp1[1], q);
+    const [a2x, a2y] = rot90(quadrant.segArc.cp2[0], quadrant.segArc.cp2[1], q);
+    const [a3x, a3y] = rot90(quadrant.segArc.end[0], quadrant.segArc.end[1], q);
     cmds.push({ type: 'C', cp1x: a1x, cp1y: a1y, cp2x: a2x, cp2y: a2y, x: a3x, y: a3y });
 
     // 3. Lead-out shoulder curve
-    const [o1x, o1y] = rot90(IOS_Q1.segOut.cp1[0], IOS_Q1.segOut.cp1[1], q);
-    const [o2x, o2y] = rot90(IOS_Q1.segOut.cp2[0], IOS_Q1.segOut.cp2[1], q);
-    const [o3x, o3y] = rot90(IOS_Q1.segOut.end[0], IOS_Q1.segOut.end[1], q);
+    const [o1x, o1y] = rot90(quadrant.segOut.cp1[0], quadrant.segOut.cp1[1], q);
+    const [o2x, o2y] = rot90(quadrant.segOut.cp2[0], quadrant.segOut.cp2[1], q);
+    const [o3x, o3y] = rot90(quadrant.segOut.end[0], quadrant.segOut.end[1], q);
     cmds.push({ type: 'C', cp1x: o1x, cp1y: o1y, cp2x: o2x, cp2y: o2y, x: o3x, y: o3y });
 
     // 4. Straight edge to next quadrant start
     const nextQ = ((q + 1) % 4) as 0 | 1 | 2 | 3;
-    const [nx, ny] = rot90(IOS_Q1.p0[0], IOS_Q1.p0[1], nextQ);
+    const [nx, ny] = rot90(quadrant.p0[0], quadrant.p0[1], nextQ);
     cmds.push({ type: 'L', x: nx, y: ny });
   }
 
@@ -229,6 +232,7 @@ function buildRoundedCommands(radiusRatio: number): VectorCommand[] {
 const CIRCLE_COMMANDS: VectorCommand[] = buildFourSegmentBezierLoop(CIRCLE_KAPPA);
 const SQUIRCLE_COMMANDS: VectorCommand[] = buildFourSegmentBezierLoop(SQUIRCLE_KAPPA);
 const IOS_COMMANDS: VectorCommand[] = buildIosCommands();
+const IOS27_COMMANDS: VectorCommand[] = buildIosCommands(IOS27_Q1);
 const SQUARE_COMMANDS: VectorCommand[] = [
   { type: 'M', x: 0, y: 0 },
   { type: 'L', x: 1, y: 0 },
@@ -287,6 +291,8 @@ export function getNormalizedIconCommands(
       return SQUIRCLE_COMMANDS;
     case 'ios':
       return IOS_COMMANDS;
+    case 'ios27':
+      return IOS27_COMMANDS;
     case 'square':
       return SQUARE_COMMANDS;
     case 'rounded':
