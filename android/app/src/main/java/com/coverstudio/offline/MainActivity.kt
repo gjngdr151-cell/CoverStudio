@@ -41,7 +41,7 @@ import java.io.FileOutputStream
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingLegacyBytes: ByteArray? = null
+    private var pendingLegacyFile: File? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastPushedPaletteJson: String? = null
     private var colorsChangedListener: WallpaperManager.OnColorsChangedListener? = null
@@ -192,7 +192,8 @@ class MainActivity : Activity() {
         unregisterWallpaperColorsListener()
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
-        pendingLegacyBytes = null
+        pendingLegacyFile?.delete()
+        pendingLegacyFile = null
         super.onDestroy()
     }
 
@@ -583,23 +584,24 @@ class MainActivity : Activity() {
             }
 
             createDocumentRequest -> {
-                val bytes = pendingLegacyBytes
-                pendingLegacyBytes = null
-                if (bytes == null) return
-
+                val file = pendingLegacyFile
+                pendingLegacyFile = null
+                if (file == null) return
                 val targetUri = if (resultCode == RESULT_OK) data?.data else null
                 if (targetUri == null) {
+                    file.delete()
                     showToast("Сохранение отменено")
                     return
                 }
-
                 try {
                     val output = contentResolver.openOutputStream(targetUri)
                         ?: throw IllegalStateException("Не удалось открыть поток записи")
-                    output.use { it.write(bytes) }
+                    output.use { target -> file.inputStream().use { it.copyTo(target) } }
                     showToast("Файл сохранён")
                 } catch (e: Exception) {
-                    showToast("Ошибка сохранения: ${e.message}")
+                    showToast("Ошибка сохранения: " + e.message)
+                } finally {
+                    file.delete()
                 }
             }
         }
@@ -617,7 +619,7 @@ class MainActivity : Activity() {
     }
 
     @TargetApi(Build.VERSION_CODES.Q)
-    private fun saveViaMediaStoreDownloads(fileName: String, mime: String, bytes: ByteArray) {
+    private fun saveViaMediaStoreDownloads(fileName: String, mime: String, file: File) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             put(MediaStore.Downloads.MIME_TYPE, mime)
@@ -628,13 +630,15 @@ class MainActivity : Activity() {
         try {
             val output = contentResolver.openOutputStream(uri)
                 ?: throw IllegalStateException("Не удалось открыть поток записи")
-            output.use { it.write(bytes) }
+            output.use { target -> file.inputStream().use { it.copyTo(target) } }
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
         } catch (e: Exception) {
             contentResolver.delete(uri, null, null)
             throw e
+        } finally {
+            file.delete()
         }
         showToast("Файл сохранён в Загрузки")
     }
@@ -657,29 +661,26 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacyApi23To28(fileName: String, mime: String, bytes: ByteArray) {
+    private fun saveLegacyApi23To28(fileName: String, mime: String, file: File) {
         val hasWritePermission =
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-
         if (hasWritePermission) {
             val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (downloadsDir.exists() || downloadsDir.mkdirs()) {
                 val targetFile = buildUniqueFile(downloadsDir, fileName)
-                FileOutputStream(targetFile).use { it.write(bytes) }
-                MediaScannerConnection.scanFile(
-                    this,
-                    arrayOf(targetFile.absolutePath),
-                    arrayOf(mime),
-                    null
-                )
-                showToast("Файл сохранён в Загрузки")
+                try {
+                    file.inputStream().use { input -> FileOutputStream(targetFile).use { input.copyTo(it) } }
+                    MediaScannerConnection.scanFile(this, arrayOf(targetFile.absolutePath), arrayOf(mime), null)
+                    showToast("Файл сохранён в Загрузки")
+                } finally {
+                    file.delete()
+                }
                 return
             }
         }
-
-        // Without WRITE_EXTERNAL_STORAGE (or if public Downloads is unavailable), use SAF ACTION_CREATE_DOCUMENT.
         runOnUiThread {
-            pendingLegacyBytes = bytes
+            pendingLegacyFile?.delete()
+            pendingLegacyFile = file
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = mime
@@ -688,17 +689,31 @@ class MainActivity : Activity() {
             try {
                 startActivityForResult(intent, createDocumentRequest)
             } catch (_: ActivityNotFoundException) {
-                pendingLegacyBytes = null
+                pendingLegacyFile = null
                 try {
                     val fallbackDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
                     if (!fallbackDir.exists()) fallbackDir.mkdirs()
                     val fallbackFile = buildUniqueFile(fallbackDir, fileName)
-                    FileOutputStream(fallbackFile).use { it.write(bytes) }
-                    showToast("Файл сохранён: ${fallbackFile.name}")
+                    file.inputStream().use { input -> FileOutputStream(fallbackFile).use { input.copyTo(it) } }
+                    showToast("Файл сохранён: " + fallbackFile.name)
                 } catch (e: Exception) {
-                    showToast("Ошибка сохранения: ${e.message}")
+                    showToast("Ошибка сохранения: " + e.message)
+                } finally {
+                    file.delete()
                 }
             }
+        }
+    }
+
+    private fun saveStagedExport(fileName: String, mime: String, file: File) {
+        if (!file.isFile || file.length() <= 0L) {
+            file.delete()
+            throw IllegalStateException("Пустой файл экспорта")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveViaMediaStoreDownloads(fileName, mime, file)
+        } else {
+            saveLegacyApi23To28(fileName, mime, file)
         }
     }
 
@@ -715,27 +730,117 @@ class MainActivity : Activity() {
     }
 
     inner class DownloadBridge {
-        @JavascriptInterface
-        fun saveDataUrl(fileName: String, dataUrl: String): Boolean {
-            return try {
-                val comma = dataUrl.indexOf(',')
-                if (comma < 0) return false
-                val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-                if (bytes.isEmpty()) return false
-                val mime = Regex("data:([^;,]+)").find(dataUrl)?.groupValues?.get(1)
-                    ?: "application/octet-stream"
-                val safeName = sanitizeExportFileName(fileName)
+        private var stagedFile: File? = null
+        private var stagedOutput: FileOutputStream? = null
+        private var expectedBytes = 0L
+        private var receivedBytes = 0L
+        private var stagedName = "CoverStudio_export"
+        private var stagedMime = "application/octet-stream"
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    saveViaMediaStoreDownloads(safeName, mime, bytes)
-                } else {
-                    saveLegacyApi23To28(safeName, mime, bytes)
-                }
+        @JavascriptInterface
+        @Synchronized
+        fun beginExport(fileName: String, mime: String, totalBytes: Long): Boolean {
+            cancelExport()
+            val allowed = setOf("image/png", "image/jpeg", "image/webp", "application/zip", "application/json")
+            if (mime !in allowed || totalBytes <= 0L) return false
+            return try {
+                val dir = File(cacheDir, "pending-exports")
+                if (!dir.exists() && !dir.mkdirs()) return false
+                val file = File.createTempFile("export-", ".part", dir)
+                stagedFile = file
+                stagedOutput = FileOutputStream(file)
+                expectedBytes = totalBytes
+                receivedBytes = 0L
+                stagedName = sanitizeExportFileName(fileName)
+                stagedMime = mime
                 true
             } catch (e: Exception) {
-                showToast("Ошибка сохранения: ${e.message}")
+                cancelExport()
+                showToast("Ошибка подготовки экспорта: " + e.message)
                 false
             }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun appendExportChunk(chunk: String): Boolean {
+            val output = stagedOutput ?: return false
+            val file = stagedFile ?: return false
+            return try {
+                if (chunk.isEmpty() || chunk.length > 300000) return false
+                val bytes = Base64.decode(chunk, Base64.DEFAULT)
+                if (bytes.isEmpty() || receivedBytes + bytes.size > expectedBytes) return false
+                output.write(bytes)
+                receivedBytes += bytes.size
+                file.length() == receivedBytes
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun finishExport(): Boolean {
+            val file = stagedFile ?: return false
+            val output = stagedOutput ?: return false
+            return try {
+                output.flush()
+                output.fd.sync()
+                output.close()
+                stagedOutput = null
+                if (receivedBytes != expectedBytes || file.length() != expectedBytes) {
+                    file.delete()
+                    stagedFile = null
+                    return false
+                }
+                stagedFile = null
+                saveStagedExport(stagedName, stagedMime, file)
+                true
+            } catch (e: Exception) {
+                file.delete()
+                stagedFile = null
+                showToast("Ошибка сохранения: " + e.message)
+                false
+            } finally {
+                try { stagedOutput?.close() } catch (_: Exception) { }
+                stagedOutput = null
+                expectedBytes = 0L
+                receivedBytes = 0L
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun cancelExport() {
+            try { stagedOutput?.close() } catch (_: Exception) { }
+            stagedOutput = null
+            stagedFile?.delete()
+            stagedFile = null
+            expectedBytes = 0L
+            receivedBytes = 0L
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun saveDataUrl(fileName: String, dataUrl: String): Boolean {
+            val comma = dataUrl.indexOf(',')
+            if (comma < 0) return false
+            val mime = Regex("data:([^;,]+)").find(dataUrl)?.groupValues?.get(1) ?: "application/octet-stream"
+            val encoded = dataUrl.substring(comma + 1)
+            val pad = if (encoded.endsWith("==")) 2 else if (encoded.endsWith("=")) 1 else 0
+            val size = encoded.length.toLong() * 3L / 4L - pad
+            if (!beginExport(fileName, mime, size)) return false
+            val chunkSize = 192 * 1024
+            var offset = 0
+            while (offset < encoded.length) {
+                val end = minOf(offset + chunkSize, encoded.length)
+                if (!appendExportChunk(encoded.substring(offset, end))) {
+                    cancelExport()
+                    return false
+                }
+                offset = end
+            }
+            return finishExport()
         }
     }
 
