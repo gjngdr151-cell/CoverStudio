@@ -82,6 +82,7 @@ import { MobileBottomSheet } from './MobileBottomSheet';
 const DOCK_SETTINGS_KEY = 'cover_studio_dock_settings_v1';
 const DOCK_EDITOR_VIEW_STATE_KEY = 'cover_studio_dock_editor_view_v1';
 const DOCK_WALLPAPER_THEME_MIGRATION_KEY = 'cover_studio_dock_wallpaper_theme_auto_v1';
+const DOCK_CONTOUR_DEFAULT_MIGRATION_KEY = 'cover_studio_dock_contour_default_zero_v1';
 
 interface DockEditorViewState {
   activeTab: DockTabId;
@@ -152,6 +153,7 @@ export function DockEditor({
       const saved = readStorage(DOCK_SETTINGS_KEY);
       if (!saved) {
         writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
+        writeStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY, '1');
         return { ...DEFAULT_DOCK_SETTINGS };
       }
       const restored = sanitizeDockSettings(JSON.parse(saved));
@@ -173,6 +175,13 @@ export function DockEditor({
           writeStorage(DOCK_SETTINGS_KEY, JSON.stringify(restored));
         }
         writeStorage(DOCK_WALLPAPER_THEME_MIGRATION_KEY, '1');
+      }
+      // Replace only the previous untouched default; custom contour settings remain intact.
+      if (readStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY) !== '1') {
+        if (restored.borderWidth === 2) {
+          restored.borderWidth = 0;
+        }
+        writeStorage(DOCK_CONTOUR_DEFAULT_MIGRATION_KEY, '1');
       }
       const normalized = JSON.stringify(restored);
       if (normalized !== saved) writeStorage(DOCK_SETTINGS_KEY, normalized);
@@ -750,7 +759,7 @@ export function DockEditor({
 
   const stageBgStyle: CSSProperties = useMemo(() => {
     const themeBackground = isDark ? '#171a20' : '#eef0f3';
-    if (settings.bgPreset === 'auto' || settings.bgPreset === 'custom') {
+    if (settings.bgPreset === 'custom') {
       return { backgroundColor: themeBackground };
     }
     const preset = DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset);
@@ -1235,14 +1244,14 @@ export function DockEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="dock-stage-section"
-          className={`dock-preview-static relative border touch-pan-y transition-[border-color] flex flex-col items-center ${
+          className={`dock-preview-static relative touch-pan-y transition-[box-shadow] flex flex-col items-center ${
             mobileSheetTab
               ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
               : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
-              ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]'
-              : 'border-[var(--cs-border)]'
+              ? 'ring-2 ring-[var(--cs-accent-ring)]'
+              : ''
           }`}
           style={{
             ...stageBgStyle,

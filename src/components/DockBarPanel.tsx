@@ -73,7 +73,7 @@ export function DockBarPanel({
   const barStyle = settings.barStyle;
   const borderWidth = Number.isFinite(settings.borderWidth)
     ? Math.max(0, Math.min(8, settings.borderWidth))
-    : 2;
+    : 0;
   const chooseMaterial = (id: DockPanelPresetId) => {
     const preset = DOCK_PANEL_PRESETS.find((item) => item.id === id);
     if (!preset) return;

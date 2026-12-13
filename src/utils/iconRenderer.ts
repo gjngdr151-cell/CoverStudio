@@ -159,7 +159,7 @@ export const DEFAULT_ICON_SETTINGS: IconSettings = {
   plateTintEnabled: false,
   plateTintColor: '#ffffff',
   customPlateUrl: null,
-  rimGloss: 55,
+  rimGloss: 0,
   outlineWidth: 0,
   showLiquidGlass: false,
   glassEdge: 42,
