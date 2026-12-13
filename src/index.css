@@ -584,7 +584,7 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   gap: 4px;
   padding: 4px;
   border: 1.5px solid #e4e0e8;
-  border-radius: 9999px;
+  border-radius: 0.5rem; /* same as the selector buttons' rounded-lg */
   background-color: #f5f2f8;
 }
 
