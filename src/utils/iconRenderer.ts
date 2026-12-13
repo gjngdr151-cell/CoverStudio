@@ -123,7 +123,7 @@ export const ICON_PLATE_PRESETS: IconPlatePresetDefinition[] = [
 export const DEFAULT_ICON_SETTINGS: IconSettings = {
   name: 'app-icon',
   size: 500,
-  shape: 'squircle',
+  shape: 'oneuiClassic',
   padding: 0,
   bgMode: 'solid',
   backgroundOpacity: 100,
@@ -194,11 +194,9 @@ export const ICON_SOLID_SWATCHES = [
 ];
 
 export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
-  { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
   { id: 'ios', label: 'iOS', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
   { id: 'square', label: 'Квадрат', sub: 'Ровный' },
-  { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
 
