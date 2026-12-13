@@ -101,6 +101,7 @@ import {
   createCoalescedSaveRunner,
   getRemainingCoverSlots,
   hydrateProjectPayload,
+  loadWorkspaceFromIndexedDb,
   isQuotaExceededError,
   planCoverPhotoAddition,
   selectDownscaleMime,
@@ -833,6 +834,10 @@ test('scope background helpers isolate selected overrides, clean global override
   });
   assert.deepEqual(Object.keys(clonedWithNested).sort(), ['photo', 'referenceGradient']);
   assert.notEqual(clonedWithNested.referenceGradient?.colors, resolvedLive.colors);
+});
+
+test('loadWorkspaceFromIndexedDb propagates storage access failures instead of reporting an empty workspace', async () => {
+  await assert.rejects(loadWorkspaceFromIndexedDb(), /IndexedDB недоступен/);
 });
 
 test('isQuotaExceededError detects DOMException names, legacy codes, and quota messages safely', () => {
