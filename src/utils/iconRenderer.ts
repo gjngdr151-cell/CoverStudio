@@ -1217,37 +1217,6 @@ function resolveProcessedOverlay(
   return canvas;
 }
 
-const plateImageCache = new Map<string, HTMLImageElement>();
-const plateImagePromises = new Map<string, Promise<HTMLImageElement | null>>();
-
-export function ensureIconPlateImage(url: string): Promise<HTMLImageElement | null> {
-  if (!url) return Promise.resolve(null);
-  const existing = plateImageCache.get(url);
-  if (existing && existing.complete && existing.naturalWidth > 0) {
-    return Promise.resolve(existing);
-  }
-  const pending = plateImagePromises.get(url);
-  if (pending) return pending;
-
-  if (typeof Image === 'undefined') return Promise.resolve(null);
-
-  const promise = new Promise<HTMLImageElement | null>((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      plateImageCache.set(url, img);
-      resolve(img);
-    };
-    img.onerror = () => {
-      plateImagePromises.delete(url);
-      resolve(null);
-    };
-    img.src = url;
-  });
-  plateImagePromises.set(url, promise);
-  return promise;
-}
-
 export interface IconPlateLayerConfig {
   shape: IconShape;
   platePreset: IconPlatePresetId;
