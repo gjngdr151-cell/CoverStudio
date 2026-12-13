@@ -256,14 +256,11 @@ export const ICON_FIT_OPTIONS: { id: Exclude<IconOverlayFit, 'manual'>; label: s
 
 export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
   { id: 'none', label: 'Оригинал', hint: 'Без обработки' },
-  { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
-  { id: 'enamel', label: 'Эмаль', hint: 'Насыщенный влажный глянец и чёткий блик' },
-  { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
-  { id: 'glass', label: 'Стекло', hint: 'Полупрозрачный хрустальный блик' },
-  { id: 'neon', label: 'Неон', hint: 'Светящийся контур по краю' },
-  { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
-  { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
   { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
+  { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
+  { id: 'acrylicGlass', label: 'Акрил 2', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
+  { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
+  { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
 ];
 
 export function clampIconSize(size: number): number {
