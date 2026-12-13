@@ -62,7 +62,7 @@ import {
   DEFAULT_ICON_SETTINGS,
   ICON_EXPORT_SIZES,
   ICON_PREVIEW_SIZES,
-  ICON_SHAPE_OPTIONS,
+  ICON_EDITOR_SHAPE_OPTIONS,
   ICON_SOLID_SWATCHES,
   clampIconSize,
   computeIconFitFromImage,
@@ -1495,7 +1495,7 @@ export function IconEditor({
           </div>
 
           <IconShapeSelector
-            options={ICON_SHAPE_OPTIONS}
+            options={ICON_EDITOR_SHAPE_OPTIONS}
             value={settings.shape}
             onChange={(shape) => commitBaseSettings({ shape })}
             gridTestId="icon-shape-grid"
