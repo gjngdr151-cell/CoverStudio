@@ -675,8 +675,6 @@ export async function loadWorkspaceFromIndexedDb(): Promise<unknown> {
       tx.onerror = () => fail(tx.error);
       tx.onabort = () => fail(tx.error || new Error('Чтение IndexedDB отменено'));
     });
-  } catch {
-    return null;
   } finally {
     db?.close();
   }

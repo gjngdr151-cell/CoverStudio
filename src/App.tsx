@@ -416,6 +416,7 @@ export default function App() {
   const [isZipping, setIsZipping] = useState(false);
   const [autosaveLabel, setAutosaveLabel] = useState('Автосохранение включено');
   const [isHydrating, setIsHydrating] = useState(true);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [dialogState, setDialogState] = useState<
@@ -452,6 +453,7 @@ export default function App() {
   }, [studioMode]);
   const autosaveTimerRef = useRef<number | null>(null);
   const isHydratingRef = useRef(true);
+  const workspaceReadyRef = useRef(false);
   const storageErrorNotifiedRef = useRef(false);
   const pushToastRef = useRef(pushToast);
   pushToastRef.current = pushToast;
@@ -477,6 +479,9 @@ export default function App() {
   if (!saveRunnerRef.current) {
     saveRunnerRef.current = createCoalescedSaveRunner({
       save: async () => {
+        if (!workspaceReadyRef.current) {
+          throw new Error('Сохранение заблокировано: рабочее пространство ещё не восстановлено');
+        }
         await saveWorkspaceToIndexedDb(
           settingsRef.current,
           itemsRef.current,
@@ -647,6 +652,7 @@ export default function App() {
   );
 
   const markMutated = useCallback(() => {
+    if (!workspaceReadyRef.current) return;
     hasUserMutatedRef.current = true;
     saveRunnerRef.current?.markDirty();
     setAutosaveLabel((prev) =>
@@ -659,22 +665,22 @@ export default function App() {
       window.clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     }
-    if (isHydratingRef.current && !hasUserMutatedRef.current) {
-      return Promise.resolve(true);
+    if (!workspaceReadyRef.current) {
+      return Promise.resolve(false);
     }
     return saveRunnerRef.current ? saveRunnerRef.current.flush() : Promise.resolve(true);
   }, []);
 
-  // Restore the saved workspace; a fresh install starts with an empty cover list
+  // Restore the saved workspace; never treat a read/hydration failure as a fresh install.
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const stored = await loadWorkspaceFromIndexedDb();
-        if (!alive || hasUserMutatedRef.current) return;
-        if (stored && typeof stored === 'object') {
+        if (!alive) return;
+        if (stored !== null && stored !== undefined) {
           const payload = await hydrateProjectPayload(stored);
-          if (!alive || hasUserMutatedRef.current) return;
+          if (!alive) return;
           const restoredItems = payload.items.filter(
             (item) => !/^starter_[012]_(soft|liquid|bluePulse)$/.test(item.id)
           );
@@ -686,8 +692,12 @@ export default function App() {
           setSelectedId(restoredItems[0]?.id ?? null);
           setCustomLogoDataUrl(payload.customLogoDataUrl);
           if (payload.customFont) {
-            await registerCustomFontFace(payload.customFont);
-            if (!alive || hasUserMutatedRef.current) return;
+            try {
+              await registerCustomFontFace(payload.customFont);
+            } catch {
+              if (alive) pushToast('Проект восстановлен, но пользовательский шрифт не удалось загрузить.', 'info');
+            }
+            if (!alive) return;
             customFontRef.current = payload.customFont;
             setCustomFont(payload.customFont);
           } else {
@@ -706,20 +716,32 @@ export default function App() {
               'info'
             );
           }
-          return;
+        } else {
+          const base = loadInitialSettings();
+          settingsRef.current = base;
+          itemsRef.current = [];
+          customLogoRef.current = null;
+          customFontRef.current = null;
+          setItems([]);
+          setSelectedId(null);
+          pushCoversHistory(base, []);
+          saveRunnerRef.current?.markSynced();
         }
 
-        const base = loadInitialSettings();
-        settingsRef.current = base;
-        itemsRef.current = [];
-        customLogoRef.current = null;
-        customFontRef.current = null;
-        setItems([]);
-        setSelectedId(null);
-        pushCoversHistory(base, []);
-        saveRunnerRef.current?.markSynced();
-      } catch {
-        // fallback cleanly
+        if (alive) {
+          workspaceReadyRef.current = true;
+          setWorkspaceLoadError(null);
+        }
+      } catch (err) {
+        if (alive) {
+          workspaceReadyRef.current = false;
+          setWorkspaceLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Не удалось восстановить сохранённый проект.'
+          );
+          setAutosaveLabel('Проект не загружен — сохранение заблокировано');
+        }
       } finally {
         if (alive) {
           isHydratingRef.current = false;
@@ -735,7 +757,7 @@ export default function App() {
 
   // Debounced autosave to IndexedDB
   useEffect(() => {
-    if (isHydrating || !saveRunnerRef.current?.hasPending()) return;
+    if (isHydrating || !workspaceReadyRef.current || !saveRunnerRef.current?.hasPending()) return;
     if (autosaveTimerRef.current !== null) window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
       autosaveTimerRef.current = null;
@@ -747,7 +769,7 @@ export default function App() {
         autosaveTimerRef.current = null;
       }
     };
-  }, [isHydrating, settings, items, customLogoDataUrl, customFont]);
+  }, [isHydrating, workspaceLoadError, settings, items, customLogoDataUrl, customFont]);
 
   // Flush pending cover changes immediately when backgrounding, switching browser tabs, or closing
   useEffect(() => {
@@ -2095,6 +2117,44 @@ export default function App() {
     onExportJson: handleExportJson,
     onImportJson: handleImportJson,
   };
+
+  if (isHydrating) {
+    return (
+      <main className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex items-center justify-center p-6">
+        <div role="status" aria-live="polite" className="max-w-sm text-center space-y-3">
+          <div className="mx-auto h-8 w-8 rounded-full border-2 border-[var(--cs-border)] border-t-[var(--cs-accent)] animate-spin" />
+          <p className="font-semibold">Восстановление сохранённого проекта…</p>
+          <p className="text-sm text-[var(--cs-muted)]">Пожалуйста, не закрывайте приложение.</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (workspaceLoadError) {
+    return (
+      <main className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex items-center justify-center p-6">
+        <section role="alert" className="w-full max-w-md rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-5 space-y-4">
+          <div className="space-y-2">
+            <h1 className="text-lg font-bold">Не удалось восстановить проект</h1>
+            <p className="text-sm text-[var(--cs-muted)]">
+              Сохранённые данные не изменены. Автосохранение заблокировано, чтобы не перезаписать их пустым проектом.
+            </p>
+            <p className="text-xs text-[var(--cs-muted)] break-words">{workspaceLoadError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="w-full rounded-xl px-4 py-3 font-semibold bg-[var(--cs-accent)] text-white"
+          >
+            Повторить восстановление
+          </button>
+          <p className="text-xs text-[var(--cs-muted)]">
+            Не очищайте данные приложения и кэш браузера: это может удалить локальные проекты.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col">
