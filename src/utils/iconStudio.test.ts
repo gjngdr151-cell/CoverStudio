@@ -10,9 +10,11 @@ import {
   buildIconProjectExportPayload,
   collectDocumentAssetIds,
   createDefaultIconDocument,
+  createDefaultRasterLayer,
   createInitialIconHistory,
   duplicateIconLayer,
   getActiveIconLayer,
+  hydrateDocumentAssets,
   iconSettingsToDocument,
   importIconProjectFromJson,
   pushIconHistorySnapshot,
@@ -419,6 +421,52 @@ test('IconAssetRegistry protects referenced blobs across history & layers via re
   assert.equal(registry.getRefCount('asset_shared'), 0);
   assert.deepEqual(revokedUrls, ['blob:mock/1']);
   assert.equal(registry.hasAsset('asset_shared'), false);
+});
+
+test('hydrateDocumentAssets skips decoding the legacy non-rendered custom plate but preserves its asset reference', async () => {
+  let urlIndex = 0;
+  const decodedUrls: string[] = [];
+  const registry = new IconAssetRegistry({
+    adapter: {
+      createObjectURL: () => `blob:mock/${++urlIndex}`,
+      revokeObjectURL: () => {},
+      decodeImage: async (src) => {
+        decodedUrls.push(src);
+        return {
+          img: { naturalWidth: 64, naturalHeight: 64 } as HTMLImageElement,
+          width: 64,
+          height: 64,
+        };
+      },
+    },
+    dbLoader: async (id) => ({
+      id,
+      blob: new Blob(['image-data'], { type: 'image/png' }),
+      mimeType: 'image/png',
+      width: 64,
+      height: 64,
+      name: `${id}.png`,
+      createdAt: 1,
+      byteSize: 10,
+    }),
+  });
+
+  const doc = createDefaultIconDocument();
+  doc.bgPhotoAssetId = 'background-image';
+  doc.customPlateAssetId = 'legacy-custom-plate';
+  doc.layers = [createDefaultRasterLayer({ id: 'layer-1', assetId: 'foreground-layer' })];
+
+  await hydrateDocumentAssets(doc, registry);
+
+  assert.equal(decodedUrls.length, 2);
+  assert.equal(registry.hasAsset('background-image'), true);
+  assert.equal(registry.hasAsset('foreground-layer'), true);
+  assert.equal(registry.hasAsset('legacy-custom-plate'), false);
+  assert.deepEqual(collectDocumentAssetIds(doc).sort(), [
+    'background-image',
+    'foreground-layer',
+    'legacy-custom-plate',
+  ]);
 });
 
 test('JSON project export embeds all referenced assets and import validates strictly with fresh IDs', async () => {
