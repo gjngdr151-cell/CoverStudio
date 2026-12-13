@@ -12,30 +12,38 @@ jobs:
   retrieve:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch official Apple template and inspect package
+      - name: Fetch and extract official Apple template
         shell: bash
         run: |
           set -euo pipefail
           URL="https://devimages-cdn.apple.com/design/resources/download/iOS-27-Icon-Templates-Photoshop-Illustrator.dmg"
           curl -fL --retry 3 --retry-delay 2 -A "Mozilla/5.0" "$URL" -o "$RUNNER_TEMP/apple-ios27-template.dmg"
-          echo "DOWNLOAD_OK"
-          ls -lh "$RUNNER_TEMP/apple-ios27-template.dmg"
-          file "$RUNNER_TEMP/apple-ios27-template.dmg"
           sudo apt-get update -qq
-          sudo apt-get install -y p7zip-full dmg2img
-          echo "DMG_LISTING_BEGIN"
-          7z l "$RUNNER_TEMP/apple-ios27-template.dmg" | tail -n 100 || true
-          echo "DMG_LISTING_END"
+          sudo apt-get install -y p7zip-full dmg2img poppler-utils qpdf
           mkdir -p "$RUNNER_TEMP/apple-template"
-          dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img" || true
-          if [ -f "$RUNNER_TEMP/apple-ios27-template.img" ]; then
-            echo "IMG_FILE:"
-            file "$RUNNER_TEMP/apple-ios27-template.img"
-            7z l "$RUNNER_TEMP/apple-ios27-template.img" | tail -n 100 || true
-            7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null 2>&1 || true
-          else
-            7z x -y "$RUNNER_TEMP/apple-ios27-template.dmg" "-o$RUNNER_TEMP/apple-template" >/dev/null 2>&1 || true
-          fi
-          echo "EXTRACTED_FILE_LIST_BEGIN"
-          find "$RUNNER_TEMP/apple-template" -type f -printf '%p (%s bytes)\n' | head -n 100
-          echo "EXTRACTED_FILE_LIST_END"
+          dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img"
+          7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null
+          ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
+          AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
+          echo "AI_FILE=$AI"
+          file "$AI"
+          echo "AI_HEADER_BEGIN"
+          head -c 100 "$AI" | xxd
+          echo "AI_HEADER_END"
+          echo "LAYER_NAME_OCCURRENCES_BEGIN"
+          grep -aob "App Icon Shape" "$AI" || true
+          grep -aob "App Icon" "$AI" | head -n 20 || true
+          echo "LAYER_NAME_OCCURRENCES_END"
+          echo "PDFINFO_BEGIN"
+          pdfinfo "$AI" | head -n 30 || true
+          echo "PDFINFO_END"
+          echo "STRINGS_CONTEXT_BEGIN"
+          strings -n 4 "$AI" | grep -ni -C 3 -E "App Icon Shape|App Icon|Grid|BG|Layer|OCG|Properties" | head -n 160 || true
+          echo "STRINGS_CONTEXT_END"
+          echo "QPDF_QDF_BEGIN"
+          qpdf --qdf --object-streams=disable "$AI" "$RUNNER_TEMP/apple-template-qdf.pdf"
+          grep -a -n -C 6 "App Icon Shape" "$RUNNER_TEMP/apple-template-qdf.pdf" | head -n 100 || true
+          echo "QPDF_QDF_END"
+          echo "PDFTEXT_BEGIN"
+          pdftotext -layout "$AI" - | head -n 80 || true
+          echo "PDFTEXT_END"
