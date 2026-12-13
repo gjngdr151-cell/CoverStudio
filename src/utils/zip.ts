@@ -150,8 +150,66 @@ export function sanitizeFilename(raw: string, fallback = 'cover'): string {
 }
 
 type AndroidDownloadBridge = {
-  saveDataUrl: (fileName: string, dataUrl: string) => boolean | void;
+  saveDataUrl?: (fileName: string, dataUrl: string) => boolean | void;
+  beginExport?: (fileName: string, mime: string, totalBytes: number) => boolean;
+  appendExportChunk?: (base64Chunk: string) => boolean;
+  finishExport?: () => boolean;
+  cancelExport?: () => void;
 };
+
+const EXPORT_CHUNK_BYTES = 192 * 1024;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+async function streamBlobToAndroid(blob: Blob, filename: string, bridge: AndroidDownloadBridge): Promise<boolean> {
+  if (!bridge.beginExport || !bridge.appendExportChunk || !bridge.finishExport) return false;
+  try {
+    if (bridge.beginExport(filename, blob.type || 'application/octet-stream', blob.size) !== true) return false;
+    for (let offset = 0; offset < blob.size; offset += EXPORT_CHUNK_BYTES) {
+      const bytes = new Uint8Array(await blob.slice(offset, offset + EXPORT_CHUNK_BYTES).arrayBuffer());
+      if (bridge.appendExportChunk(bytesToBase64(bytes)) !== true) {
+        bridge.cancelExport?.();
+        return false;
+      }
+    }
+    const saved = bridge.finishExport() === true;
+    if (!saved) bridge.cancelExport?.();
+    return saved;
+  } catch {
+    bridge.cancelExport?.();
+    return false;
+  }
+}
+
+function streamDataUrlToAndroid(dataUrl: string, filename: string, bridge: AndroidDownloadBridge): boolean {
+  if (!bridge.beginExport || !bridge.appendExportChunk || !bridge.finishExport) return false;
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0 || !dataUrl.slice(0, comma).toLowerCase().includes(';base64')) return false;
+  const mime = dataUrl.slice(0, comma).match(/^data:([^;,]+)/i)?.[1] || 'application/octet-stream';
+  const base64 = dataUrl.slice(comma + 1);
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  const totalBytes = Math.floor(base64.length * 3 / 4) - padding;
+  try {
+    if (bridge.beginExport(filename, mime, totalBytes) !== true) return false;
+    // The chunk size is divisible by three, so each Base64 slice is independently decodable.
+    for (let offset = 0; offset < base64.length; offset += EXPORT_CHUNK_BYTES) {
+      if (bridge.appendExportChunk(base64.slice(offset, offset + EXPORT_CHUNK_BYTES)) !== true) {
+        bridge.cancelExport?.();
+        return false;
+      }
+    }
+    const saved = bridge.finishExport() === true;
+    if (!saved) bridge.cancelExport?.();
+    return saved;
+  } catch {
+    bridge.cancelExport?.();
+    return false;
+  }
+}
 
 function getAndroidDownloadBridge(): AndroidDownloadBridge | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -160,6 +218,9 @@ function getAndroidDownloadBridge(): AndroidDownloadBridge | undefined {
 
 export function triggerBlobDownload(blob: Blob, filename: string): Promise<boolean> {
   const bridge = getAndroidDownloadBridge();
+  if (bridge && bridge.beginExport && bridge.appendExportChunk && bridge.finishExport) {
+    return streamBlobToAndroid(blob, filename, bridge);
+  }
   if (bridge && typeof bridge.saveDataUrl === 'function') {
     return new Promise<boolean>((resolve) => {
       const reader = new FileReader();
@@ -169,7 +230,7 @@ export function triggerBlobDownload(blob: Blob, filename: string): Promise<boole
           return;
         }
         try {
-          const result = bridge.saveDataUrl(filename, reader.result);
+          const result = bridge.saveDataUrl!(filename, reader.result);
           resolve(result !== false);
         } catch {
           resolve(false);
@@ -204,6 +265,9 @@ export function triggerDataUrlDownload(dataUrl: string, filename: string): Promi
     return Promise.resolve(false);
   }
   const bridge = getAndroidDownloadBridge();
+  if (bridge && bridge.beginExport && bridge.appendExportChunk && bridge.finishExport) {
+    return Promise.resolve(streamDataUrlToAndroid(dataUrl, filename, bridge));
+  }
   if (bridge && typeof bridge.saveDataUrl === 'function') {
     try {
       const result = bridge.saveDataUrl(filename, dataUrl);
