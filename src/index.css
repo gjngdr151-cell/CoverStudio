@@ -4,11 +4,11 @@
 /* Unified adaptive theme & calm motion tokens (Stage E5.5) */
 :root {
   color-scheme: light;
-  --cs-bg: #f4f5f8;
+  --cs-bg: #f3f7f5;
   --cs-surface: #ffffff;
-  --cs-surface-elevated: #f8f9fc;
+  --cs-surface-elevated: #f7faf8;
   --cs-surface-sheet: #ffffff;
-  --cs-surface-hover: #f1f3f7;
+  --cs-surface-hover: #eaf2ee;
   --cs-border: rgba(24, 24, 27, 0.12);
   --cs-border-strong: rgba(24, 24, 27, 0.2);
   --cs-border-subtle: rgba(24, 24, 27, 0.08);
@@ -16,25 +16,25 @@
   --cs-text-muted: #52525b;
   --cs-track: #d4d4d8;
   --cs-thumb-ring: #ffffff;
-  --cs-accent: #2563eb;
-  --cs-accent-hover: #1d4ed8;
+  --cs-accent: #047a5a;
+  --cs-accent-hover: #036348;
   --cs-accent-fg: #ffffff;
-  --cs-accent-soft: rgba(37, 99, 235, 0.1);
-  --cs-accent-text: #1d4ed8;
-  --cs-accent-ring: rgba(59, 130, 246, 0.35);
-  --cs-accent2: #4f46e5;
-  --cs-accent2-hover: #4338ca;
-  --cs-accent2-soft: rgba(79, 70, 229, 0.1);
-  --cs-accent2-text: #4338ca;
-  --cs-accent2-border: rgba(79, 70, 229, 0.34);
-  --cs-accent3: #0891b2;
-  --cs-accent3-soft: rgba(8, 145, 178, 0.1);
-  --cs-accent3-text: #0e7490;
+  --cs-accent-soft: rgba(4, 122, 90, 0.10);
+  --cs-accent-text: #047a5a;
+  --cs-accent-ring: rgba(4, 122, 90, 0.30);
+  --cs-accent2: #0f766e;
+  --cs-accent2-hover: #115e59;
+  --cs-accent2-soft: rgba(15, 118, 110, 0.10);
+  --cs-accent2-text: #0f766e;
+  --cs-accent2-border: rgba(15, 118, 110, 0.30);
+  --cs-accent3: #5aa995;
+  --cs-accent3-soft: rgba(90, 169, 149, 0.12);
+  --cs-accent3-text: #286f5e;
   --cs-overlay: rgba(9, 10, 13, 0.55);
   --cs-danger: #e11d48;
   --cs-danger-soft: rgba(225, 29, 72, 0.1);
-  --cs-focus-ring: rgba(59, 130, 246, 0.65);
-  --cs-selection-bg: rgba(59, 130, 246, 0.28);
+  --cs-focus-ring: rgba(4, 122, 90, 0.55);
+  --cs-selection-bg: rgba(4, 122, 90, 0.22);
 
   /* Android 12/13-inspired motion: standard controls + emphasized surfaces. */
   --cs-ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -51,11 +51,11 @@
 
 .dark {
   color-scheme: dark;
-  --cs-bg: #0b0c10;
-  --cs-surface: #14161c;
-  --cs-surface-elevated: #191c24;
-  --cs-surface-sheet: #15171f;
-  --cs-surface-hover: #202430;
+  --cs-bg: #09130f;
+  --cs-surface: #101d17;
+  --cs-surface-elevated: #15251d;
+  --cs-surface-sheet: #122019;
+  --cs-surface-hover: #1d3026;
   --cs-border: rgba(255, 255, 255, 0.11);
   --cs-border-strong: rgba(255, 255, 255, 0.19);
   --cs-border-subtle: rgba(255, 255, 255, 0.07);
@@ -63,25 +63,25 @@
   --cs-text-muted: #a1a1aa;
   --cs-track: #3f3f46;
   --cs-thumb-ring: #ffffff;
-  --cs-accent: #2563eb;
-  --cs-accent-hover: #1d4ed8;
+  --cs-accent: #18a879;
+  --cs-accent-hover: #22bd8a;
   --cs-accent-fg: #ffffff;
-  --cs-accent-soft: rgba(59, 130, 246, 0.14);
-  --cs-accent-text: #60a5fa;
-  --cs-accent-ring: rgba(59, 130, 246, 0.35);
-  --cs-accent2: #6366f1;
-  --cs-accent2-hover: #818cf8;
-  --cs-accent2-soft: rgba(99, 102, 241, 0.16);
-  --cs-accent2-text: #a5b4fc;
-  --cs-accent2-border: rgba(129, 140, 248, 0.34);
-  --cs-accent3: #22d3ee;
-  --cs-accent3-soft: rgba(34, 211, 238, 0.16);
-  --cs-accent3-text: #67e8f9;
+  --cs-accent-soft: rgba(24, 168, 121, 0.16);
+  --cs-accent-text: #62d7ad;
+  --cs-accent-ring: rgba(49, 196, 141, 0.34);
+  --cs-accent2: #2cb995;
+  --cs-accent2-hover: #53d2aa;
+  --cs-accent2-soft: rgba(44, 185, 149, 0.16);
+  --cs-accent2-text: #8be2c2;
+  --cs-accent2-border: rgba(83, 210, 170, 0.34);
+  --cs-accent3: #76cbb0;
+  --cs-accent3-soft: rgba(118, 203, 176, 0.16);
+  --cs-accent3-text: #a0e8d0;
   --cs-overlay: rgba(0, 0, 0, 0.7);
   --cs-danger: #fb7185;
   --cs-danger-soft: rgba(244, 63, 94, 0.14);
-  --cs-focus-ring: rgba(59, 130, 246, 0.65);
-  --cs-selection-bg: rgba(59, 130, 246, 0.3);
+  --cs-focus-ring: rgba(49, 196, 141, 0.62);
+  --cs-selection-bg: rgba(49, 196, 141, 0.28);
 }
 
 @layer base {
@@ -580,3 +580,214 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   color: var(--cs-accent-text);
 }
 
+
+
+/* ─────────────────────────────────────────────────────────────
+   CREATIVE STUDIO REDESIGN · Emerald / Graphite design language
+   Preserves the existing editors and their interaction geometry.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --cs-radius-card: 22px;
+  --cs-shadow-card: 0 12px 34px rgba(22, 53, 39, .075);
+  --cs-shadow-float: 0 18px 48px rgba(8, 32, 21, .14);
+}
+.dark {
+  --cs-shadow-card: 0 14px 36px rgba(0, 0, 0, .22);
+  --cs-shadow-float: 0 20px 52px rgba(0, 0, 0, .38);
+}
+html { background: var(--cs-bg); }
+body {
+  background:
+    radial-gradient(ellipse at 12% -8%, rgba(4,122,90,.075), transparent 34rem),
+    radial-gradient(ellipse at 100% 30%, rgba(90,169,149,.045), transparent 32rem),
+    var(--cs-bg);
+  background-attachment: fixed;
+}
+.dark body {
+  background:
+    radial-gradient(ellipse at 12% -8%, rgba(24,168,121,.13), transparent 34rem),
+    radial-gradient(ellipse at 100% 34%, rgba(44,185,149,.055), transparent 34rem),
+    var(--cs-bg);
+  background-attachment: fixed;
+}
+
+/* Compact studio command bar */
+#root > div > header {
+  background: color-mix(in srgb, var(--cs-surface) 88%, transparent) !important;
+  border-bottom: 1px solid var(--cs-border-subtle) !important;
+  box-shadow: 0 8px 28px rgba(13, 43, 29, .055);
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+}
+.dark #root > div > header {
+  box-shadow: 0 8px 28px rgba(0,0,0,.24);
+}
+#root > div > header > div:first-child > div:first-child > span {
+  letter-spacing: -.055em;
+  font-weight: 850;
+}
+#root > div > header > div:first-child > div:first-child > span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 9px 1px 0;
+  border-radius: 3px 7px 3px 7px;
+  background: linear-gradient(145deg, #18a879, #047a5a);
+  box-shadow: 0 0 0 4px var(--cs-accent-soft), 0 3px 10px rgba(4,122,90,.28);
+  vertical-align: middle;
+}
+#root > div > header button[aria-pressed] {
+  border-radius: 12px;
+  min-height: 36px;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+#root > div > header button[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--cs-accent), #0c8b68) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 14px rgba(4,122,90,.22) !important;
+}
+#root > div > header nav button {
+  border-radius: 12px;
+}
+
+/* Editor canvas becomes the visual hero; retain all native touch behavior. */
+main {
+  isolation: isolate;
+}
+main > div[aria-hidden="false"] {
+  min-width: 0;
+}
+main [data-testid="cover-grid"] {
+  gap: 18px;
+}
+main [data-testid="cover-grid"] > * {
+  min-width: 0;
+}
+main [data-testid="cover-grid"] > div,
+main aside,
+main details {
+  border-radius: var(--cs-radius-card);
+}
+main aside {
+  background: color-mix(in srgb, var(--cs-surface) 94%, transparent);
+  border: 1px solid var(--cs-border-subtle);
+  box-shadow: var(--cs-shadow-card);
+  padding: 16px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+main aside h2, main aside h3 {
+  letter-spacing: -.025em;
+}
+main aside section {
+  padding: 13px;
+  border: 1px solid var(--cs-border-subtle);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--cs-surface-elevated) 78%, transparent);
+}
+main aside [role="tablist"] {
+  padding: 4px;
+  border-radius: 15px;
+  background: var(--cs-surface-elevated);
+  border: 1px solid var(--cs-border-subtle);
+}
+main aside [role="tab"] {
+  min-height: 40px;
+  border-radius: 11px;
+}
+main aside [role="tab"][aria-selected="true"] {
+  background: var(--cs-surface) !important;
+  color: var(--cs-accent-text) !important;
+  box-shadow: 0 3px 12px rgba(4,122,90,.10), inset 0 0 0 1px var(--cs-accent-ring);
+}
+
+/* Consistent tactile surfaces across all three editors */
+#root button:not(:disabled) {
+  -webkit-tap-highlight-color: transparent;
+}
+#root button[class*="rounded-xl"],
+#root button[class*="rounded-2xl"] {
+  border-radius: 13px;
+}
+#root input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+#root select,
+#root textarea {
+  border-radius: 12px;
+}
+#root input[type="checkbox"],
+#root input[type="radio"] {
+  accent-color: var(--cs-accent);
+}
+#root button[class*="bg-[var(--cs-accent)]"] {
+  box-shadow: 0 5px 16px rgba(4,122,90,.18);
+}
+
+/* Selected cards and editor panels read as one coherent workspace */
+main [class*="rounded-2xl"][class*="border"] {
+  border-color: var(--cs-border-subtle);
+}
+main [class*="bg-[var(--cs-surface)]"] {
+  box-shadow: 0 5px 20px rgba(12, 45, 28, .035);
+}
+.dark main [class*="bg-[var(--cs-surface)]"] {
+  box-shadow: 0 6px 22px rgba(0,0,0,.16);
+}
+
+/* Mobile: preserve the compact two-row toolbar and pinned preview sheet.
+   Increase hit areas without moving fixed ancestors or the editor viewport. */
+@media (max-width: 767px) {
+  #root > div > header {
+    box-shadow: 0 6px 24px rgba(10, 38, 25, .075);
+  }
+  #root > div > header > div:first-child {
+    min-height: 52px;
+  }
+  #root > div > header > div:last-child {
+    padding: 2px 12px 9px;
+  }
+  #root > div > header > div:last-child [role="group"] {
+    padding: 3px;
+    border-radius: 15px;
+    background: var(--cs-surface-elevated);
+    border-color: var(--cs-border-subtle);
+  }
+  #root > div > header > div:last-child button {
+    min-height: 36px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  main {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  main aside {
+    padding: 12px;
+  }
+  main [data-testid="cover-grid"] {
+    gap: 14px;
+  }
+  #root button {
+    touch-action: manipulation;
+  }
+}
+@media (min-width: 768px) {
+  #root > div > header > div:first-child {
+    min-height: 64px;
+  }
+  main {
+    padding-top: calc(88px + env(safe-area-inset-top)) !important;
+  }
+  main aside {
+    position: sticky;
+    top: 88px;
+    max-height: calc(100dvh - 108px);
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* Keep rendering surfaces crisp and animations lightweight on mid-range phones. */
+canvas, video, .liquid-glass { transform: translateZ(0); }
+@media (prefers-reduced-motion: reduce) {
+  body { background-attachment: scroll; }
+}
