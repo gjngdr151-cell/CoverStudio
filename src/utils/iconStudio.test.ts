@@ -706,10 +706,10 @@ test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values norm
   assert.ok(!ICON_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS|Honor|184\/192/i.test(`${o.label} ${o.sub}`)));
   assert.deepEqual(
     ICON_SHAPE_OPTIONS.map((o) => o.id),
-    ['squircle', 'ios', 'circle', 'square', 'samsung', 'oneuiClassic']
+    ['squircle', 'ios', 'ios27', 'circle', 'square', 'samsung', 'oneuiClassic']
   );
 
-  assert.deepEqual(ICON_EDITOR_SHAPE_OPTIONS.map((o) => o.id), ['ios', 'circle', 'square', 'oneuiClassic']);
+  assert.deepEqual(ICON_EDITOR_SHAPE_OPTIONS.map((o) => o.id), ['ios', 'ios27', 'circle', 'square', 'oneuiClassic']);
 
   assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
   assert.deepEqual(
@@ -1428,4 +1428,20 @@ test('semi-skeuomorphic lens adds an upper highlight and lower shading while pre
   assert.notDeepEqual(Array.from(result.slice(top, top + 3)), Array.from(source.slice(top, top + 3)), 'upper contour must receive a highlight');
   assert.notDeepEqual(Array.from(result.slice(bottom, bottom + 3)), Array.from(source.slice(bottom, bottom + 3)), 'lower contour must receive inner shading');
   assert.notDeepEqual(Array.from(result.slice(center, center + 3)), Array.from(source.slice(center, center + 3)), 'surface lighting must affect the object body subtly');
+});
+
+
+test('iOS 27 is a distinct first-class icon mask and persists in icon projects', () => {
+  const legacyIos = getNormalizedIconCommands('ios');
+  const ios27 = getNormalizedIconCommands('ios27');
+  assert.notEqual(ios27, legacyIos);
+  assert.notDeepEqual(ios27, legacyIos);
+  assert.equal(ICON_SHAPE_OPTICAL_INSET.ios27, 0.04);
+  assert.ok(ICON_SHAPE_OPTIONS.some((option) => option.id === 'ios27' && option.label === 'iOS 27'));
+  assert.ok(ICON_EDITOR_SHAPE_OPTIONS.some((option) => option.id === 'ios27'));
+
+  const doc = createDefaultIconDocument({ ...DEFAULT_ICON_SETTINGS, shape: 'ios27' }, 'iOS 27');
+  assert.equal(doc.base.shape, 'ios27');
+  const restored = sanitizeIconDocument(doc);
+  assert.equal(restored.base.shape, 'ios27');
 });

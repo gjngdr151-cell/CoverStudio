@@ -196,6 +196,7 @@ export const ICON_SOLID_SWATCHES = [
 export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
   { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
   { id: 'ios', label: 'iOS', sub: 'Apple' },
+  { id: 'ios27', label: 'iOS 27', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
   { id: 'square', label: 'Квадрат', sub: 'Ровный' },
   { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
