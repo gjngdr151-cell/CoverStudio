@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - ui/mode-selector-panel-shell
       - perf/editor-responsiveness-audit
       - fix/scroll-opaque-main-sync
       - fix/workspace-restore-safety
