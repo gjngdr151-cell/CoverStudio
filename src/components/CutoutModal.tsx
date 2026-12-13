@@ -89,10 +89,12 @@ export function CutoutModal({
   const lastLiveModeRunAtRef = useRef(0);
   const previewInitializedRef = useRef(false);
   const activeCutoutAbortRef = useRef<AbortController | null>(null);
+  const activeCutoutKindRef = useRef<'live' | 'wand' | null>(null);
 
   const cancelActiveCutout = () => {
     activeCutoutAbortRef.current?.abort();
     activeCutoutAbortRef.current = null;
+    activeCutoutKindRef.current = null;
   };
 
   const renderPreview = useCallback(
@@ -152,6 +154,7 @@ export function CutoutModal({
       cancelActiveCutout();
       const controller = new AbortController();
       activeCutoutAbortRef.current = controller;
+      activeCutoutKindRef.current = 'live';
       try {
         const result = mode === 'auto'
           ? await runCutoutTask({
@@ -178,7 +181,10 @@ export function CutoutModal({
       } catch (error) {
         if (!(error instanceof Error && error.name === 'AbortError')) throw error;
       } finally {
-        if (activeCutoutAbortRef.current === controller) activeCutoutAbortRef.current = null;
+        if (activeCutoutAbortRef.current === controller) {
+          activeCutoutAbortRef.current = null;
+          activeCutoutKindRef.current = null;
+        }
       }
     },
     []
@@ -249,7 +255,8 @@ export function CutoutModal({
     }, delay);
     return () => {
       window.clearTimeout(timer);
-      cancelActiveCutout();
+      // Do not cancel a newer wand task started by a pointer event in this render.
+      if (activeCutoutKindRef.current === 'live') cancelActiveCutout();
     };
   }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
 
@@ -327,6 +334,7 @@ export function CutoutModal({
       setLiveMode(null);
       const controller = new AbortController();
       activeCutoutAbortRef.current = controller;
+      activeCutoutKindRef.current = 'wand';
       void runCutoutTask({
         type: 'flood',
         rgba: orig,
@@ -348,7 +356,10 @@ export function CutoutModal({
       }).catch((error) => {
         if (!(error instanceof Error && error.name === 'AbortError')) throw error;
       }).finally(() => {
-        if (activeCutoutAbortRef.current === controller) activeCutoutAbortRef.current = null;
+        if (activeCutoutAbortRef.current === controller) {
+          activeCutoutAbortRef.current = null;
+          activeCutoutKindRef.current = null;
+        }
       });
       return;
     }
