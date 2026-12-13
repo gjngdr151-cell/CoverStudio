@@ -741,7 +741,12 @@ class MainActivity : Activity() {
         @Synchronized
         fun beginExport(fileName: String, mime: String, totalBytes: Long): Boolean {
             cancelExport()
-            val allowed = setOf("image/png", "image/jpeg", "image/webp", "application/zip", "application/json")
+            val allowed = setOf(
+                "image/png", "image/jpeg", "image/webp", "image/svg+xml",
+                "application/zip", "application/json", "application/octet-stream", "text/plain",
+                "font/ttf", "font/otf", "font/woff", "font/woff2",
+                "application/font-woff", "application/x-font-ttf", "application/x-font-opentype", "application/x-font-woff"
+            )
             if (mime !in allowed || totalBytes <= 0L) return false
             return try {
                 val dir = File(cacheDir, "pending-exports")
