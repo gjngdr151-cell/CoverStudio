@@ -2219,7 +2219,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Режим студии"
-              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-0.5 shrink-0"
+              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] gap-0.5 shrink-0"
             >
               {(
                 [
@@ -2347,7 +2347,7 @@ export default function App() {
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
-            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
+            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-sheet)]"
           >
             {(
               [
