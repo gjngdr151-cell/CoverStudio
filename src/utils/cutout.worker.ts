@@ -48,8 +48,8 @@ scope.onmessage = (event) => {
       );
     }
 
-    const response: WorkerResponse = {
-      ok: true,
+    const response = {
+      ok: true as const,
       mask: mask.buffer as ArrayBuffer,
       ...(palette ? { palette } : {}),
       ...(detectedColor ? { detectedColor } : {}),
