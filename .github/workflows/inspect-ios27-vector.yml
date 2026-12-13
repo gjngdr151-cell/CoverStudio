@@ -12,7 +12,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Extract the exact Apple App Icon Shape layer
+      - name: Extract Apple's exact App Icon Shape vector
         shell: bash
         run: |
           set -euo pipefail
@@ -23,15 +23,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apple-template"
           dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img"
           7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null
-          sudo chmod -R a+rX "$RUNNER_TEMP/apple-template"
           ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
           AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
+          COPY="$RUNNER_TEMP/apple-template.ai"
           QDF="$RUNNER_TEMP/apple-template-qdf.pdf"
-          qpdf --qdf --object-streams=disable --stream-data=uncompress "$AI" "$QDF"
+          sudo cp "$AI" "$COPY"
+          sudo chown "$(id -u):$(id -g)" "$COPY"
+          chmod 644 "$COPY"
+          echo "SOURCE_FILE"
+          ls -l "$COPY"
+          file "$COPY"
+          qpdf --qdf --object-streams=disable --stream-data=uncompress "$COPY" "$QDF"
           echo "PAGE_AND_LAYER_OBJECTS_BEGIN"
           grep -a -n -E '/Type/Page|/Contents|/Type /OCG|/Name\(App Icon Shape\)|/MC5|BDC|EMC' "$QDF" | head -n 120 || true
           echo "PAGE_AND_LAYER_OBJECTS_END"
-          echo "CONTENT_STREAM_BEGIN"
+          echo "MASK_LAYER_MARKED_CONTENT_BEGIN"
           python3 - "$QDF" <<'PY'
           import sys,re
           b=open(sys.argv[1],'rb').read()
@@ -40,22 +46,27 @@ jobs:
               print('OBJECT_14_STREAM_NOT_FOUND')
               sys.exit(0)
           s=m.group(1).decode('latin1','replace')
-          print(s[:25000])
+          print('CONTENT_STREAM_LENGTH',len(s))
+          match=re.search(r'/OC\s+/MC5\s+BDC',s)
+          if not match:
+              print('MC5_MARKED_CONTENT_NOT_FOUND')
+              print(s[:16000])
+              sys.exit(0)
+          end=s.find('EMC',match.end())
+          block=s[match.start():end+3 if end>=0 else len(s)]
+          print(block)
           PY
-          echo "CONTENT_STREAM_END"
-          echo "ALL_PAGE_MARKED_CONTENT_BEGIN"
+          echo "MASK_LAYER_MARKED_CONTENT_END"
+          echo "ALL_CONTENT_BLOCK_HEADS_BEGIN"
           python3 - "$QDF" <<'PY'
           import sys,re
           b=open(sys.argv[1],'rb').read()
           m=re.search(rb'14 0 obj\s*<<.*?>>\s*stream\r?\n(.*?)\r?\nendstream',b,re.S)
           if m:
               s=m.group(1).decode('latin1','replace')
-              for match in re.finditer(r'/OC\s+/MC\d+\s+BDC',s):
-                  end=s.find('EMC',match.end())
-                  block=s[match.start():end+3 if end>=0 else len(s)]
-                  print('\n--- MARKED BLOCK ---\n'+block[:12000])
+              for x in re.finditer(r'/OC\s+/MC\d+\s+BDC',s):
+                  end=s.find('EMC',x.end())
+                  block=s[x.start():end+3 if end>=0 else len(s)]
+                  print(block[:1500].replace('\n',' ')[:1500])
           PY
-          echo "ALL_PAGE_MARKED_CONTENT_END"
-          echo "PDFTEXT_BEGIN"
-          pdftotext -layout "$AI" - | head -n 80 || true
-          echo "PDFTEXT_END"
+          echo "ALL_CONTENT_BLOCK_HEADS_END"
