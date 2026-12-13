@@ -1429,3 +1429,19 @@ test('semi-skeuomorphic lens adds an upper highlight and lower shading while pre
   assert.notDeepEqual(Array.from(result.slice(bottom, bottom + 3)), Array.from(source.slice(bottom, bottom + 3)), 'lower contour must receive inner shading');
   assert.notDeepEqual(Array.from(result.slice(center, center + 3)), Array.from(source.slice(center, center + 3)), 'surface lighting must affect the object body subtly');
 });
+
+
+test('iOS 27 is a distinct first-class icon mask and persists in icon projects', () => {
+  const legacyIos = getNormalizedIconCommands('ios');
+  const ios27 = getNormalizedIconCommands('ios27');
+  assert.notEqual(ios27, legacyIos);
+  assert.notDeepEqual(ios27, legacyIos);
+  assert.equal(ICON_SHAPE_OPTICAL_INSET.ios27, 0.04);
+  assert.ok(ICON_SHAPE_OPTIONS.some((option) => option.id === 'ios27' && option.label === 'iOS 27'));
+  assert.ok(ICON_EDITOR_SHAPE_OPTIONS.some((option) => option.id === 'ios27'));
+
+  const doc = createDefaultIconDocument({ ...DEFAULT_ICON_SETTINGS, shape: 'ios27' }, 'iOS 27');
+  assert.equal(doc.base.shape, 'ios27');
+  const restored = sanitizeIconDocument(doc);
+  assert.equal(restored.base.shape, 'ios27');
+});
