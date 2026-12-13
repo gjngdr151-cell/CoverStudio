@@ -750,7 +750,7 @@ export function DockEditor({
 
   const stageBgStyle: CSSProperties = useMemo(() => {
     const themeBackground = isDark ? '#171a20' : '#eef0f3';
-    if (settings.bgPreset === 'auto' || settings.bgPreset === 'custom') {
+    if (settings.bgPreset === 'custom') {
       return { backgroundColor: themeBackground };
     }
     const preset = DOCK_WALLPAPER_PRESETS.find((p) => p.id === settings.bgPreset);
