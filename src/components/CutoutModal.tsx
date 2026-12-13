@@ -17,14 +17,12 @@ import type { StageBackdrop } from '../types/studio';
 import { clamp } from '../utils/color';
 import {
   applyBrushStroke,
-  autoCutout,
   defringeEdges,
   findAlphaBounds,
-  floodOrGlobalCutout,
   invertMask,
-  manualBgCutout,
   smoothCutoutAlphaEdges,
 } from '../utils/cutout';
+import { runCutoutTask } from '../utils/cutoutWorker';
 import {
   BTN_GHOST_ICON,
   BTN_PRIMARY,
@@ -90,6 +88,12 @@ export function CutoutModal({
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
   const lastLiveModeRunAtRef = useRef(0);
   const previewInitializedRef = useRef(false);
+  const activeCutoutAbortRef = useRef<AbortController | null>(null);
+
+  const cancelActiveCutout = () => {
+    activeCutoutAbortRef.current?.abort();
+    activeCutoutAbortRef.current = null;
+  };
 
   const renderPreview = useCallback(
     (overrideDefringe?: number, forceOriginal?: boolean) => {
@@ -134,7 +138,7 @@ export function CutoutModal({
   }, []);
 
   const runLiveMode = useCallback(
-    (
+    async (
       mode: 'auto' | 'white' | 'black',
       tol: number,
       feath: number,
@@ -145,18 +149,37 @@ export function CutoutModal({
       const { w, h } = dimsRef.current;
       if (!orig || !w || !h) return;
 
-      if (mode === 'auto') {
-        const { mask } = autoCutout(orig, w, h, {
-          tolerance: tol,
-          feather: feath,
-          globalMode: globalFlag,
-          removeSpecks: specksFlag,
-        });
-        maskRef.current = mask;
-      } else {
-        maskRef.current = manualBgCutout(orig, w, h, mode, tol, feath, globalFlag);
+      cancelActiveCutout();
+      const controller = new AbortController();
+      activeCutoutAbortRef.current = controller;
+      try {
+        const result = mode === 'auto'
+          ? await runCutoutTask({
+              type: 'auto',
+              rgba: orig,
+              w,
+              h,
+              options: { tolerance: tol, feather: feath, globalMode: globalFlag, removeSpecks: specksFlag },
+            }, controller.signal)
+          : await runCutoutTask({
+              type: 'manual',
+              rgba: orig,
+              w,
+              h,
+              preset: mode,
+              tolerance: tol,
+              feather: feath,
+              globalMode: globalFlag,
+            }, controller.signal);
+
+        if (controller.signal.aborted || activeCutoutAbortRef.current !== controller) return;
+        maskRef.current = result.mask;
+        renderPreviewRef.current();
+      } catch (error) {
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error;
+      } finally {
+        if (activeCutoutAbortRef.current === controller) activeCutoutAbortRef.current = null;
       }
-      renderPreviewRef.current();
     },
     []
   );
@@ -217,16 +240,20 @@ export function CutoutModal({
 
   useEffect(() => {
     if (!open || !liveMode) return;
-    // Throttle expensive mask passes while still refreshing the preview during
-    // a drag. A 120ms ceiling keeps the WebView responsive on mobile devices.
+    // Throttle requests while sliders move; the pixel work itself runs off-thread.
     const elapsed = Date.now() - lastLiveModeRunAtRef.current;
     const delay = Math.max(0, 120 - elapsed);
     const timer = window.setTimeout(() => {
       lastLiveModeRunAtRef.current = Date.now();
-      runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
+      void runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
     }, delay);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      cancelActiveCutout();
+    };
   }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
+
+  useEffect(() => () => cancelActiveCutout(), [open]);
 
   useEffect(() => {
     // The source-image initialization effect already draws the first frame.
@@ -246,6 +273,7 @@ export function CutoutModal({
   };
 
   const handleUndo = () => {
+    cancelActiveCutout();
     const prev = historyRef.current.pop();
     if (!prev) return;
     setLiveMode(null);
@@ -255,6 +283,7 @@ export function CutoutModal({
   };
 
   const handleReset = () => {
+    cancelActiveCutout();
     if (!origAlphaRef.current) return;
     pushUndo();
     setLiveMode(null);
@@ -263,6 +292,7 @@ export function CutoutModal({
   };
 
   const handleInvert = () => {
+    cancelActiveCutout();
     if (!origRgbaRef.current || !maskRef.current) return;
     pushUndo();
     setLiveMode(null);
@@ -280,6 +310,7 @@ export function CutoutModal({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (compareOrig) return;
+    cancelActiveCutout();
     const orig = origRgbaRef.current;
     const mask = maskRef.current;
     const { w, h } = dimsRef.current;
@@ -294,21 +325,31 @@ export function CutoutModal({
       if (orig[idx + 3] < 10) return;
       pushUndo();
       setLiveMode(null);
-      maskRef.current = floodOrGlobalCutout(
-        orig,
+      const controller = new AbortController();
+      activeCutoutAbortRef.current = controller;
+      void runCutoutTask({
+        type: 'flood',
+        rgba: orig,
         mask,
         w,
         h,
-        [[ix, iy]],
-        { r: orig[idx], g: orig[idx + 1], b: orig[idx + 2] },
-        {
+        seeds: [[ix, iy]],
+        targetColor: { r: orig[idx], g: orig[idx + 1], b: orig[idx + 2] },
+        options: {
           tolerance,
           feather,
           globalMode,
           gradientStep: Math.min(24, Math.round(tolerance * 0.3)),
-        }
-      );
-      renderPreview();
+        },
+      }, controller.signal).then((result) => {
+        if (controller.signal.aborted || activeCutoutAbortRef.current !== controller) return;
+        maskRef.current = result.mask;
+        renderPreview();
+      }).catch((error) => {
+        if (!(error instanceof Error && error.name === 'AbortError')) throw error;
+      }).finally(() => {
+        if (activeCutoutAbortRef.current === controller) activeCutoutAbortRef.current = null;
+      });
       return;
     }
 
