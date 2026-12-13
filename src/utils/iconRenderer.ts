@@ -194,11 +194,18 @@ export const ICON_SOLID_SWATCHES = [
 ];
 
 export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
+  { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
   { id: 'ios', label: 'iOS', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
   { id: 'square', label: 'Квадрат', sub: 'Ровный' },
+  { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
+
+// Only the Icon Editor's Form tab hides these two choices; shared geometry options remain available to Dock Bar.
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
+  (option) => option.id !== 'squircle' && option.id !== 'samsung'
+);
 
 export interface IconSurfaceRect {
   fullSize: number;
