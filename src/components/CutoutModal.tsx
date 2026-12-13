@@ -88,6 +88,7 @@ export function CutoutModal({
   const historyRef = useRef<Uint8ClampedArray[]>([]);
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
+  const lastLiveModeRunAtRef = useRef(0);
 
   const renderPreview = useCallback(
     (overrideDefringe?: number, forceOriginal?: boolean) => {
@@ -213,11 +214,14 @@ export function CutoutModal({
 
   useEffect(() => {
     if (!open || !liveMode) return;
-    // Coalesce rapid range-input events so one expensive mask pass runs for
-    // the latest values instead of repeatedly blocking the WebView while dragging.
+    // Throttle expensive mask passes while still refreshing the preview during
+    // a drag. A 120ms ceiling keeps the WebView responsive on mobile devices.
+    const elapsed = Date.now() - lastLiveModeRunAtRef.current;
+    const delay = Math.max(0, 120 - elapsed);
     const timer = window.setTimeout(() => {
+      lastLiveModeRunAtRef.current = Date.now();
       runLiveMode(liveMode, tolerance, feather, globalMode, removeSpecks);
-    }, 70);
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
 
