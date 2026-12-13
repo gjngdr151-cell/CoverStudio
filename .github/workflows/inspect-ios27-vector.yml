@@ -12,7 +12,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Parse Apple Illustrator PDF object layers using pypdf
+      - name: Inventory Illustrator PDF vector and form objects
         shell: bash
         run: |
           set -euo pipefail
@@ -27,57 +27,66 @@ jobs:
           ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
           AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
           python3 - "$AI" <<'PY'
-          import sys
+          import sys,re
           from pypdf import PdfReader
-          from pypdf.generic import IndirectObject, DictionaryObject, ArrayObject
-          path=sys.argv[1]
-          reader=PdfReader(path, strict=False)
-          print('PAGES',len(reader.pages))
-          root=reader.trailer['/Root']
-          oc=root.get('/OCProperties')
-          print('OCPROPERTIES',oc)
-          if oc:
-              oc=oc.get_object()
-              ocgs=oc.get('/OCGs',[])
-              for ref in ocgs:
-                  obj=ref.get_object()
-                  print('OCG',obj.get('/Name'),ref)
-          for pi,page in enumerate(reader.pages):
-              print('PAGE',pi,'MEDIABOX',page.mediabox)
-              res=page.get('/Resources')
-              res=res.get_object() if res else {}
-              props=res.get('/Properties',{})
-              props=props.get_object() if hasattr(props,'get_object') else props
-              print('PAGE_PROPERTIES',props)
-              target_ref=None
-              for name,ref in props.items():
-                  obj=ref.get_object()
-                  print('PROP',name,obj.get('/Name'),ref)
-                  if obj.get('/Name')=='App Icon Shape':
-                      target_ref=ref
-              contents=page.get_contents()
-              data=contents.get_data() if contents else b''
-              print('PAGE_STREAM_BYTES',len(data))
-              s=data.decode('latin1','replace')
-              print('PAGE_STREAM_HEAD',s[:2500])
-              if target_ref:
-                  props_name=next((str(k) for k,v in props.items() if v==target_ref),None)
-                  marker=f'/OC {props_name} BDC'
-                  start=s.find(marker)
-                  print('TARGET_MARKER',marker,'OFFSET',start)
-                  if start>=0:
-                      import re
-                      end=re.search(r'\\bEMC\\b',s[start+len(marker):])
-                      stop=start+len(marker)+end.end() if end else len(s)
-                      block=s[start:stop]
-                      print('APP_ICON_SHAPE_BLOCK_BEGIN')
-                      print(block[:30000])
-                      print('APP_ICON_SHAPE_BLOCK_END')
-              print('ALL_LAYER_BLOCKS_BEGIN')
-              import re
-              for m in re.finditer(r'/OC\\s+/MC\\d+\\s+BDC',s):
-                  e=re.search(r'\\bEMC\\b',s[m.end():])
-                  stop=m.end()+e.end() if e else len(s)
-                  print(s[m.start():min(stop,m.start()+2500)])
-              print('ALL_LAYER_BLOCKS_END')
+          from pypdf.generic import IndirectObject
+          r=PdfReader(sys.argv[1],strict=False)
+          p=r.pages[0]
+          print('PAGE_KEYS',list(p.keys()))
+          print('PAGE_DICT',p)
+          for key in ('/Contents','/Resources','/Annots','/Group','/PieceInfo'):
+              v=p.get(key)
+              print('PAGE_KEY',key,'VALUE',v)
+              if hasattr(v,'get_object'):
+                  try:
+                      o=v.get_object()
+                      print('RESOLVED_TYPE',type(o).__name__,'VALUE',o)
+                      if key=='/Contents':
+                          try: print('CONTENT_DATA_LEN',len(o.get_data()))
+                          except Exception as e: print('CONTENT_DECODE_ERROR',repr(e))
+                  except Exception as e: print('RESOLVE_ERROR',repr(e))
+          res=p.get('/Resources')
+          if res:
+              res=res.get_object()
+              for k,v in res.items():
+                  print('RESOURCE_KEY',k,'VALUE',v)
+                  if k=='/XObject':
+                      xo=v.get_object()
+                      for name,ref in xo.items():
+                          obj=ref.get_object()
+                          print('XOBJECT',name,'REF',ref,'DICT',obj)
+                          try:
+                              d=obj.get_data()
+                              print('XOBJECT_STREAM_LEN',len(d),'HEAD',d[:2500].decode('latin1','replace'))
+                          except Exception as e: print('XOBJECT_STREAM_ERR',repr(e))
+          root=r.trailer['/Root']
+          print('CATALOG_KEYS',list(root.keys()))
+          print('TRAILER_KEYS',list(r.trailer.keys()))
+          # Inventory every PDF indirect object and every decodable stream.
+          seen=set()
+          for gen, offsets in r.xref.items():
+              for num in sorted(offsets):
+                  if num==0 or (num,gen) in seen: continue
+                  seen.add((num,gen))
+                  try:
+                      obj=r.get_object(IndirectObject(num,gen,r))
+                  except Exception as e:
+                      continue
+                  if hasattr(obj,'get_data'):
+                      try: d=obj.get_data()
+                      except Exception as e: d=b''
+                      dic={str(k):str(v)[:180] for k,v in obj.items()} if hasattr(obj,'items') else {}
+                      print('STREAM_OBJECT',num,gen,'LEN',len(d),'DICT',dic)
+                      if d:
+                          s=d.decode('latin1','replace')
+                          if any(x in s for x in ('/OC ',' BDC','EMC',' re',' c',' m',' l',' cm','Do')):
+                              print('VECTOR_STREAM_BEGIN',num,gen)
+                              print(s[:10000])
+                              print('VECTOR_STREAM_END',num,gen)
+                          for term in ('App Icon Shape','BDC','EMC'):
+                              if term in s: print('MATCH',term,'IN_STREAM',num,gen)
+                  elif hasattr(obj,'items'):
+                      d={str(k):str(v)[:120] for k,v in obj.items()}
+                      if any(x in str(d) for x in ('XObject','OCG','Page')):
+                          print('DICT_OBJECT',num,gen,d)
           PY
