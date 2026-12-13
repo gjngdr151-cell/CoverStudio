@@ -12,61 +12,72 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Extract Apple's exact App Icon Shape vector
+      - name: Read the original Apple PDF page stream and isolate MC5
         shell: bash
         run: |
           set -euo pipefail
           URL="https://devimages-cdn.apple.com/design/resources/download/iOS-27-Icon-Templates-Photoshop-Illustrator.dmg"
           curl -fL --retry 3 -A "Mozilla/5.0" "$URL" -o "$RUNNER_TEMP/apple-ios27-template.dmg"
           sudo apt-get update -qq
-          sudo apt-get install -y p7zip-full dmg2img qpdf poppler-utils
+          sudo apt-get install -y p7zip-full dmg2img qpdf poppler-utils ghostscript
           mkdir -p "$RUNNER_TEMP/apple-template"
           dmg2img "$RUNNER_TEMP/apple-ios27-template.dmg" "$RUNNER_TEMP/apple-ios27-template.img"
           7z x -y "$RUNNER_TEMP/apple-ios27-template.img" "-o$RUNNER_TEMP/apple-template" >/dev/null
           ROOT="$RUNNER_TEMP/apple-template/iOS-27-Icon-Templates-Photoshop-Illustrator"
           AI="$ROOT/iOS 27 - Icon Templates - Illustrator/App Icon Template.ai"
-          COPY="$RUNNER_TEMP/apple-template.ai"
-          QDF="$RUNNER_TEMP/apple-template-qdf.pdf"
+          COPY="/tmp/apple-template.ai"
+          QDF="/tmp/apple-template-qdf.pdf"
           sudo cp "$AI" "$COPY"
           sudo chmod 644 "$COPY"
-          echo "SOURCE_FILE"
+          echo "FILE_DIAGNOSTICS_BEGIN"
+          id
+          namei -l "$COPY"
           ls -l "$COPY"
-          file "$COPY"
-          sudo qpdf --qdf --object-streams=disable --stream-data=uncompress "$COPY" "$QDF"
-          sudo chmod 644 "$QDF"
-          echo "PAGE_AND_LAYER_OBJECTS_BEGIN"
-          grep -a -n -E '/Type/Page|/Contents|/Type /OCG|/Name\(App Icon Shape\)|/MC5|BDC|EMC' "$QDF" | head -n 120 || true
-          echo "PAGE_AND_LAYER_OBJECTS_END"
-          echo "MASK_LAYER_MARKED_CONTENT_BEGIN"
-          python3 - "$QDF" <<'PY'
-          import sys,re
-          b=open(sys.argv[1],'rb').read()
-          m=re.search(rb'14 0 obj\s*<<.*?>>\s*stream\r?\n(.*?)\r?\nendstream',b,re.S)
-          if not m:
-              print('OBJECT_14_STREAM_NOT_FOUND')
-              sys.exit(0)
-          s=m.group(1).decode('latin1','replace')
-          print('CONTENT_STREAM_LENGTH',len(s))
-          match=re.search(r'/OC\s+/MC5\s+BDC',s)
-          if not match:
-              print('MC5_MARKED_CONTENT_NOT_FOUND')
-              print(s[:16000])
-              sys.exit(0)
-          end=s.find('EMC',match.end())
-          block=s[match.start():end+3 if end>=0 else len(s)]
-          print(block)
+          sudo head -c 64 "$COPY" | xxd
+          sudo python3 -c "p='$COPY'; f=open(p,'rb'); print('PYTHON_READ_OK',len(f.read()))"
+          echo "FILE_DIAGNOSTICS_END"
+          echo "RAW_PDF_STREAM_BEGIN"
+          sudo python3 - "$COPY" <<'PY'
+          import sys,re,zlib
+          p=sys.argv[1]
+          b=open(p,'rb').read()
+          print('PDF_BYTES',len(b))
+          print('AI_LAYER_MARKER_OFFSETS',{x:[m.start() for m in re.finditer(re.escape(x),b)][:10] for x in [b'App Icon Shape',b'%AI5_BeginLayer',b'%AI5_EndLayer']})
+          for obj in (14,):
+              pat=rb'(?m)^'+str(obj).encode()+rb'\s+0\s+obj\s*(.*?)\s*stream\r?\n'
+              m=re.search(pat,b,re.S)
+              if not m:
+                  print('OBJECT_NOT_FOUND',obj); continue
+              d=m.group(1)
+              start=m.end()
+              lm=re.search(rb'/Length\s+(\d+)',d)
+              length=int(lm.group(1)) if lm else None
+              print('OBJECT',obj,'DICT',d.decode('latin1','replace')[:1000],'STREAM_LENGTH',length)
+              raw=b[start:start+length] if length else b[start:b.find(b'endstream',start)]
+              print('RAW_STREAM_HEAD',raw[:30])
+              try:
+                  dec=zlib.decompress(raw)
+              except Exception as e:
+                  print('ZLIB_ERROR',repr(e))
+                  continue
+              print('DECOMPRESSED_LENGTH',len(dec))
+              s=dec.decode('latin1','replace')
+              print('PAGE_CONTENT_BEGIN')
+              print(s[:30000])
+              print('PAGE_CONTENT_END')
+              mm=re.search(r'/OC\s+/MC5\s+BDC',s)
+              if mm:
+                  e=s.find('EMC',mm.end())
+                  print('MC5_APP_ICON_SHAPE_BEGIN')
+                  print(s[mm.start():e+3 if e>=0 else len(s)])
+                  print('MC5_APP_ICON_SHAPE_END')
+              else:
+                  print('MC5_MARKER_NOT_FOUND')
           PY
-          echo "MASK_LAYER_MARKED_CONTENT_END"
-          echo "ALL_CONTENT_BLOCK_HEADS_BEGIN"
-          python3 - "$QDF" <<'PY'
-          import sys,re
-          b=open(sys.argv[1],'rb').read()
-          m=re.search(rb'14 0 obj\s*<<.*?>>\s*stream\r?\n(.*?)\r?\nendstream',b,re.S)
-          if m:
-              s=m.group(1).decode('latin1','replace')
-              for x in re.finditer(r'/OC\s+/MC\d+\s+BDC',s):
-                  end=s.find('EMC',x.end())
-                  block=s[x.start():end+3 if end>=0 else len(s)]
-                  print(block[:1500].replace('\n',' ')[:1500])
-          PY
-          echo "ALL_CONTENT_BLOCK_HEADS_END"
+          echo "RAW_PDF_STREAM_END"
+          echo "QPDF_AND_RENDER_FALLBACK_BEGIN"
+          sudo qpdf --qdf --object-streams=disable --stream-data=uncompress "$COPY" "$QDF" || true
+          sudo pdftocairo -svg "$COPY" /tmp/apple-template-page || true
+          sudo gs -q -dBATCH -dNOPAUSE -sDEVICE=svg -sOutputFile=/tmp/apple-template-gs.svg "$COPY" || true
+          ls -lh /tmp/apple-template* 2>/dev/null || true
+          echo "QPDF_AND_RENDER_FALLBACK_END"
