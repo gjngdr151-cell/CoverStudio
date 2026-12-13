@@ -18,6 +18,7 @@ on:
       - feature/recessed-luminous-acrylic-icon-style
       - feature/acrylic-liquid-glass-object-style
       - ui/mode-selector-selected-surface
+      - defaults/dock-wallpaper-icon-settings
 
 permissions:
   contents: read
