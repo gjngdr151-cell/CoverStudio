@@ -29,10 +29,13 @@ import {
   applyBrushStroke,
   autoCutout,
   findAlphaBounds,
+  floodOrGlobalCutout,
   invertMask,
+  manualBgCutout,
   removeSmallSpecks,
   smoothCutoutAlphaEdges,
 } from './cutout';
+import { runCutoutTask } from './cutoutWorker';
 import {
   DEFAULT_DOCK_BAR_STYLE,
   DEFAULT_DOCK_ICON_STYLE,
@@ -405,6 +408,44 @@ test('cutout speck cleanup removes tiny islands and thin slivers without mutatin
   assert.equal(cleaned[40 * w + 40], 0);
   assert.equal(cleaned[54 * w + 10], 0);
   assert.equal(mask[40 * w + 40], 255);
+});
+
+test('cutout worker client matches synchronous mask output and preserves source buffers', async () => {
+  const w = 12;
+  const h = 12;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    rgba[i * 4] = i % w < 6 ? 255 : 24;
+    rgba[i * 4 + 1] = i % w < 6 ? 255 : 32;
+    rgba[i * 4 + 2] = i % w < 6 ? 255 : 48;
+    rgba[i * 4 + 3] = 255;
+  }
+  const originalRgba = new Uint8ClampedArray(rgba);
+  const alpha = new Uint8ClampedArray(w * h).fill(255);
+  const options = { tolerance: 32, feather: 8, globalMode: true, removeSpecks: true };
+
+  const autoExpected = autoCutout(rgba, w, h, options);
+  const autoActual = await runCutoutTask({ type: 'auto', rgba, w, h, options });
+  assert.deepEqual(autoActual.mask, autoExpected.mask);
+  assert.deepEqual(autoActual.palette, autoExpected.palette);
+
+  const manualExpected = manualBgCutout(rgba, w, h, 'white', 32, 8, true);
+  const manualActual = await runCutoutTask({
+    type: 'manual', rgba, w, h, preset: 'white', tolerance: 32, feather: 8, globalMode: true,
+  });
+  assert.deepEqual(manualActual.mask, manualExpected);
+
+  const floodOptions = { tolerance: 32, feather: 8, globalMode: false, gradientStep: 8 };
+  const floodExpected = floodOrGlobalCutout(
+    rgba, alpha, w, h, [[0, 0]], { r: 255, g: 255, b: 255 }, floodOptions
+  );
+  const floodActual = await runCutoutTask({
+    type: 'flood', rgba, mask: alpha, w, h, seeds: [[0, 0]],
+    targetColor: { r: 255, g: 255, b: 255 }, options: floodOptions,
+  });
+  assert.deepEqual(floodActual.mask, floodExpected);
+  assert.deepEqual(rgba, originalRgba);
+  assert.equal(alpha.length, w * h);
 });
 
 test('cutout edge smoothing softens only partial alpha and preserves RGB', () => {
