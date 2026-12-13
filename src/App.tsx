@@ -2241,7 +2241,7 @@ export default function App() {
                     onClick={() => switchStudioMode(m.id)}
                     className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
+                        ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] [box-shadow:inset_0_0_0_1px_var(--cs-accent-ring)]'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
@@ -2369,7 +2369,7 @@ export default function App() {
                   onClick={() => switchStudioMode(m.id)}
                   className={`min-h-[30px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
+                      ? 'bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] [box-shadow:inset_0_0_0_1px_var(--cs-accent-ring)]'
                       : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                   }`}
                 >
