@@ -21,7 +21,7 @@ test('workspace transitions use opacity only on editor roots', () => {
 });
 
 test('editor instances are mounted progressively after their chunks load during idle time', () => {
-  assert.match(app, /scheduleIdle\(\(\) => \{\s*\/\/ Preload and mount each editor progressively while the main thread is idle/);
+  assert.match(app, /Preload and mount each editor progressively while the main thread is idle[\s\S]*?scheduleIdle\(\(\) => \{/);
   assert.match(app, /loadIconEditor\(\)[\s\S]*?setVisitedModes\(\(prev\) => \(prev\.icons \? prev : \{ \.\.\.prev, icons: true \}\)\)/);
   assert.match(app, /loadDockEditor\(\)[\s\S]*?setVisitedModes\(\(prev\) => \(prev\.dock \? prev : \{ \.\.\.prev, dock: true \}\)\)/);
   assert.match(app, /if \(!cancelled\) \{\s*setVisitedModes/);
