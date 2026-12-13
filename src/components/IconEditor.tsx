@@ -67,7 +67,6 @@ import {
   clampIconSize,
   computeIconFitFromImage,
   drawIconGuideOverlay,
-  ensureIconPlateImage,
   exportIconDocumentDataUrl,
   formatIconFilename,
   renderIconDocumentCanvas,
@@ -415,24 +414,6 @@ export function IconEditor({
   const hydrateAndRefreshDocument = useCallback(
     async (targetDoc: IconDocument, updateLiveIfSame = true) => {
       await hydrateDocumentAssets(targetDoc, registry);
-      if (targetDoc.customPlateAssetId) {
-        const previewUrl = registry.getPreviewUrl(targetDoc.customPlateAssetId);
-        if (previewUrl) {
-          try {
-            await ensureIconPlateImage(previewUrl);
-          } catch {
-            // ignore plate preload error
-          }
-          if (updateLiveIfSame && docRef.current.id === targetDoc.id && docRef.current.base.customPlateUrl !== previewUrl) {
-            const refreshed: IconDocument = {
-              ...docRef.current,
-              base: { ...docRef.current.base, customPlateUrl: previewUrl },
-            };
-            docRef.current = refreshed;
-            setDoc(refreshed);
-          }
-        }
-      }
       bumpAssets();
     },
     [bumpAssets, registry]
@@ -487,14 +468,7 @@ export function IconEditor({
         if (!alive) return;
         setStorageAvailable(true);
         if (activeProject && !hasUserMutatedRef.current) {
-          let clean = sanitizeIconDocument(activeProject.document);
-          if (clean.customPlateAssetId) {
-            const plateUrl = registry.getPreviewUrl(clean.customPlateAssetId);
-            if (plateUrl) {
-              await ensureIconPlateImage(plateUrl).catch(() => {});
-              clean = { ...clean, base: { ...clean.base, customPlateUrl: plateUrl } };
-            }
-          }
+          const clean = sanitizeIconDocument(activeProject.document);
           if (!alive || hasUserMutatedRef.current) return;
           docRef.current = clean;
           setDoc(clean);
@@ -1082,14 +1056,7 @@ export function IconEditor({
       const text = await file.text();
       const imported = await importIconProjectFromJson(text, registry);
       await hydrateDocumentAssets(imported.document, registry);
-      let hydratedDoc = imported.document;
-      if (hydratedDoc.customPlateAssetId) {
-        const plateUrl = registry.getPreviewUrl(hydratedDoc.customPlateAssetId);
-        if (plateUrl) {
-          await ensureIconPlateImage(plateUrl).catch(() => {});
-          hydratedDoc = { ...hydratedDoc, base: { ...hydratedDoc.base, customPlateUrl: plateUrl } };
-        }
-      }
+      const hydratedDoc = imported.document;
 
       docRef.current = hydratedDoc;
       setDoc(hydratedDoc);
