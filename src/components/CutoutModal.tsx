@@ -89,6 +89,7 @@ export function CutoutModal({
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
   const lastLiveModeRunAtRef = useRef(0);
+  const previewInitializedRef = useRef(false);
 
   const renderPreview = useCallback(
     (overrideDefringe?: number, forceOriginal?: boolean) => {
@@ -162,6 +163,7 @@ export function CutoutModal({
 
   useEffect(() => {
     if (!open || !sourceImg || sourceImg.naturalWidth === 0) return;
+    previewInitializedRef.current = false;
     const nw = sourceImg.naturalWidth;
     const nh = sourceImg.naturalHeight;
     const ratio = Math.min(1, MAX_CUTOUT_DIM / Math.max(nw, nh));
@@ -208,6 +210,7 @@ export function CutoutModal({
         c.width = w;
         c.height = h;
       }
+      previewInitializedRef.current = true;
       renderPreviewRef.current(undefined, false);
     });
   }, [open, sourceImg]);
@@ -226,7 +229,9 @@ export function CutoutModal({
   }, [open, liveMode, tolerance, feather, globalMode, removeSpecks, liveRunVersion, runLiveMode]);
 
   useEffect(() => {
-    if (open) renderPreview(defringe, compareOrig);
+    // The source-image initialization effect already draws the first frame.
+    // Avoid a second full-resolution pixel pass before its animation frame runs.
+    if (open && previewInitializedRef.current) renderPreview(defringe, compareOrig);
   }, [open, defringe, edgeSmooth, compareOrig, renderPreview]);
 
   useEscapeKey(open, onClose);
