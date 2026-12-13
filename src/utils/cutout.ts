@@ -261,30 +261,34 @@ export function removeSmallSpecks(
   const total = w * h;
   const out = new Uint8ClampedArray(mask);
   const seen = new Uint8Array(total);
-  const queue = new Int32Array(total);
+  // One flat queue stores every component's pixels. The previous version
+  // copied a new Int32Array for each component, creating avoidable allocations.
+  const pixelQueue = new Int32Array(total);
   const components: {
-    pixels: Int32Array;
+    start: number;
+    end: number;
     count: number;
     minX: number;
     maxX: number;
     minY: number;
     maxY: number;
   }[] = [];
+  let queueTail = 0;
   let maxCount = 0;
 
   for (let i = 0; i < total; i++) {
     if (seen[i] || out[i] <= alphaThreshold) continue;
-    let head = 0;
-    let tail = 0;
+    const start = queueTail;
+    let head = start;
     seen[i] = 1;
-    queue[tail++] = i;
+    pixelQueue[queueTail++] = i;
     let minX = w;
     let maxX = 0;
     let minY = h;
     let maxY = 0;
 
-    while (head < tail) {
-      const cur = queue[head++];
+    while (head < queueTail) {
+      const cur = pixelQueue[head++];
       const x = cur % w;
       const y = (cur - x) / w;
       if (x < minX) minX = x;
@@ -294,26 +298,28 @@ export function removeSmallSpecks(
 
       if (x > 0 && !seen[cur - 1] && out[cur - 1] > alphaThreshold) {
         seen[cur - 1] = 1;
-        queue[tail++] = cur - 1;
+        pixelQueue[queueTail++] = cur - 1;
       }
       if (x < w - 1 && !seen[cur + 1] && out[cur + 1] > alphaThreshold) {
         seen[cur + 1] = 1;
-        queue[tail++] = cur + 1;
+        pixelQueue[queueTail++] = cur + 1;
       }
       if (y > 0 && !seen[cur - w] && out[cur - w] > alphaThreshold) {
         seen[cur - w] = 1;
-        queue[tail++] = cur - w;
+        pixelQueue[queueTail++] = cur - w;
       }
       if (y < h - 1 && !seen[cur + w] && out[cur + w] > alphaThreshold) {
         seen[cur + w] = 1;
-        queue[tail++] = cur + w;
+        pixelQueue[queueTail++] = cur + w;
       }
     }
 
-    if (tail > maxCount) maxCount = tail;
+    const count = queueTail - start;
+    if (count > maxCount) maxCount = count;
     components.push({
-      pixels: queue.slice(0, tail),
-      count: tail,
+      start,
+      end: queueTail,
+      count,
       minX,
       maxX,
       minY,
@@ -332,8 +338,8 @@ export function removeSmallSpecks(
     const tiny = comp.count < minArea && comp.count < maxCount * 0.04;
     const sliver = (bh <= thinLimit && bw > bh * 10) || (bw <= thinLimit && bh > bw * 10);
     if (tiny || sliver) {
-      for (let j = 0; j < comp.pixels.length; j++) {
-        out[comp.pixels[j]] = 0;
+      for (let j = comp.start; j < comp.end; j++) {
+        out[pixelQueue[j]] = 0;
       }
     }
   }
