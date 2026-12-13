@@ -48,7 +48,7 @@ import {
   ICON_PLATE_SHAPE_OPTIONS,
   ICON_SHAPE_OPTIONS,
   ICON_EDITOR_SHAPE_OPTIONS,
-  ICON_STYLE_OPTIONS,
+  ICON_EDITOR_STYLE_OPTIONS,
   computeIconGuideLayout,
   computeIconSurfaceRect,
   drawIconGuideOverlay,
@@ -76,7 +76,7 @@ import {
 
 test('Icon object style selector contains only the six requested styles', () => {
   assert.deepEqual(
-    ICON_STYLE_OPTIONS.map(({ id, label }) => ({ id, label })),
+    ICON_EDITOR_STYLE_OPTIONS.map(({ id, label }) => ({ id, label })),
     [
       { id: 'none', label: 'Оригинал' },
       { id: 'lens', label: 'Линза 3D' },
