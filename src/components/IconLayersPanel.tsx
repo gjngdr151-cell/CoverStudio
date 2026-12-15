@@ -500,63 +500,6 @@ export function IconLayersPanel({
                   );
                 })}
               </div>
-              <div className={`space-y-1.5 p-2.5 ${CARD_INSET}`}>
-                <div className="text-[11px] font-medium text-[var(--cs-text-muted)]">Быстрые комбинации</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
-                    overlayStyle: 'gel',
-                    tintEnabled: true,
-                    tintMode: 'solid',
-                    tintColor: '#f1fff5',
-                    overlayStyleDepth: 72,
-                    overlayStyleGloss: 88,
-                    overlayStyleLight: 315,
-                    shadow: 42,
-                    shadowColor: '#48bd78',
-                  })}>Молочный гель</button>
-                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
-                    overlayStyle: 'chrome',
-                    tintEnabled: false,
-                    overlayStyleDepth: 88,
-                    overlayStyleGloss: 94,
-                    overlayStyleLight: 315,
-                    shadow: 28,
-                    shadowColor: '#080a0d',
-                  })}>Серебряный хром</button>
-                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
-                    overlayStyle: 'sticker',
-                    tintEnabled: true,
-                    tintMode: 'gradient',
-                    gradientFrom: '#62c7ff',
-                    gradientMid: '#168cff',
-                    gradientTo: '#0759dc',
-                    gradientAngle: 35,
-                    rimColor: '#f9fdff',
-                    rimWidth: 62,
-                    overlayStyleDepth: 72,
-                    overlayStyleGloss: 84,
-                    overlayStyleLight: 315,
-                    shadow: 48,
-                    shadowColor: '#619be8',
-                  })}>Синий стикер</button>
-                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
-                    overlayStyle: 'sticker',
-                    tintEnabled: true,
-                    tintMode: 'gradient',
-                    gradientFrom: '#ff7077',
-                    gradientMid: '#e5c34b',
-                    gradientTo: '#3188ff',
-                    gradientAngle: 90,
-                    rimColor: '#ffffff',
-                    rimWidth: 72,
-                    overlayStyleDepth: 76,
-                    overlayStyleGloss: 82,
-                    overlayStyleLight: 315,
-                    shadow: 42,
-                    shadowColor: '#8eaee8',
-                  })}>Радужный стикер</button>
-                </div>
-              </div>
               {activeLayer.overlayStyle === 'sticker' && (
                 <div className={`flex items-center justify-between gap-2 px-2.5 py-2 ${CARD_INSET}`}>
                   <div className="min-w-0 flex-1">
@@ -691,37 +634,90 @@ export function IconLayersPanel({
               </select>
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer min-h-[36px]">
+            <div className="space-y-2.5 pt-1 min-w-0">
+              <label className="flex w-full items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer min-h-[40px]">
                 <input
                   type="checkbox"
                   checked={activeLayer.tintEnabled}
                   onChange={(e) =>
                     onCommitLayerPatch(activeLayer.id, { tintEnabled: e.target.checked })
                   }
-                  className="w-4 h-4 accent-[var(--cs-accent)]"
+                  className="w-4 h-4 shrink-0 accent-[var(--cs-accent)]"
                 />
-                <span>Перекрасить слой в цвет</span>
+                <span className="min-w-0">Перекрасить слой в цвет</span>
               </label>
+
               {activeLayer.tintEnabled && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'solid' })} className={getOptionChipClass(activeLayer.tintMode === 'solid')}>Цвет</button>
-                    <button type="button" onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'gradient' })} className={getOptionChipClass(activeLayer.tintMode === 'gradient')}>Градиент</button>
+                <div className={`w-full min-w-0 space-y-2.5 p-2.5 ${CARD_INSET}`}>
+                  <div className="flex w-full justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'solid' })}
+                      className={getOptionChipClass(activeLayer.tintMode === 'solid')}
+                    >Цвет</button>
+                    <button
+                      type="button"
+                      onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'gradient' })}
+                      className={getOptionChipClass(activeLayer.tintMode === 'gradient')}
+                    >Градиент</button>
                   </div>
+
                   {activeLayer.tintMode === 'solid' ? (
-                    <ColorField value={activeLayer.tintColor} onChange={(value) => onCommitLayerPatch(activeLayer.id, { tintColor: value })} ariaLabel="Цвет перекраски слоя" className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                    <div className="flex w-full min-w-0 justify-center">
+                      <ColorField
+                        layout="stacked"
+                        value={activeLayer.tintColor}
+                        onChange={(value) => onCommitLayerPatch(activeLayer.id, { tintColor: value })}
+                        ariaLabel="Цвет перекраски слоя"
+                        className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                      />
+                    </div>
                   ) : (
-                    <div className="w-full space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-[var(--cs-text-muted)]">Три цвета заливки</span>
-                        <div className="flex gap-2">
-                          <ColorField value={activeLayer.gradientFrom} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientFrom: value })} ariaLabel="Начальный цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
-                          <ColorField value={activeLayer.gradientMid} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientMid: value })} ariaLabel="Средний цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
-                          <ColorField value={activeLayer.gradientTo} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientTo: value })} ariaLabel="Конечный цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                    <div className="w-full min-w-0 space-y-2">
+                      <div className="text-[10px] font-medium text-[var(--cs-text-muted)]">Три цвета заливки</div>
+                      <div className="grid w-full min-w-0 grid-cols-3 gap-1.5">
+                        <div className="min-w-0 space-y-1">
+                          <span className="block text-center text-[10px] text-[var(--cs-text-muted)]">Начало</span>
+                          <ColorField
+                            layout="stacked"
+                            value={activeLayer.gradientFrom}
+                            onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientFrom: value })}
+                            ariaLabel="Начальный цвет градиента"
+                            className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <span className="block text-center text-[10px] text-[var(--cs-text-muted)]">Середина</span>
+                          <ColorField
+                            layout="stacked"
+                            value={activeLayer.gradientMid}
+                            onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientMid: value })}
+                            ariaLabel="Средний цвет градиента"
+                            className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <span className="block text-center text-[10px] text-[var(--cs-text-muted)]">Конец</span>
+                          <ColorField
+                            layout="stacked"
+                            value={activeLayer.gradientTo}
+                            onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientTo: value })}
+                            ariaLabel="Конечный цвет градиента"
+                            className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+                          />
                         </div>
                       </div>
-                      <DraftRangeSlider id="icon-layer-gradient-angle" label="Направление градиента" value={activeLayer.gradientAngle} min={0} max={360} step={5} unit="°" onDraft={(v) => onDraftLayerPatch(activeLayer.id, { gradientAngle: v })} onCommitDraft={onCommitDraft} />
+                      <DraftRangeSlider
+                        id="icon-layer-gradient-angle"
+                        label="Направление градиента"
+                        value={activeLayer.gradientAngle}
+                        min={0}
+                        max={360}
+                        step={5}
+                        unit="°"
+                        onDraft={(v) => onDraftLayerPatch(activeLayer.id, { gradientAngle: v })}
+                        onCommitDraft={onCommitDraft}
+                      />
                     </div>
                   )}
                 </div>
