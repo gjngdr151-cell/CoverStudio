@@ -1422,7 +1422,7 @@ function resolveProcessedOverlay(
   const rh = raster.height;
   const isSticker = settings.overlayStyle === 'sticker';
   const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
-  const rimWidthNorm = clamp(settings.overlayRimWidth / 100, 0.1, 1);
+  const rimWidthNorm = clamp((settings.overlayRimWidth ?? 58) / 100, 0.1, 1);
   const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.008 + rimWidthNorm * 0.064)) : 0;
   const shadowBlur = isSticker ? Math.max(1.2, Math.min(rw, rh) * (0.006 + shadowNorm * 0.018)) : 0;
   const shadowOffsetY = isSticker ? Math.max(0.8, Math.min(rw, rh) * (0.004 + shadowNorm * 0.014)) : 0;
@@ -1434,15 +1434,15 @@ function resolveProcessedOverlay(
     settings.overlayStyleGloss,
     settings.overlayStyleLight,
     settings.overlayShadow,
-    settings.overlayShadowColor,
-    settings.overlayRimColor,
-    settings.overlayRimWidth,
+    settings.overlayShadowColor ?? '#28354b',
+    settings.overlayRimColor ?? '#ffffff',
+    settings.overlayRimWidth ?? 58,
     settings.overlayTintEnabled ? settings.overlayTintColor : 'orig',
     settings.overlayTintMode,
     settings.overlayGradientFrom,
     settings.overlayGradientMid,
     settings.overlayGradientTo,
-    settings.overlayGradientAngle,
+    settings.overlayGradientAngle ?? 90,
     rw,
     rh,
     rimPad,
@@ -1467,16 +1467,16 @@ function resolveProcessedOverlay(
   if (settings.overlayTintEnabled) {
     sourceCtx.globalCompositeOperation = 'source-in';
     if (settings.overlayTintMode === 'gradient') {
-      const angle = ((settings.overlayGradientAngle - 90) * Math.PI) / 180;
+      const angle = (((settings.overlayGradientAngle ?? 90) - 90) * Math.PI) / 180;
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const span = Math.hypot(rw, rh) * 0.55;
       const cx = rw * 0.5;
       const cy = rh * 0.5;
       const fill = sourceCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
-      fill.addColorStop(0, settings.overlayGradientFrom);
-      fill.addColorStop(0.5, settings.overlayGradientMid);
-      fill.addColorStop(1, settings.overlayGradientTo);
+      fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
+      fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
+      fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
       sourceCtx.fillStyle = fill;
     } else {
       sourceCtx.fillStyle = settings.overlayTintColor;
@@ -1538,7 +1538,7 @@ function resolveProcessedOverlay(
           shadowPixels.data[i + 3] = covered;
         }
         shadowMaskCtx.putImageData(shadowPixels, 0, 0);
-        shadowCtx.shadowColor = hexToRgbaString(settings.overlayShadowColor, 0.08 + shadowNorm * 0.28);
+        shadowCtx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.08 + shadowNorm * 0.28);
         shadowCtx.shadowBlur = shadowBlur;
         shadowCtx.shadowOffsetX = 0;
         shadowCtx.shadowOffsetY = shadowOffsetY;
@@ -1560,11 +1560,11 @@ function resolveProcessedOverlay(
     const innerMask = createDilatedSilhouette(alphaMask, outW, outH, innerRadius);
     const outerBand = createGradientRingBand(
       outerMask, innerMask, outW, outH, settings.overlayStyleLight,
-      [[0, adjustHexColor(settings.overlayRimColor, 12)], [0.35, adjustHexColor(settings.overlayRimColor, -28)], [0.62, adjustHexColor(settings.overlayRimColor, 7)], [1, adjustHexColor(settings.overlayRimColor, -20)]]
+      [[0, adjustHexColor(settings.overlayRimColor ?? '#ffffff', 12)], [0.35, adjustHexColor(settings.overlayRimColor ?? '#ffffff', -28)], [0.62, adjustHexColor(settings.overlayRimColor ?? '#ffffff', 7)], [1, adjustHexColor(settings.overlayRimColor ?? '#ffffff', -20)]]
     );
     const innerBand = createGradientRingBand(
       innerMask, alphaMask, outW, outH, settings.overlayStyleLight,
-      [[0, adjustHexColor(settings.overlayRimColor, 15)], [0.42, settings.overlayRimColor], [0.78, adjustHexColor(settings.overlayRimColor, -8)], [1, adjustHexColor(settings.overlayRimColor, -18)]]
+      [[0, adjustHexColor(settings.overlayRimColor ?? '#ffffff', 15)], [0.42, settings.overlayRimColor ?? '#ffffff'], [0.78, adjustHexColor(settings.overlayRimColor ?? '#ffffff', -8)], [1, adjustHexColor(settings.overlayRimColor ?? '#ffffff', -18)]]
     );
 
     resultCtx.drawImage(outerBand, 0, 0);
@@ -1928,14 +1928,14 @@ export function drawIconPlateLayer(
 
 export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth'> & {
   bgMode: IconSettings['bgMode'] | 'glass';
-  overlayTintMode: IconLayerTintMode;
-  overlayGradientFrom: string;
-  overlayGradientMid: string;
-  overlayGradientTo: string;
-  overlayGradientAngle: number;
-  overlayRimColor: string;
-  overlayRimWidth: number;
-  overlayShadowColor: string;
+  overlayTintMode?: IconLayerTintMode;
+  overlayGradientFrom?: string;
+  overlayGradientMid?: string;
+  overlayGradientTo?: string;
+  overlayGradientAngle?: number;
+  overlayRimColor?: string;
+  overlayRimWidth?: number;
+  overlayShadowColor?: string;
 };
 
 export function resolveLiquidGlassShapeParams(
@@ -2229,7 +2229,7 @@ export function drawIconOverlayLayer(
   }
   if (settings.overlayStyle === 'liquidGlass') {
     const glassShadow = clamp(settings.overlayShadow / 100, 0, 1);
-    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor, 0.08 + glassShadow * 0.16);
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.08 + glassShadow * 0.16);
     ctx.shadowBlur = Math.max(1, Math.min(drawW, drawH) * (0.008 + glassShadow * 0.022));
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * (0.003 + glassShadow * 0.009));
