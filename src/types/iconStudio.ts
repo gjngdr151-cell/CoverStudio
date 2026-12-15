@@ -2,6 +2,7 @@ import type {
   IconOverlayBlend,
   IconOverlayFit,
   IconOverlayStyle,
+  IconLayerTintMode,
   IconSettings,
 } from './studio';
 
@@ -25,6 +26,14 @@ export interface IconLayerBase {
   shadow: number;
   tintEnabled: boolean;
   tintColor: string;
+  tintMode: IconLayerTintMode;
+  gradientFrom: string;
+  gradientMid: string;
+  gradientTo: string;
+  gradientAngle: number;
+  rimColor: string;
+  rimWidth: number;
+  shadowColor: string;
   blend: IconOverlayBlend;
   clipToMask: boolean;
   overlayStyle: IconOverlayStyle;
