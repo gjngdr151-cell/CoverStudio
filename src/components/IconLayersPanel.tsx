@@ -504,7 +504,7 @@ export function IconLayersPanel({
                 <div className={`pt-1.5 space-y-2.5 p-2.5 ${CARD_INSET}`}>
                   <DraftRangeSlider
                     id="icon-ov-style-depth"
-                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Глубина вдавленности' : activeLayer.overlayStyle === 'liquidGlass' ? 'Толщина стекла' : activeLayer.overlayStyle === 'sticker' ? 'Толщина рельефа' : 'Глубина объёма'}
+                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Глубина вдавленности' : activeLayer.overlayStyle === 'liquidGlass' ? 'Толщина стекла' : activeLayer.overlayStyle === 'sticker' ? 'Толщина кромки и рельефа' : 'Глубина объёма'}
                     value={activeLayer.overlayStyleDepth}
                     min={10}
                     max={100}
@@ -514,7 +514,7 @@ export function IconLayersPanel({
                   />
                   <DraftRangeSlider
                     id="icon-ov-style-gloss"
-                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Яркость внутреннего свечения' : activeLayer.overlayStyle === 'liquidGlass' ? 'Сила отражений' : activeLayer.overlayStyle === 'sticker' ? 'Выраженность фаски' : 'Сила блика'}
+                    label={activeLayer.overlayStyle === 'acrylic' || activeLayer.overlayStyle === 'acrylicGlass' ? 'Яркость внутреннего свечения' : activeLayer.overlayStyle === 'liquidGlass' ? 'Сила отражений' : activeLayer.overlayStyle === 'sticker' ? 'Блеск фаски' : 'Сила блика'}
                     value={activeLayer.overlayStyleGloss}
                     min={0}
                     max={100}
