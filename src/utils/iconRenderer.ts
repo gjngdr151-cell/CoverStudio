@@ -264,6 +264,7 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'acrylic', label: 'Акрил', hint: 'Вдавленный цветной акрил: тёмная внутренняя кромка, светящийся контур и мягкий ореол' },
   { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
   { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
+  { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру вырезанного объекта' },
 ];
 
 export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
@@ -273,6 +274,7 @@ export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; h
   { id: 'acrylicGlass', label: 'Акрил 2', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
+  { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру объекта' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -831,6 +833,52 @@ export function applyOverlayRelief(
         r += (1 - r) * contourSpec;
         g += (1 - g) * contourSpec;
         b += (1 - b) * contourSpec;
+
+        out[p] = byteClamp(r * 255);
+        out[p + 1] = byteClamp(g * 255);
+        out[p + 2] = byteClamp(b * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'liquidGlass') {
+        // Raised liquid-glass material for extracted objects. Preserve the
+        // source alpha silhouette exactly; shade and reflect only its RGB.
+        const edgeWidth = Math.max(1.4, minDim * 0.052);
+        const edgeCore = Math.exp(-d / edgeWidth);
+        const bevelBand = Math.exp(-Math.pow((t - 0.2) / 0.17, 2));
+        const topFacing = Math.max(0, nDotL);
+        const lowerFacing = Math.max(0, -nDotL);
+        const fresnelRim = Math.pow(Math.max(0, 1 - nz), 1.28);
+        const sharpSpec = Math.pow(specA, 24) * 0.46 + Math.pow(specB, 17) * 0.27;
+        const broadReflection = fresnelRim * (0.18 + ringProfile * 0.18);
+        const topReflection = Math.pow(Math.max(0, 1 - yNorm * 1.9), 1.65) * gloss * 0.22;
+        const lowerReflection = Math.pow(Math.max(0, (yNorm - 0.46) / 0.54), 1.45) * gloss * 0.12;
+        const innerDepth = (rimMask * 0.13 + lowerFacing * bevelBand * 0.12) * depth;
+        const edgeLight = edgeCore * gloss * (0.12 + topFacing * 0.18);
+        const reflection = Math.min(0.58, (sharpSpec + broadReflection + topReflection + edgeLight) * (0.34 + gloss * 0.78));
+
+        const sat = 1.055;
+        r = clamp(lum + (r - lum) * sat, 0, 1);
+        g = clamp(lum + (g - lum) * sat, 0, 1);
+        b = clamp(lum + (b - lum) * sat, 0, 1);
+        r *= 1 - innerDepth * 0.94;
+        g *= 1 - innerDepth * 0.9;
+        b *= 1 - innerDepth * 0.82;
+        r += (1 - r) * Math.min(0.64, reflection + lowerReflection * 0.78);
+        g += (1 - g) * Math.min(0.66, reflection + lowerReflection);
+        b += (1 - b) * Math.min(0.7, reflection + lowerReflection * 1.12);
+
+        // Restrained cyan/violet dispersion follows the object's bevel.
+        const dispersionWave = 0.5 + 0.5 * Math.sin((options.lightAngle * Math.PI / 180) + yNorm * 4.8 + (x / Math.max(1, minDim)) * 2.2);
+        const dispersion = fresnelRim * gloss * bevelBand * 0.075;
+        r += dispersion * (1 - dispersionWave) * 0.22;
+        g += dispersion * dispersionWave * 0.24;
+        b += dispersion * (0.35 + dispersionWave * 0.42);
+
+        const upperRim = bevelBand * (Math.pow(specA, 13) * 0.3 + topFacing * 0.12) * gloss;
+        const lowerRim = edgeCore * lowerFacing * gloss * 0.09;
+        const finalHighlight = Math.min(0.52, upperRim + lowerRim);
+        r += (1 - r) * finalHighlight;
+        g += (1 - g) * finalHighlight;
+        b += (1 - b) * finalHighlight;
 
         out[p] = byteClamp(r * 255);
         out[p + 1] = byteClamp(g * 255);
@@ -1863,6 +1911,12 @@ export function drawIconOverlayLayer(
     ctx.shadowBlur = Math.max(2, Math.min(drawW, drawH) * 0.038 * lift);
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
+  }
+  if (settings.overlayStyle === 'liquidGlass') {
+    ctx.shadowColor = 'rgba(125, 205, 255, 0.3)';
+    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, Math.max(1, Math.min(drawW, drawH) * 0.018));
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * 0.006);
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
     const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
