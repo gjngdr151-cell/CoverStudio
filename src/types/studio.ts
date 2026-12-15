@@ -156,7 +156,8 @@ export type IconPlateFillMode = 'solid' | 'gradient';
 export type IconPlateGradientType = 'linear' | 'radial';
 export type IconPlateMaterial = 'matte' | 'glossy' | 'volume' | 'glass' | 'metallic' | 'neon';
 export type IconOverlayFit = 'auto' | 'contain' | 'compact' | 'cover' | 'stretch' | 'manual';
-export type IconOverlayStyle = 'none' | 'bevel' | 'enamel' | 'clay' | 'glass' | 'neon' | 'acrylic' | 'acrylicGlass' | 'lens' | 'liquidGlass' | 'sticker';
+export type IconOverlayStyle = 'none' | 'bevel' | 'enamel' | 'clay' | 'glass' | 'neon' | 'acrylic' | 'acrylicGlass' | 'lens' | 'liquidGlass' | 'sticker' | 'chrome' | 'gel';
+export type IconLayerTintMode = 'solid' | 'gradient';
 export type IconOverlayBlend = 'source-over' | 'screen' | 'multiply' | 'overlay';
 export type StageBackdrop = 'checker' | 'dark' | 'light';
 

@@ -85,6 +85,8 @@ test('Icon object style selector includes the dedicated liquid-glass material', 
       { id: 'clay', label: 'Глина' },
       { id: 'bevel', label: 'Рельеф' },
       { id: 'liquidGlass', label: 'Жидкое стекло' },
+      { id: 'gel', label: 'Мягкий гель' },
+      { id: 'chrome', label: 'Хром' },
       { id: 'sticker', label: 'Объёмный стикер' },
     ]
   );
@@ -157,6 +159,33 @@ test('Liquid Glass keeps source alpha unchanged and preserves valid channel valu
   for (let i = 0; i < source.length; i += 4) {
     assert.equal(result[i + 3], source[i + 3]);
     assert.ok(result[i] <= 255 && result[i + 1] <= 255 && result[i + 2] <= 255);
+  }
+});
+
+test('Chrome and Gel object materials preserve the source alpha silhouette', () => {
+  const width = 40;
+  const height = 36;
+  const source = new Uint8ClampedArray(width * height * 4);
+  for (let y = 4; y < 32; y++) {
+    for (let x = 6; x < 34; x++) {
+      const p = (y * width + x) * 4;
+      source[p] = 45;
+      source[p + 1] = 124;
+      source[p + 2] = 226;
+      source[p + 3] = (x === 6 || x === 33 || y === 4 || y === 31) ? 128 : 255;
+    }
+  }
+  for (const style of ['chrome', 'gel'] as const) {
+    const result = applyOverlayRelief(source, width, height, {
+      style,
+      depth: 76,
+      gloss: 82,
+      lightAngle: 315,
+    });
+    for (let i = 0; i < source.length; i += 4) {
+      assert.equal(result[i + 3], source[i + 3], `${style} must retain exact alpha`);
+      assert.ok(result[i] <= 255 && result[i + 1] <= 255 && result[i + 2] <= 255);
+    }
   }
 });
 
