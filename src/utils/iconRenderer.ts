@@ -2,6 +2,7 @@ import type { IconDocument, IconLayer } from '../types/iconStudio';
 import type {
   IconOverlayFit,
   IconOverlayStyle,
+  IconLayerTintMode,
   IconPlateFillMode,
   IconPlateGradientType,
   IconPlateMaterial,
@@ -275,8 +276,10 @@ export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; h
   { id: 'acrylicGlass', label: 'Акрил 2', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
-  { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру объекта' },
-  { id: 'sticker', label: 'Объёмный стикер', hint: 'Белая внешняя окантовка, мягкая фаска и падающая тень' },
+  { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Прозрачная глубина, отражения и стеклянная фаска' },
+  { id: 'gel', label: 'Мягкий гель', hint: 'Мягкая выпуклая поверхность, молочный блик и светящийся край' },
+  { id: 'chrome', label: 'Хром', hint: 'Зеркальные серебристые полосы, тёмные отражения и полированная фаска' },
+  { id: 'sticker', label: 'Объёмный стикер', hint: 'Настраиваемая внешняя окантовка, рельеф и мягкая падающая тень' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -604,8 +607,12 @@ export function applyOverlayRelief(
             ? 0.052
             : options.style === 'lens'
               ? 0.074
-              : options.style === 'liquidGlass'
-                ? 0.09
+              : options.style === 'chrome'
+                ? 0.085
+                : options.style === 'gel'
+                  ? 0.095
+                  : options.style === 'liquidGlass'
+                    ? 0.09
                 : options.style === 'sticker'
                   ? 0.082
                   : 0.058;
@@ -897,6 +904,61 @@ export function applyOverlayRelief(
         r += (1 - r) * rimHighlight;
         g += (1 - g) * rimHighlight;
         b += (1 - b) * rimHighlight;
+        out[p] = byteClamp(clamp(r, 0, 1) * 255);
+        out[p + 1] = byteClamp(clamp(g, 0, 1) * 255);
+        out[p + 2] = byteClamp(clamp(b, 0, 1) * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'chrome') {
+        // Polished chrome: alternating environment bands, dark valleys and narrow directional highlights.
+        const angle = options.lightAngle * Math.PI / 180;
+        const verticalBand = 0.5 + 0.5 * Math.cos(yNorm * Math.PI * 4.2 + angle * 0.72);
+        const horizontalBand = 0.5 + 0.5 * Math.cos((x / Math.max(1, w - 1) - 0.5) * Math.PI * 1.35 - angle);
+        const environment = clamp(verticalBand * 0.78 + horizontalBand * 0.22, 0, 1);
+        const metalBase = 0.12 + environment * 0.76;
+        const metalSpec = Math.pow(specA, 34) * 0.52 + Math.pow(specB, 18) * 0.24;
+        const edgeDark = rimMask * 0.2 + Math.max(0, -nDotL) * (0.08 + depth * 0.12);
+        const broad = Math.pow(specA, 4) * gloss * 0.13;
+        const metal = clamp(metalBase + metalSpec * gloss + broad, 0.035, 1);
+        const chromeMix = 0.84 + gloss * 0.12;
+        const silverR = clamp(metal * 0.99, 0, 1);
+        const silverG = clamp(metal * 1.005, 0, 1);
+        const silverB = clamp(metal * 1.025, 0, 1);
+        r = (r * (1 - chromeMix) + silverR * chromeMix) * (1 - edgeDark);
+        g = (g * (1 - chromeMix) + silverG * chromeMix) * (1 - edgeDark * 0.94);
+        b = (b * (1 - chromeMix) + silverB * chromeMix) * (1 - edgeDark * 0.86);
+        const hardLine = Math.min(0.58, metalSpec * gloss * 0.9 + Math.pow(specB, 26) * gloss * 0.18);
+        r += (1 - r) * hardLine;
+        g += (1 - g) * hardLine;
+        b += (1 - b) * hardLine;
+        out[p] = byteClamp(clamp(r, 0, 1) * 255);
+        out[p + 1] = byteClamp(clamp(g, 0, 1) * 255);
+        out[p + 2] = byteClamp(clamp(b, 0, 1) * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'gel') {
+        // Soft luminous gel: rounded highlight dome, cool contact edge, broad milky shine and a crisp catch-light.
+        const upper = Math.pow(Math.max(0, 1 - yNorm * 1.78), 1.75);
+        const lower = Math.pow(Math.max(0, (yNorm - 0.58) / 0.42), 1.55);
+        const domeBand = Math.exp(-Math.pow((t - 0.3) / 0.28, 2));
+        const topFacing = Math.max(0, nDotL);
+        const lowerFacing = Math.max(0, -nDotL);
+        const contact = (rimMask * 0.1 + lowerFacing * domeBand * 0.13) * depth;
+        const diffuse = upper * gloss * 0.18 + topFacing * domeBand * gloss * 0.14;
+        const broadHighlight = Math.pow(specA, 7) * gloss * 0.22;
+        const crispHighlight = Math.pow(specA, 30) * gloss * 0.24;
+        const lowerBounce = lower * gloss * 0.075;
+        r *= 1 - contact;
+        g *= 1 - contact * 0.95;
+        b *= 1 - contact * 0.88;
+        r += (1 - r) * Math.min(0.42, diffuse + broadHighlight + lowerBounce * 0.85);
+        g += (1 - g) * Math.min(0.44, diffuse + broadHighlight + lowerBounce);
+        b += (1 - b) * Math.min(0.46, diffuse + broadHighlight + lowerBounce * 1.08);
+        r += (1 - r) * Math.min(0.32, crispHighlight);
+        g += (1 - g) * Math.min(0.32, crispHighlight);
+        b += (1 - b) * Math.min(0.34, crispHighlight);
+        const rimGlow = Math.pow(Math.max(0, 1 - nz), 1.5) * gloss * 0.12;
+        r += rimGlow * 0.62;
+        g += rimGlow * 0.86;
+        b += rimGlow;
         out[p] = byteClamp(clamp(r, 0, 1) * 255);
         out[p + 1] = byteClamp(clamp(g, 0, 1) * 255);
         out[p + 2] = byteClamp(clamp(b, 0, 1) * 255);
@@ -1215,6 +1277,14 @@ function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h:
 
 const reliefCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
 
+function hexToRgbaString(hex: string, alpha: number): string {
+  const clean = /^#?[0-9a-f]{6}$/i.test(hex) ? hex.replace('#', '') : '28354b';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1).toFixed(3)})`;
+}
+
 interface OverlayRasterSize {
   width: number;
   height: number;
@@ -1333,7 +1403,7 @@ function createGradientRingBand(
 
 function resolveProcessedOverlay(
   img: HTMLImageElement,
-  settings: IconSettings,
+  settings: IconLayerStyleConfig,
   targetW: number,
   targetH: number,
   highQuality: boolean
@@ -1353,7 +1423,8 @@ function resolveProcessedOverlay(
   const isSticker = settings.overlayStyle === 'sticker';
   const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
   const depthNorm = clamp(settings.overlayStyleDepth / 100, 0.1, 1);
-  const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.022 + depthNorm * 0.028)) : 0;
+  const rimWidthNorm = clamp(settings.overlayRimWidth / 100, 0.1, 1);
+  const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.008 + rimWidthNorm * 0.064)) : 0;
   const shadowBlur = isSticker ? Math.max(1.2, Math.min(rw, rh) * (0.006 + shadowNorm * 0.018)) : 0;
   const shadowOffsetY = isSticker ? Math.max(0.8, Math.min(rw, rh) * (0.004 + shadowNorm * 0.014)) : 0;
   const rimPad = isSticker ? Math.max(6, Math.ceil(outerRadius + shadowBlur * 3.25 + shadowOffsetY + 2)) : 0;
@@ -1364,7 +1435,15 @@ function resolveProcessedOverlay(
     settings.overlayStyleGloss,
     settings.overlayStyleLight,
     settings.overlayShadow,
+    settings.overlayShadowColor,
+    settings.overlayRimColor,
+    settings.overlayRimWidth,
     settings.overlayTintEnabled ? settings.overlayTintColor : 'orig',
+    settings.overlayTintMode,
+    settings.overlayGradientFrom,
+    settings.overlayGradientMid,
+    settings.overlayGradientTo,
+    settings.overlayGradientAngle,
     rw,
     rh,
     rimPad,
@@ -1388,7 +1467,21 @@ function resolveProcessedOverlay(
   sourceCtx.drawImage(img, 0, 0, rw, rh);
   if (settings.overlayTintEnabled) {
     sourceCtx.globalCompositeOperation = 'source-in';
-    sourceCtx.fillStyle = settings.overlayTintColor;
+    if (settings.overlayTintMode === 'gradient') {
+      const angle = ((settings.overlayGradientAngle - 90) * Math.PI) / 180;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const span = Math.hypot(rw, rh) * 0.55;
+      const cx = rw * 0.5;
+      const cy = rh * 0.5;
+      const fill = sourceCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
+      fill.addColorStop(0, settings.overlayGradientFrom);
+      fill.addColorStop(0.5, settings.overlayGradientMid);
+      fill.addColorStop(1, settings.overlayGradientTo);
+      sourceCtx.fillStyle = fill;
+    } else {
+      sourceCtx.fillStyle = settings.overlayTintColor;
+    }
     sourceCtx.fillRect(0, 0, rw, rh);
   }
 
@@ -1446,7 +1539,7 @@ function resolveProcessedOverlay(
           shadowPixels.data[i + 3] = covered;
         }
         shadowMaskCtx.putImageData(shadowPixels, 0, 0);
-        shadowCtx.shadowColor = `rgba(18, 24, 34, ${(0.08 + shadowNorm * 0.28).toFixed(3)})`;
+        shadowCtx.shadowColor = hexToRgbaString(settings.overlayShadowColor, 0.08 + shadowNorm * 0.28);
         shadowCtx.shadowBlur = shadowBlur;
         shadowCtx.shadowOffsetX = 0;
         shadowCtx.shadowOffsetY = shadowOffsetY;
@@ -1468,11 +1561,11 @@ function resolveProcessedOverlay(
     const innerMask = createDilatedSilhouette(alphaMask, outW, outH, innerRadius);
     const outerBand = createGradientRingBand(
       outerMask, innerMask, outW, outH, settings.overlayStyleLight,
-      [[0, '#f4f6f9'], [0.35, '#aeb8c5'], [0.62, '#edf0f4'], [1, '#aeb8c5']]
+      [[0, adjustHexColor(settings.overlayRimColor, 12)], [0.35, adjustHexColor(settings.overlayRimColor, -28)], [0.62, adjustHexColor(settings.overlayRimColor, 7)], [1, adjustHexColor(settings.overlayRimColor, -20)]]
     );
     const innerBand = createGradientRingBand(
       innerMask, alphaMask, outW, outH, settings.overlayStyleLight,
-      [[0, '#ffffff'], [0.42, '#fbfcfe'], [0.78, '#e4e8ee'], [1, '#cbd2dc']]
+      [[0, adjustHexColor(settings.overlayRimColor, 15)], [0.42, settings.overlayRimColor], [0.78, adjustHexColor(settings.overlayRimColor, -8)], [1, adjustHexColor(settings.overlayRimColor, -18)]]
     );
 
     resultCtx.drawImage(outerBand, 0, 0);
@@ -1836,6 +1929,14 @@ export function drawIconPlateLayer(
 
 export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth'> & {
   bgMode: IconSettings['bgMode'] | 'glass';
+  overlayTintMode: IconLayerTintMode;
+  overlayGradientFrom: string;
+  overlayGradientMid: string;
+  overlayGradientTo: string;
+  overlayGradientAngle: number;
+  overlayRimColor: string;
+  overlayRimWidth: number;
+  overlayShadowColor: string;
 };
 
 export function resolveLiquidGlassShapeParams(
@@ -2129,7 +2230,7 @@ export function drawIconOverlayLayer(
   }
   if (settings.overlayStyle === 'liquidGlass') {
     const glassShadow = clamp(settings.overlayShadow / 100, 0, 1);
-    ctx.shadowColor = `rgba(30, 78, 105, ${(0.08 + glassShadow * 0.16).toFixed(3)})`;
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor, 0.08 + glassShadow * 0.16);
     ctx.shadowBlur = Math.max(1, Math.min(drawW, drawH) * (0.008 + glassShadow * 0.022));
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * (0.003 + glassShadow * 0.009));
@@ -2503,6 +2604,14 @@ function iconLayerToStyleConfig(base: IconSettings, layer: IconLayer): IconLayer
     overlayShadow: layer.shadow,
     overlayTintEnabled: layer.tintEnabled,
     overlayTintColor: layer.tintColor,
+    overlayTintMode: layer.tintMode,
+    overlayGradientFrom: layer.gradientFrom,
+    overlayGradientMid: layer.gradientMid,
+    overlayGradientTo: layer.gradientTo,
+    overlayGradientAngle: layer.gradientAngle,
+    overlayRimColor: layer.rimColor,
+    overlayRimWidth: layer.rimWidth,
+    overlayShadowColor: layer.shadowColor,
     overlayBlend: layer.blend,
     overlayFit: layer.fit,
     overlayStyle: layer.overlayStyle,
