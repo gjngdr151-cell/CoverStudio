@@ -1422,7 +1422,6 @@ function resolveProcessedOverlay(
   const rh = raster.height;
   const isSticker = settings.overlayStyle === 'sticker';
   const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
-  const depthNorm = clamp(settings.overlayStyleDepth / 100, 0.1, 1);
   const rimWidthNorm = clamp(settings.overlayRimWidth / 100, 0.1, 1);
   const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.008 + rimWidthNorm * 0.064)) : 0;
   const shadowBlur = isSticker ? Math.max(1.2, Math.min(rw, rh) * (0.006 + shadowNorm * 0.018)) : 0;
@@ -2248,7 +2247,7 @@ export function drawIconOverlayLayer(
   }
   const source = resolveProcessedOverlay(
     overlayImg,
-    settings as IconSettings,
+    settings,
     drawW,
     drawH,
     highQuality
@@ -2256,9 +2255,9 @@ export function drawIconOverlayLayer(
   const stickerRaster = settings.overlayStyle === 'sticker'
     ? resolveOverlayRasterSize(nw, nh, drawW, drawH, highQuality)
     : null;
-  const stickerDepth = clamp(settings.overlayStyleDepth / 100, 0.1, 1);
+  const stickerRimWidth = clamp(settings.overlayRimWidth / 100, 0.1, 1);
   const stickerOuterRadius = stickerRaster
-    ? Math.max(2, Math.min(stickerRaster.width, stickerRaster.height) * (0.022 + stickerDepth * 0.028))
+    ? Math.max(2, Math.min(stickerRaster.width, stickerRaster.height) * (0.008 + stickerRimWidth * 0.064))
     : 0;
   const stickerShadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
   const stickerShadowBlur = stickerRaster
