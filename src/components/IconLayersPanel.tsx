@@ -500,6 +500,18 @@ export function IconLayersPanel({
                   );
                 })}
               </div>
+              {activeLayer.overlayStyle === 'sticker' && (
+                <div className={`flex items-center justify-between gap-2 px-2.5 py-2 ${CARD_INSET}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-medium">Цвет окантовки</div>
+                    <div className="text-[10px] text-[var(--cs-text-muted)]">Белая или цветная фаска</div>
+                  </div>
+                  <ColorField value={activeLayer.rimColor} onChange={(value) => onCommitLayerPatch(activeLayer.id, { rimColor: value })} ariaLabel="Цвет окантовки объекта" className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                </div>
+              )}
+              {activeLayer.overlayStyle === 'sticker' && (
+                <DraftRangeSlider id="icon-object-rim-width" label="Ширина окантовки" value={activeLayer.rimWidth} min={10} max={100} unit="%" onDraft={(v) => onDraftLayerPatch(activeLayer.id, { rimWidth: v })} onCommitDraft={onCommitDraft} />
+              )}
               {activeLayer.overlayStyle !== 'none' && (
                 <div className={`pt-1.5 space-y-2.5 p-2.5 ${CARD_INSET}`}>
                   <DraftRangeSlider
@@ -537,6 +549,10 @@ export function IconLayersPanel({
               )}
             </div>
 
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-[var(--cs-text-muted)]">Цвет падающей тени</span>
+              <ColorField value={activeLayer.shadowColor} onChange={(value) => onCommitLayerPatch(activeLayer.id, { shadowColor: value })} ariaLabel="Цвет тени объекта" className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+            </div>
             <DraftRangeSlider
               id="icon-ov-scale"
               label="Масштаб слоя"
@@ -631,14 +647,27 @@ export function IconLayersPanel({
                 <span>Перекрасить слой в цвет</span>
               </label>
               {activeLayer.tintEnabled && (
-                <ColorField
-                  value={activeLayer.tintColor}
-                  onChange={(value) =>
-                    onCommitLayerPatch(activeLayer.id, { tintColor: value })
-                  }
-                  ariaLabel="Цвет перекраски слоя"
-                  className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'solid' })} className={getOptionChipClass(activeLayer.tintMode === 'solid')}>Цвет</button>
+                    <button type="button" onClick={() => onCommitLayerPatch(activeLayer.id, { tintMode: 'gradient' })} className={getOptionChipClass(activeLayer.tintMode === 'gradient')}>Градиент</button>
+                  </div>
+                  {activeLayer.tintMode === 'solid' ? (
+                    <ColorField value={activeLayer.tintColor} onChange={(value) => onCommitLayerPatch(activeLayer.id, { tintColor: value })} ariaLabel="Цвет перекраски слоя" className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                  ) : (
+                    <div className="w-full space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-[var(--cs-text-muted)]">Три цвета заливки</span>
+                        <div className="flex gap-2">
+                          <ColorField value={activeLayer.gradientFrom} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientFrom: value })} ariaLabel="Начальный цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                          <ColorField value={activeLayer.gradientMid} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientMid: value })} ariaLabel="Средний цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                          <ColorField value={activeLayer.gradientTo} onChange={(value) => onCommitLayerPatch(activeLayer.id, { gradientTo: value })} ariaLabel="Конечный цвет градиента" className="w-8 h-8 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer" />
+                        </div>
+                      </div>
+                      <DraftRangeSlider id="icon-layer-gradient-angle" label="Направление градиента" value={activeLayer.gradientAngle} min={0} max={360} step={5} unit="°" onDraft={(v) => onDraftLayerPatch(activeLayer.id, { gradientAngle: v })} onCommitDraft={onCommitDraft} />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
