@@ -74,7 +74,7 @@ import {
   applyStudioDbUpgrade,
 } from './storage';
 
-test('Icon object style selector contains only the six requested styles', () => {
+test('Icon object style selector includes the dedicated liquid-glass material', () => {
   assert.deepEqual(
     ICON_EDITOR_STYLE_OPTIONS.map(({ id, label }) => ({ id, label })),
     [
@@ -84,8 +84,37 @@ test('Icon object style selector contains only the six requested styles', () => 
       { id: 'acrylicGlass', label: 'Акрил 2' },
       { id: 'clay', label: 'Глина' },
       { id: 'bevel', label: 'Рельеф' },
+      { id: 'liquidGlass', label: 'Жидкое стекло' },
     ]
   );
+});
+
+test('Liquid Glass object material adds reflections without changing the cutout alpha silhouette', () => {
+  const width = 32;
+  const height = 28;
+  const source = new Uint8ClampedArray(width * height * 4);
+  for (let y = 4; y < 24; y++) {
+    for (let x = 5; x < 27; x++) {
+      const p = (y * width + x) * 4;
+      source[p] = 36;
+      source[p + 1] = 118;
+      source[p + 2] = 224;
+      source[p + 3] = (x === 5 || x === 26 || y === 4 || y === 23) ? 160 : 255;
+    }
+  }
+  const result = applyOverlayRelief(source, width, height, {
+    style: 'liquidGlass',
+    depth: 82,
+    gloss: 88,
+    lightAngle: 315,
+  });
+  assert.equal(result.length, source.length);
+  let colorChanged = false;
+  for (let i = 0; i < source.length; i += 4) {
+    assert.equal(result[i + 3], source[i + 3], 'Liquid Glass must preserve every source alpha value');
+    if (result[i] !== source[i] || result[i + 1] !== source[i + 1] || result[i + 2] !== source[i + 2]) colorChanged = true;
+  }
+  assert.equal(colorChanged, true, 'Liquid Glass must add visible material shading and reflections');
 });
 
 test('Icon solid fill color and depth use the same path for Samsung as for every mask', () => {
