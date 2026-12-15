@@ -85,6 +85,7 @@ test('Icon object style selector includes the dedicated liquid-glass material', 
       { id: 'clay', label: 'Глина' },
       { id: 'bevel', label: 'Рельеф' },
       { id: 'liquidGlass', label: 'Жидкое стекло' },
+      { id: 'sticker', label: 'Объёмный стикер' },
     ]
   );
 });
