@@ -276,6 +276,7 @@ export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; h
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
   { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру объекта' },
+  { id: 'sticker', label: 'Объёмный стикер', hint: 'Белая внешняя окантовка, мягкая фаска и падающая тень' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -1954,9 +1955,10 @@ export function drawIconOverlayLayer(
     drawH,
     highQuality
   );
-  const stickerPad = settings.overlayStyle === 'sticker' ? 0.075 : 0;
-  const renderedW = drawW * (1 + stickerPad * 2);
-  const renderedH = drawH * (1 + stickerPad * 2);
+  const stickerPadX = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nw : 0;
+  const stickerPadY = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nh : 0;
+  const renderedW = drawW * (1 + stickerPadX * 2);
+  const renderedH = drawH * (1 + stickerPadY * 2);
   if (settings.overlayStyle === 'sticker') { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
   ctx.drawImage(source, -renderedW / 2, -renderedH / 2, renderedW, renderedH);
   ctx.restore();
