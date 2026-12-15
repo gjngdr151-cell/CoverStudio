@@ -604,9 +604,11 @@ export function applyOverlayRelief(
             ? 0.052
             : options.style === 'lens'
               ? 0.074
-              : options.style === 'sticker'
-                ? 0.082
-                : 0.058;
+              : options.style === 'liquidGlass'
+                ? 0.09
+                : options.style === 'sticker'
+                  ? 0.082
+                  : 0.058;
   const bevelWidth = Math.max(2.5, Math.min(maxDist * 0.88, minDim * (radiusFactor * (0.42 + depth * 0.88))));
 
   const height = new Float32Array(total);
@@ -1213,6 +1215,122 @@ function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h:
 
 const reliefCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
 
+interface OverlayRasterSize {
+  width: number;
+  height: number;
+}
+
+function resolveOverlayRasterSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  targetW: number,
+  targetH: number,
+  highQuality: boolean
+): OverlayRasterSize {
+  const maxCacheDim = highQuality ? 896 : 448;
+  const desired = Math.max(targetW, targetH) * (highQuality ? 1.35 : 1.15);
+  const bucket = Math.min(maxCacheDim, Math.max(160, Math.ceil(desired / 64) * 64));
+  const scale = Math.min(1, bucket / Math.max(naturalWidth, naturalHeight, 1));
+  return {
+    width: Math.max(2, Math.round(naturalWidth * scale)),
+    height: Math.max(2, Math.round(naturalHeight * scale)),
+  };
+}
+
+function createDilatedSilhouette(
+  sourceMask: HTMLCanvasElement,
+  width: number,
+  height: number,
+  radius: number
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const sourceCtx = sourceMask.getContext('2d', { willReadFrequently: true });
+  const targetCtx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!sourceCtx || !targetCtx) return canvas;
+
+  const image = sourceCtx.getImageData(0, 0, width, height);
+  const total = width * height;
+  const grid = new Float32Array(total);
+  const alpha = image.data;
+
+  // Exact Euclidean distance transform on the alpha silhouette. Unlike
+  // drawing many offset copies, this gives a smooth circular dilation without
+  // scallops around tight curves or corners.
+  for (let i = 0; i < total; i++) {
+    grid[i] = alpha[i * 4 + 3] >= 128 ? 0 : 1e12;
+  }
+
+  const maxDim = Math.max(width, height);
+  const f = new Float32Array(maxDim);
+  const d = new Float32Array(maxDim);
+  const v = new Int32Array(maxDim);
+  const z = new Float32Array(maxDim + 1);
+
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) f[x] = grid[row + x];
+    edt1D(f, width, d, v, z);
+    for (let x = 0; x < width; x++) grid[row + x] = d[x];
+  }
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
+    edt1D(f, height, d, v, z);
+    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+  }
+
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    const original = alpha[p + 3] / 255;
+    const distance = Math.sqrt(grid[i]);
+    const coverage = clamp(radius + 0.5 - distance, 0, 1);
+    const smoothCoverage = coverage * coverage * (3 - 2 * coverage);
+    const expandedAlpha = Math.max(original, smoothCoverage);
+    alpha[p] = 255;
+    alpha[p + 1] = 255;
+    alpha[p + 2] = 255;
+    alpha[p + 3] = byteClamp(expandedAlpha * 255);
+  }
+  targetCtx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function createGradientRingBand(
+  outerMask: HTMLCanvasElement,
+  subtractMask: HTMLCanvasElement,
+  width: number,
+  height: number,
+  lightAngle: number,
+  stops: Array<[number, string]>
+): HTMLCanvasElement {
+  const band = document.createElement('canvas');
+  band.width = width;
+  band.height = height;
+  const ctx = band.getContext('2d');
+  if (!ctx) return band;
+
+  ctx.drawImage(outerMask, 0, 0);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.drawImage(subtractMask, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+
+  const angle = ((lightAngle - 90) * Math.PI) / 180;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const span = Math.hypot(width, height) * 0.55;
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const gradient = ctx.createLinearGradient(
+    cx - dx * span, cy - dy * span,
+    cx + dx * span, cy + dy * span
+  );
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+  return band;
+}
+
 function resolveProcessedOverlay(
   img: HTMLImageElement,
   settings: IconSettings,
@@ -1221,26 +1339,48 @@ function resolveProcessedOverlay(
   highQuality: boolean
 ): HTMLImageElement | HTMLCanvasElement {
   if (!settings.overlayStyle || settings.overlayStyle === 'none') {
-    if (settings.overlayTintEnabled) return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
+    if (settings.overlayTintEnabled) {
+      return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
+    }
     return img;
   }
-  const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
-  const maxCacheDim = highQuality ? 768 : 512;
-  const desired = Math.max(targetW, targetH) * (highQuality ? 1.35 : 1.15);
-  const bucket = Math.min(maxCacheDim, Math.max(160, Math.ceil(desired / 64) * 64));
-  const scale = Math.min(1, bucket / Math.max(nw, nh));
-  const rw = Math.max(2, Math.round(nw * scale)), rh = Math.max(2, Math.round(nh * scale));
+
+  const nw = img.naturalWidth || 1;
+  const nh = img.naturalHeight || 1;
+  const raster = resolveOverlayRasterSize(nw, nh, targetW, targetH, highQuality);
+  const rw = raster.width;
+  const rh = raster.height;
   const isSticker = settings.overlayStyle === 'sticker';
-  const rimPad = isSticker ? Math.max(5, Math.round(Math.min(rw, rh) * 0.075)) : 0;
-  const key = [settings.overlayStyle, settings.overlayStyleDepth, settings.overlayStyleGloss,
-    settings.overlayStyleLight, settings.overlayTintEnabled ? settings.overlayTintColor : 'orig', rw, rh, rimPad].join('|');
+  const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
+  const depthNorm = clamp(settings.overlayStyleDepth / 100, 0.1, 1);
+  const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.022 + depthNorm * 0.028)) : 0;
+  const shadowBlur = isSticker ? Math.max(1.2, Math.min(rw, rh) * (0.006 + shadowNorm * 0.018)) : 0;
+  const shadowOffsetY = isSticker ? Math.max(0.8, Math.min(rw, rh) * (0.004 + shadowNorm * 0.014)) : 0;
+  const rimPad = isSticker ? Math.max(6, Math.ceil(outerRadius + shadowBlur * 3.25 + shadowOffsetY + 2)) : 0;
+
+  const key = [
+    settings.overlayStyle,
+    settings.overlayStyleDepth,
+    settings.overlayStyleGloss,
+    settings.overlayStyleLight,
+    settings.overlayShadow,
+    settings.overlayTintEnabled ? settings.overlayTintColor : 'orig',
+    rw,
+    rh,
+    rimPad,
+  ].join('|');
+
   let byKey = reliefCache.get(img);
-  if (!byKey) { byKey = new Map(); reliefCache.set(img, byKey); }
+  if (!byKey) {
+    byKey = new Map();
+    reliefCache.set(img, byKey);
+  }
   const hit = byKey.get(key);
   if (hit) return hit;
 
   const sourceCanvas = document.createElement('canvas');
-  sourceCanvas.width = rw; sourceCanvas.height = rh;
+  sourceCanvas.width = rw;
+  sourceCanvas.height = rh;
   const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
   if (!sourceCtx) return img;
   sourceCtx.imageSmoothingEnabled = true;
@@ -1251,49 +1391,105 @@ function resolveProcessedOverlay(
     sourceCtx.fillStyle = settings.overlayTintColor;
     sourceCtx.fillRect(0, 0, rw, rh);
   }
+
   const pixels = sourceCtx.getImageData(0, 0, rw, rh);
   const shaded = applyOverlayRelief(pixels.data, rw, rh, {
-    style: settings.overlayStyle, depth: settings.overlayStyleDepth,
-    gloss: settings.overlayStyleGloss, lightAngle: settings.overlayStyleLight,
+    style: settings.overlayStyle,
+    depth: settings.overlayStyleDepth,
+    gloss: settings.overlayStyleGloss,
+    lightAngle: settings.overlayStyleLight,
   });
   sourceCtx.putImageData(new ImageData(new Uint8ClampedArray(shaded), rw, rh), 0, 0);
 
-  let resultCanvas = sourceCanvas;
+  let resultCanvas: HTMLCanvasElement = sourceCanvas;
   if (isSticker) {
+    const outW = rw + rimPad * 2;
+    const outH = rh + rimPad * 2;
     resultCanvas = document.createElement('canvas');
-    resultCanvas.width = rw + rimPad * 2;
-    resultCanvas.height = rh + rimPad * 2;
+    resultCanvas.width = outW;
+    resultCanvas.height = outH;
     const resultCtx = resultCanvas.getContext('2d');
     if (!resultCtx) return sourceCanvas;
-    resultCtx.save();
-    resultCtx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-    resultCtx.shadowBlur = Math.max(2, rimPad * 0.72);
-    resultCtx.shadowOffsetY = Math.max(1, rimPad * 0.42);
-    resultCtx.drawImage(sourceCanvas, rimPad, rimPad);
-    resultCtx.restore();
 
-    const outlineCanvas = document.createElement('canvas');
-    outlineCanvas.width = resultCanvas.width;
-    outlineCanvas.height = resultCanvas.height;
-    const outlineCtx = outlineCanvas.getContext('2d');
-    if (outlineCtx) {
-      const radius = Math.max(2, rimPad * 0.48);
-      for (let i = 0; i < 32; i++) {
-        const a = i / 32 * Math.PI * 2;
-        outlineCtx.drawImage(sourceCanvas, rimPad + Math.cos(a) * radius, rimPad + Math.sin(a) * radius);
+    // Alpha-only silhouette for clean rim construction and shadow extraction.
+    const alphaMask = document.createElement('canvas');
+    alphaMask.width = outW;
+    alphaMask.height = outH;
+    const alphaCtx = alphaMask.getContext('2d');
+    if (!alphaCtx) return sourceCanvas;
+    alphaCtx.drawImage(sourceCanvas, rimPad, rimPad);
+    alphaCtx.globalCompositeOperation = 'source-in';
+    alphaCtx.fillStyle = '#ffffff';
+    alphaCtx.fillRect(0, 0, outW, outH);
+
+    // Keep only the displaced shadow: subtract the original silhouette after
+    // drawing it with a shadow, so the object is never painted twice.
+    const shadowLayer = document.createElement('canvas');
+    shadowLayer.width = outW;
+    shadowLayer.height = outH;
+    const shadowCtx = shadowLayer.getContext('2d');
+    if (shadowCtx && settings.overlayShadow > 0) {
+      // Use a binary source for shadow extraction. Removing the exact same
+      // source leaves only the external blur, including at antialiased edges.
+      const shadowMask = document.createElement('canvas');
+      shadowMask.width = outW;
+      shadowMask.height = outH;
+      const shadowMaskCtx = shadowMask.getContext('2d', { willReadFrequently: true });
+      if (shadowMaskCtx) {
+        shadowMaskCtx.drawImage(alphaMask, 0, 0);
+        const shadowPixels = shadowMaskCtx.getImageData(0, 0, outW, outH);
+        for (let i = 0; i < shadowPixels.data.length; i += 4) {
+          const covered = shadowPixels.data[i + 3] >= 128 ? 255 : 0;
+          shadowPixels.data[i] = 255;
+          shadowPixels.data[i + 1] = 255;
+          shadowPixels.data[i + 2] = 255;
+          shadowPixels.data[i + 3] = covered;
+        }
+        shadowMaskCtx.putImageData(shadowPixels, 0, 0);
+        shadowCtx.shadowColor = `rgba(18, 24, 34, ${(0.08 + shadowNorm * 0.28).toFixed(3)})`;
+        shadowCtx.shadowBlur = shadowBlur;
+        shadowCtx.shadowOffsetX = 0;
+        shadowCtx.shadowOffsetY = shadowOffsetY;
+        shadowCtx.drawImage(shadowMask, 0, 0);
+        shadowCtx.shadowColor = 'rgba(0,0,0,0)';
+        shadowCtx.shadowBlur = 0;
+        shadowCtx.shadowOffsetX = 0;
+        shadowCtx.shadowOffsetY = 0;
+        shadowCtx.globalCompositeOperation = 'destination-out';
+        shadowCtx.drawImage(shadowMask, 0, 0);
+        resultCtx.drawImage(shadowLayer, 0, 0);
       }
-      outlineCtx.globalCompositeOperation = 'source-in';
-      outlineCtx.fillStyle = '#ffffff';
-      outlineCtx.fillRect(0, 0, outlineCanvas.width, outlineCanvas.height);
-      outlineCtx.globalCompositeOperation = 'destination-out';
-      outlineCtx.drawImage(sourceCanvas, rimPad, rimPad);
-      resultCtx.drawImage(outlineCanvas, 0, 0);
     }
+
+    // Nested dilations produce a two-part sticker bevel: cool-grey outer rim
+    // and a wider white face. The source antialiasing is retained at the core.
+    const outerMask = createDilatedSilhouette(alphaMask, outW, outH, outerRadius);
+    const innerRadius = outerRadius * 0.52;
+    const innerMask = createDilatedSilhouette(alphaMask, outW, outH, innerRadius);
+    const outerBand = createGradientRingBand(
+      outerMask, innerMask, outW, outH, settings.overlayStyleLight,
+      [[0, '#f4f6f9'], [0.35, '#aeb8c5'], [0.62, '#edf0f4'], [1, '#aeb8c5']]
+    );
+    const innerBand = createGradientRingBand(
+      innerMask, alphaMask, outW, outH, settings.overlayStyleLight,
+      [[0, '#ffffff'], [0.42, '#fbfcfe'], [0.78, '#e4e8ee'], [1, '#cbd2dc']]
+    );
+
+    resultCtx.drawImage(outerBand, 0, 0);
+    resultCtx.drawImage(innerBand, 0, 0);
     resultCtx.drawImage(sourceCanvas, rimPad, rimPad);
   }
-  if (byKey.size >= 6) {
+
+  if (byKey.size >= 4) {
     const oldest = byKey.keys().next().value;
-    if (oldest !== undefined) { const old = byKey.get(oldest); byKey.delete(oldest); if (old) { old.width = 0; old.height = 0; } }
+    if (oldest !== undefined) {
+      const old = byKey.get(oldest);
+      byKey.delete(oldest);
+      if (old) {
+        old.width = 0;
+        old.height = 0;
+      }
+    }
   }
   byKey.set(key, resultCanvas);
   return resultCanvas;
@@ -1932,10 +2128,11 @@ export function drawIconOverlayLayer(
     ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
   }
   if (settings.overlayStyle === 'liquidGlass') {
-    ctx.shadowColor = 'rgba(125, 205, 255, 0.3)';
-    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, Math.max(1, Math.min(drawW, drawH) * 0.018));
+    const glassShadow = clamp(settings.overlayShadow / 100, 0, 1);
+    ctx.shadowColor = `rgba(30, 78, 105, ${(0.08 + glassShadow * 0.16).toFixed(3)})`;
+    ctx.shadowBlur = Math.max(1, Math.min(drawW, drawH) * (0.008 + glassShadow * 0.022));
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * 0.006);
+    ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * (0.003 + glassShadow * 0.009));
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
     const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
@@ -1955,11 +2152,35 @@ export function drawIconOverlayLayer(
     drawH,
     highQuality
   );
-  const stickerPadX = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nw : 0;
-  const stickerPadY = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nh : 0;
-  const renderedW = drawW * (1 + stickerPadX * 2);
-  const renderedH = drawH * (1 + stickerPadY * 2);
-  if (settings.overlayStyle === 'sticker') { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
+  const stickerRaster = settings.overlayStyle === 'sticker'
+    ? resolveOverlayRasterSize(nw, nh, drawW, drawH, highQuality)
+    : null;
+  const stickerDepth = clamp(settings.overlayStyleDepth / 100, 0.1, 1);
+  const stickerOuterRadius = stickerRaster
+    ? Math.max(2, Math.min(stickerRaster.width, stickerRaster.height) * (0.022 + stickerDepth * 0.028))
+    : 0;
+  const stickerShadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
+  const stickerShadowBlur = stickerRaster
+    ? Math.max(1.2, Math.min(stickerRaster.width, stickerRaster.height) * (0.006 + stickerShadowNorm * 0.018))
+    : 0;
+  const stickerShadowOffset = stickerRaster
+    ? Math.max(0.8, Math.min(stickerRaster.width, stickerRaster.height) * (0.004 + stickerShadowNorm * 0.014))
+    : 0;
+  const stickerRimPad = stickerRaster
+    ? Math.max(6, Math.ceil(stickerOuterRadius + stickerShadowBlur * 3.25 + stickerShadowOffset + 2))
+    : 0;
+  const renderedW = stickerRaster
+    ? drawW * (stickerRaster.width + stickerRimPad * 2) / stickerRaster.width
+    : drawW;
+  const renderedH = stickerRaster
+    ? drawH * (stickerRaster.height + stickerRimPad * 2) / stickerRaster.height
+    : drawH;
+  if (settings.overlayStyle === 'sticker') {
+    ctx.shadowColor = 'rgba(0,0,0,0)';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  }
   ctx.drawImage(source, -renderedW / 2, -renderedH / 2, renderedW, renderedH);
   ctx.restore();
 }

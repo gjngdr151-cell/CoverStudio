@@ -135,6 +135,31 @@ test('Sticker relief preserves cutout alpha while adding a raised surface treatm
   assert.equal(changed, true);
 });
 
+test('Liquid Glass keeps source alpha unchanged and preserves valid channel values', () => {
+  const width = 48;
+  const height = 40;
+  const source = new Uint8ClampedArray(width * height * 4);
+  for (let y = 5; y < 35; y++) {
+    for (let x = 8; x < 40; x++) {
+      const p = (y * width + x) * 4;
+      source[p] = 18;
+      source[p + 1] = 36;
+      source[p + 2] = 68;
+      source[p + 3] = x === 8 || x === 39 || y === 5 || y === 34 ? 128 : 255;
+    }
+  }
+  const result = applyOverlayRelief(source, width, height, {
+    style: 'liquidGlass',
+    depth: 76,
+    gloss: 64,
+    lightAngle: 315,
+  });
+  for (let i = 0; i < source.length; i += 4) {
+    assert.equal(result[i + 3], source[i + 3]);
+    assert.ok(result[i] <= 255 && result[i + 1] <= 255 && result[i + 2] <= 255);
+  }
+});
+
 test('Icon solid fill color and depth use the same path for Samsung as for every mask', () => {
   const stops: Array<[number, string]> = [];
   let gradientArgs: number[] = [];
