@@ -500,6 +500,63 @@ export function IconLayersPanel({
                   );
                 })}
               </div>
+              <div className={`space-y-1.5 p-2.5 ${CARD_INSET}`}>
+                <div className="text-[11px] font-medium text-[var(--cs-text-muted)]">Быстрые комбинации</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
+                    overlayStyle: 'gel',
+                    tintEnabled: true,
+                    tintMode: 'solid',
+                    tintColor: '#f1fff5',
+                    overlayStyleDepth: 72,
+                    overlayStyleGloss: 88,
+                    overlayStyleLight: 315,
+                    shadow: 42,
+                    shadowColor: '#48bd78',
+                  })}>Молочный гель</button>
+                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
+                    overlayStyle: 'chrome',
+                    tintEnabled: false,
+                    overlayStyleDepth: 88,
+                    overlayStyleGloss: 94,
+                    overlayStyleLight: 315,
+                    shadow: 28,
+                    shadowColor: '#080a0d',
+                  })}>Серебряный хром</button>
+                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
+                    overlayStyle: 'sticker',
+                    tintEnabled: true,
+                    tintMode: 'gradient',
+                    gradientFrom: '#62c7ff',
+                    gradientMid: '#168cff',
+                    gradientTo: '#0759dc',
+                    gradientAngle: 35,
+                    rimColor: '#f9fdff',
+                    rimWidth: 62,
+                    overlayStyleDepth: 72,
+                    overlayStyleGloss: 84,
+                    overlayStyleLight: 315,
+                    shadow: 48,
+                    shadowColor: '#619be8',
+                  })}>Синий стикер</button>
+                  <button type="button" className={`min-h-[36px] px-2 text-[11px] ${BTN_SECONDARY}`} onClick={() => onCommitLayerPatch(activeLayer.id, {
+                    overlayStyle: 'sticker',
+                    tintEnabled: true,
+                    tintMode: 'gradient',
+                    gradientFrom: '#ff7077',
+                    gradientMid: '#e5c34b',
+                    gradientTo: '#3188ff',
+                    gradientAngle: 90,
+                    rimColor: '#ffffff',
+                    rimWidth: 72,
+                    overlayStyleDepth: 76,
+                    overlayStyleGloss: 82,
+                    overlayStyleLight: 315,
+                    shadow: 42,
+                    shadowColor: '#8eaee8',
+                  })}>Радужный стикер</button>
+                </div>
+              </div>
               {activeLayer.overlayStyle === 'sticker' && (
                 <div className={`flex items-center justify-between gap-2 px-2.5 py-2 ${CARD_INSET}`}>
                   <div className="min-w-0 flex-1">
