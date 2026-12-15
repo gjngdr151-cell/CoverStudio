@@ -265,6 +265,7 @@ export const ICON_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: st
   { id: 'acrylicGlass', label: 'Акрил · Liquid Glass', hint: 'Акриловый рельеф с прозрачными стеклянными бликами, преломлением и цветными переливами' },
   { id: 'lens', label: 'Линза 3D', hint: 'Выпуклая фаска, верхний глянцевый блик и мягкая нижняя тень по контуру объекта' },
   { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру вырезанного объекта' },
+  { id: 'sticker', label: 'Объёмный стикер', hint: 'Светлая внешняя окантовка, приподнятый рельеф и мягкая падающая тень' },
 ];
 
 export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; hint: string }[] = [
@@ -275,6 +276,7 @@ export const ICON_EDITOR_STYLE_OPTIONS: { id: IconOverlayStyle; label: string; h
   { id: 'clay', label: 'Глина', hint: 'Мягкий матовый объём' },
   { id: 'bevel', label: 'Рельеф', hint: 'Мягкий глянцевый рельеф и блик по краям' },
   { id: 'liquidGlass', label: 'Жидкое стекло', hint: 'Объёмная стеклянная фаска, отражения и цветные переливы по контуру объекта' },
+  { id: 'sticker', label: 'Объёмный стикер', hint: 'Белая внешняя окантовка, мягкая фаска и падающая тень' },
 ];
 
 export function clampIconSize(size: number): number {
@@ -602,7 +604,9 @@ export function applyOverlayRelief(
             ? 0.052
             : options.style === 'lens'
               ? 0.074
-              : 0.058;
+              : options.style === 'sticker'
+                ? 0.082
+                : 0.058;
   const bevelWidth = Math.max(2.5, Math.min(maxDist * 0.88, minDim * (radiusFactor * (0.42 + depth * 0.88))));
 
   const height = new Float32Array(total);
@@ -839,50 +843,61 @@ export function applyOverlayRelief(
         out[p + 2] = byteClamp(b * 255);
         out[p + 3] = alpha;
       } else if (options.style === 'liquidGlass') {
-        // Raised liquid-glass material for extracted objects. Preserve the
-        // source alpha silhouette exactly; shade and reflect only its RGB.
-        const edgeWidth = Math.max(1.4, minDim * 0.052);
-        const edgeCore = Math.exp(-d / edgeWidth);
-        const bevelBand = Math.exp(-Math.pow((t - 0.2) / 0.17, 2));
+        // Refined glass: distinct contact shade, Fresnel edge and restrained specular reflections.
+        const edgeCore = Math.exp(-d / Math.max(1.5, minDim * 0.045));
+        const bevelBand = Math.exp(-Math.pow((t - 0.19) / 0.145, 2));
+        const fresnelRim = Math.pow(Math.max(0, 1 - nz), 1.65);
+        const specular = Math.pow(specA, 30) * 0.52 + Math.pow(specB, 19) * 0.24;
+        const broadSpecular = Math.pow(specA, 5) * 0.09 * bevelBand;
+        const topReflection = Math.pow(Math.max(0, 1 - yNorm * 1.85), 2.2) * gloss * 0.12;
+        const lowerReflection = Math.pow(Math.max(0, (yNorm - 0.52) / 0.48), 1.7) * gloss * 0.075;
+        const contactShade = (rimMask * 0.17 + Math.max(0, -nDotL) * bevelBand * 0.13) * depth;
+        const edgeShade = edgeCore * (0.055 + Math.max(0, -nDotL) * 0.09) * depth;
+        const reflection = Math.min(0.42, (specular + broadSpecular + fresnelRim * 0.17) * (0.28 + gloss * 0.82));
+        const coolRim = fresnelRim * bevelBand * gloss * 0.11;
+        r *= 1 - contactShade - edgeShade;
+        g *= 1 - contactShade * 0.94 - edgeShade * 0.88;
+        b *= 1 - contactShade * 0.82 - edgeShade * 0.72;
+        r += (1 - r) * Math.min(0.52, reflection + topReflection * 0.9 + lowerReflection * 0.55);
+        g += (1 - g) * Math.min(0.54, reflection + topReflection + lowerReflection * 0.85);
+        b += (1 - b) * Math.min(0.58, reflection + topReflection * 1.04 + lowerReflection);
+        r += coolRim * 0.10;
+        g += coolRim * 0.34;
+        b += coolRim * 0.58;
+        const upperRim = bevelBand * (Math.pow(specA, 15) * 0.32 + Math.max(0, nDotL) * 0.13) * gloss;
+        const lowerRim = edgeCore * Math.max(0, -nDotL) * gloss * 0.055;
+        const highlight = Math.min(0.48, upperRim + lowerRim);
+        r += (1 - r) * highlight;
+        g += (1 - g) * highlight;
+        b += (1 - b) * highlight;
+        out[p] = byteClamp(clamp(r, 0, 1) * 255);
+        out[p + 1] = byteClamp(clamp(g, 0, 1) * 255);
+        out[p + 2] = byteClamp(clamp(b, 0, 1) * 255);
+        out[p + 3] = alpha;
+      } else if (options.style === 'sticker') {
+        // Soft-embossed face. The external white rim and drop shadow are
+        // composited from the original alpha silhouette in resolveProcessedOverlay.
+        const bevelBand = Math.exp(-Math.pow((t - 0.22) / 0.19, 2));
         const topFacing = Math.max(0, nDotL);
         const lowerFacing = Math.max(0, -nDotL);
-        const fresnelRim = Math.pow(Math.max(0, 1 - nz), 1.28);
-        const sharpSpec = Math.pow(specA, 24) * 0.46 + Math.pow(specB, 17) * 0.27;
-        const broadReflection = fresnelRim * (0.18 + ringProfile * 0.18);
-        const topReflection = Math.pow(Math.max(0, 1 - yNorm * 1.9), 1.65) * gloss * 0.22;
-        const lowerReflection = Math.pow(Math.max(0, (yNorm - 0.46) / 0.54), 1.45) * gloss * 0.12;
-        const innerDepth = (rimMask * 0.13 + lowerFacing * bevelBand * 0.12) * depth;
-        const edgeLight = edgeCore * gloss * (0.12 + topFacing * 0.18);
-        const reflection = Math.min(0.58, (sharpSpec + broadReflection + topReflection + edgeLight) * (0.34 + gloss * 0.78));
-
-        const sat = 1.055;
-        r = clamp(lum + (r - lum) * sat, 0, 1);
-        g = clamp(lum + (g - lum) * sat, 0, 1);
-        b = clamp(lum + (b - lum) * sat, 0, 1);
-        r *= 1 - innerDepth * 0.94;
-        g *= 1 - innerDepth * 0.9;
-        b *= 1 - innerDepth * 0.82;
-        r += (1 - r) * Math.min(0.64, reflection + lowerReflection * 0.78);
-        g += (1 - g) * Math.min(0.66, reflection + lowerReflection);
-        b += (1 - b) * Math.min(0.7, reflection + lowerReflection * 1.12);
-
-        // Restrained cyan/violet dispersion follows the object's bevel.
-        const dispersionWave = 0.5 + 0.5 * Math.sin((options.lightAngle * Math.PI / 180) + yNorm * 4.8 + (x / Math.max(1, minDim)) * 2.2);
-        const dispersion = fresnelRim * gloss * bevelBand * 0.075;
-        r += dispersion * (1 - dispersionWave) * 0.22;
-        g += dispersion * dispersionWave * 0.24;
-        b += dispersion * (0.35 + dispersionWave * 0.42);
-
-        const upperRim = bevelBand * (Math.pow(specA, 13) * 0.3 + topFacing * 0.12) * gloss;
-        const lowerRim = edgeCore * lowerFacing * gloss * 0.09;
-        const finalHighlight = Math.min(0.52, upperRim + lowerRim);
-        r += (1 - r) * finalHighlight;
-        g += (1 - g) * finalHighlight;
-        b += (1 - b) * finalHighlight;
-
-        out[p] = byteClamp(r * 255);
-        out[p + 1] = byteClamp(g * 255);
-        out[p + 2] = byteClamp(b * 255);
+        const edgeContact = rimMask * (0.13 + depth * 0.13);
+        const lowerShade = lowerFacing * bevelBand * depth * 0.18;
+        const broadLight = topFacing * (0.08 + gloss * 0.12);
+        const specular = Math.pow(specA, 18) * gloss * 0.26 * bevelBand;
+        const topSheen = Math.pow(Math.max(0, 1 - yNorm * 1.8), 1.8) * gloss * 0.075;
+        r *= 1 - edgeContact - lowerShade;
+        g *= 1 - edgeContact - lowerShade;
+        b *= 1 - edgeContact - lowerShade;
+        r += (1 - r) * Math.min(0.36, broadLight + specular + topSheen);
+        g += (1 - g) * Math.min(0.36, broadLight + specular + topSheen);
+        b += (1 - b) * Math.min(0.36, broadLight + specular + topSheen);
+        const rimHighlight = bevelBand * topFacing * gloss * 0.16;
+        r += (1 - r) * rimHighlight;
+        g += (1 - g) * rimHighlight;
+        b += (1 - b) * rimHighlight;
+        out[p] = byteClamp(clamp(r, 0, 1) * 255);
+        out[p + 1] = byteClamp(clamp(g, 0, 1) * 255);
+        out[p + 2] = byteClamp(clamp(b, 0, 1) * 255);
         out[p + 3] = alpha;
       } else if (options.style === 'acrylic' || options.style === 'acrylicGlass') {
         const liquidGlass = options.style === 'acrylicGlass';
@@ -1206,78 +1221,82 @@ function resolveProcessedOverlay(
   highQuality: boolean
 ): HTMLImageElement | HTMLCanvasElement {
   if (!settings.overlayStyle || settings.overlayStyle === 'none') {
-    if (settings.overlayTintEnabled) {
-      return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
-    }
+    if (settings.overlayTintEnabled) return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
     return img;
   }
-
-  const nw = img.naturalWidth || 1;
-  const nh = img.naturalHeight || 1;
-  const maxCacheDim = highQuality ? 512 : 340;
-  const desired = Math.max(targetW, targetH) * (highQuality ? 1.25 : 1.1);
-  const bucket = Math.min(maxCacheDim, Math.max(128, Math.ceil(desired / 64) * 64));
+  const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+  const maxCacheDim = highQuality ? 768 : 512;
+  const desired = Math.max(targetW, targetH) * (highQuality ? 1.35 : 1.15);
+  const bucket = Math.min(maxCacheDim, Math.max(160, Math.ceil(desired / 64) * 64));
   const scale = Math.min(1, bucket / Math.max(nw, nh));
-  const rw = Math.max(2, Math.round(nw * scale));
-  const rh = Math.max(2, Math.round(nh * scale));
-
-  const key = [
-    settings.overlayStyle,
-    settings.overlayStyleDepth,
-    settings.overlayStyleGloss,
-    settings.overlayStyleLight,
-    settings.overlayTintEnabled ? settings.overlayTintColor : 'orig',
-    rw,
-    rh,
-  ].join('|');
-
+  const rw = Math.max(2, Math.round(nw * scale)), rh = Math.max(2, Math.round(nh * scale));
+  const isSticker = settings.overlayStyle === 'sticker';
+  const rimPad = isSticker ? Math.max(5, Math.round(Math.min(rw, rh) * 0.075)) : 0;
+  const key = [settings.overlayStyle, settings.overlayStyleDepth, settings.overlayStyleGloss,
+    settings.overlayStyleLight, settings.overlayTintEnabled ? settings.overlayTintColor : 'orig', rw, rh, rimPad].join('|');
   let byKey = reliefCache.get(img);
-  if (!byKey) {
-    byKey = new Map();
-    reliefCache.set(img, byKey);
-  }
+  if (!byKey) { byKey = new Map(); reliefCache.set(img, byKey); }
   const hit = byKey.get(key);
   if (hit) return hit;
 
-  const canvas = document.createElement('canvas');
-  canvas.width = rw;
-  canvas.height = rh;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return img;
-
-  ctx.save();
-  ctx.clearRect(0, 0, rw, rh);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, rw, rh);
+  const sourceCanvas = document.createElement('canvas');
+  sourceCanvas.width = rw; sourceCanvas.height = rh;
+  const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+  if (!sourceCtx) return img;
+  sourceCtx.imageSmoothingEnabled = true;
+  sourceCtx.imageSmoothingQuality = 'high';
+  sourceCtx.drawImage(img, 0, 0, rw, rh);
   if (settings.overlayTintEnabled) {
-    ctx.globalCompositeOperation = 'source-in';
-    ctx.fillStyle = settings.overlayTintColor;
-    ctx.fillRect(0, 0, rw, rh);
+    sourceCtx.globalCompositeOperation = 'source-in';
+    sourceCtx.fillStyle = settings.overlayTintColor;
+    sourceCtx.fillRect(0, 0, rw, rh);
   }
-  ctx.restore();
-
-  const imgData = ctx.getImageData(0, 0, rw, rh);
-  const shaded = applyOverlayRelief(imgData.data, rw, rh, {
-    style: settings.overlayStyle,
-    depth: settings.overlayStyleDepth,
-    gloss: settings.overlayStyleGloss,
-    lightAngle: settings.overlayStyleLight,
+  const pixels = sourceCtx.getImageData(0, 0, rw, rh);
+  const shaded = applyOverlayRelief(pixels.data, rw, rh, {
+    style: settings.overlayStyle, depth: settings.overlayStyleDepth,
+    gloss: settings.overlayStyleGloss, lightAngle: settings.overlayStyleLight,
   });
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(shaded), rw, rh), 0, 0);
+  sourceCtx.putImageData(new ImageData(new Uint8ClampedArray(shaded), rw, rh), 0, 0);
+
+  let resultCanvas = sourceCanvas;
+  if (isSticker) {
+    resultCanvas = document.createElement('canvas');
+    resultCanvas.width = rw + rimPad * 2;
+    resultCanvas.height = rh + rimPad * 2;
+    const resultCtx = resultCanvas.getContext('2d');
+    if (!resultCtx) return sourceCanvas;
+    resultCtx.save();
+    resultCtx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+    resultCtx.shadowBlur = Math.max(2, rimPad * 0.72);
+    resultCtx.shadowOffsetY = Math.max(1, rimPad * 0.42);
+    resultCtx.drawImage(sourceCanvas, rimPad, rimPad);
+    resultCtx.restore();
+
+    const outlineCanvas = document.createElement('canvas');
+    outlineCanvas.width = resultCanvas.width;
+    outlineCanvas.height = resultCanvas.height;
+    const outlineCtx = outlineCanvas.getContext('2d');
+    if (outlineCtx) {
+      const radius = Math.max(2, rimPad * 0.48);
+      for (let i = 0; i < 32; i++) {
+        const a = i / 32 * Math.PI * 2;
+        outlineCtx.drawImage(sourceCanvas, rimPad + Math.cos(a) * radius, rimPad + Math.sin(a) * radius);
+      }
+      outlineCtx.globalCompositeOperation = 'source-in';
+      outlineCtx.fillStyle = '#ffffff';
+      outlineCtx.fillRect(0, 0, outlineCanvas.width, outlineCanvas.height);
+      outlineCtx.globalCompositeOperation = 'destination-out';
+      outlineCtx.drawImage(sourceCanvas, rimPad, rimPad);
+      resultCtx.drawImage(outlineCanvas, 0, 0);
+    }
+    resultCtx.drawImage(sourceCanvas, rimPad, rimPad);
+  }
   if (byKey.size >= 6) {
     const oldest = byKey.keys().next().value;
-    if (oldest !== undefined) {
-      const evicted = byKey.get(oldest);
-      byKey.delete(oldest);
-      if (evicted) {
-        evicted.width = 0;
-        evicted.height = 0;
-      }
-    }
+    if (oldest !== undefined) { const old = byKey.get(oldest); byKey.delete(oldest); if (old) { old.width = 0; old.height = 0; } }
   }
-  byKey.set(key, canvas);
-  return canvas;
+  byKey.set(key, resultCanvas);
+  return resultCanvas;
 }
 
 export interface IconPlateLayerConfig {
@@ -1936,7 +1955,12 @@ export function drawIconOverlayLayer(
     drawH,
     highQuality
   );
-  ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+  const stickerPadX = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nw : 0;
+  const stickerPadY = settings.overlayStyle === 'sticker' ? 0.075 * Math.min(nw, nh) / nh : 0;
+  const renderedW = drawW * (1 + stickerPadX * 2);
+  const renderedH = drawH * (1 + stickerPadY * 2);
+  if (settings.overlayStyle === 'sticker') { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
+  ctx.drawImage(source, -renderedW / 2, -renderedH / 2, renderedW, renderedH);
   ctx.restore();
 }
 

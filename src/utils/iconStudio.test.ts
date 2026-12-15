@@ -85,6 +85,7 @@ test('Icon object style selector includes the dedicated liquid-glass material', 
       { id: 'clay', label: 'Глина' },
       { id: 'bevel', label: 'Рельеф' },
       { id: 'liquidGlass', label: 'Жидкое стекло' },
+      { id: 'sticker', label: 'Объёмный стикер' },
     ]
   );
 });
@@ -115,6 +116,23 @@ test('Liquid Glass object material adds reflections without changing the cutout 
     if (result[i] !== source[i] || result[i + 1] !== source[i + 1] || result[i + 2] !== source[i + 2]) colorChanged = true;
   }
   assert.equal(colorChanged, true, 'Liquid Glass must add visible material shading and reflections');
+});
+
+test('Sticker relief preserves cutout alpha while adding a raised surface treatment', () => {
+  const width = 36, height = 30;
+  const source = new Uint8ClampedArray(width * height * 4);
+  for (let y = 3; y < 27; y++) for (let x = 7; x < 29; x++) {
+    const p = (y * width + x) * 4;
+    source[p] = 224; source[p + 1] = 28; source[p + 2] = 32; source[p + 3] = 255;
+  }
+  const result = applyOverlayRelief(source, width, height, { style: 'sticker', depth: 78, gloss: 72, lightAngle: 315 });
+  assert.equal(result.length, source.length);
+  let changed = false;
+  for (let i = 0; i < source.length; i += 4) {
+    assert.equal(result[i + 3], source[i + 3]);
+    if (result[i] !== source[i] || result[i + 1] !== source[i + 1] || result[i + 2] !== source[i + 2]) changed = true;
+  }
+  assert.equal(changed, true);
 });
 
 test('Icon solid fill color and depth use the same path for Samsung as for every mask', () => {
