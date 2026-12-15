@@ -13,6 +13,7 @@ import type {
   IconOverlayBlend,
   IconOverlayFit,
   IconOverlayStyle,
+  IconLayerTintMode,
   IconPlateFillMode,
   IconPlateGradientType,
   IconPlateMaterial,
@@ -65,7 +66,8 @@ const VALID_PLATE_FILL_MODES = new Set<IconPlateFillMode>(['solid', 'gradient'])
 const VALID_PLATE_GRADIENT_TYPES = new Set<IconPlateGradientType>(['linear', 'radial']);
 const VALID_PLATE_MATERIALS = new Set<IconPlateMaterial>(['matte', 'glossy', 'volume', 'glass', 'metallic', 'neon']);
 const VALID_FITS = new Set<IconOverlayFit>(['auto', 'contain', 'compact', 'cover', 'stretch', 'manual']);
-const VALID_STYLES = new Set<IconOverlayStyle>(['none', 'bevel', 'enamel', 'clay', 'glass', 'neon', 'acrylic', 'acrylicGlass', 'lens', 'liquidGlass', 'sticker']);
+const VALID_STYLES = new Set<IconOverlayStyle>(['none', 'bevel', 'enamel', 'clay', 'glass', 'neon', 'acrylic', 'acrylicGlass', 'lens', 'liquidGlass', 'sticker', 'chrome', 'gel']);
+const VALID_TINT_MODES = new Set<IconLayerTintMode>(['solid', 'gradient']);
 const VALID_BLENDS = new Set<IconOverlayBlend>(['source-over', 'screen', 'multiply', 'overlay']);
 const VALID_BACKDROPS = new Set<StageBackdrop>(['checker', 'dark', 'light']);
 const VALID_GRADIENT_STYLES = new Set<LiveGradientStyleId>(LIVE_GRADIENT_PRESETS.map((p) => p.id));
@@ -223,6 +225,14 @@ export function createDefaultRasterLayer(
     shadow: sanitizeNumber(overrides?.shadow, 0, 100, d.overlayShadow),
     tintEnabled: overrides?.tintEnabled ?? d.overlayTintEnabled,
     tintColor: sanitizeHex(overrides?.tintColor, d.overlayTintColor),
+    tintMode: VALID_TINT_MODES.has(overrides?.tintMode as IconLayerTintMode) ? (overrides!.tintMode as IconLayerTintMode) : 'solid',
+    gradientFrom: sanitizeHex(overrides?.gradientFrom, '#ff6177'),
+    gradientMid: sanitizeHex(overrides?.gradientMid, '#9b73e8'),
+    gradientTo: sanitizeHex(overrides?.gradientTo, '#318cff'),
+    gradientAngle: sanitizeNumber(overrides?.gradientAngle, 0, 360, 90),
+    rimColor: sanitizeHex(overrides?.rimColor, '#ffffff'),
+    rimWidth: sanitizeNumber(overrides?.rimWidth, 10, 100, 58),
+    shadowColor: sanitizeHex(overrides?.shadowColor, '#28354b'),
     blend: VALID_BLENDS.has(overrides?.blend as IconOverlayBlend)
       ? (overrides!.blend as IconOverlayBlend)
       : d.overlayBlend,
@@ -257,6 +267,14 @@ export function sanitizeIconLayer(raw: unknown, index = 0): IconLayer | null {
     shadow: sanitizeNumber(obj.shadow, 0, 100, d.overlayShadow),
     tintEnabled: typeof obj.tintEnabled === 'boolean' ? obj.tintEnabled : d.overlayTintEnabled,
     tintColor: sanitizeHex(obj.tintColor, d.overlayTintColor),
+    tintMode: VALID_TINT_MODES.has(obj.tintMode as IconLayerTintMode) ? (obj.tintMode as IconLayerTintMode) : 'solid',
+    gradientFrom: sanitizeHex(obj.gradientFrom, '#ff6177'),
+    gradientMid: sanitizeHex(obj.gradientMid, '#9b73e8'),
+    gradientTo: sanitizeHex(obj.gradientTo, '#318cff'),
+    gradientAngle: sanitizeNumber(obj.gradientAngle, 0, 360, 90),
+    rimColor: sanitizeHex(obj.rimColor, '#ffffff'),
+    rimWidth: sanitizeNumber(obj.rimWidth, 10, 100, 58),
+    shadowColor: sanitizeHex(obj.shadowColor, '#28354b'),
     blend: VALID_BLENDS.has(obj.blend as IconOverlayBlend)
       ? (obj.blend as IconOverlayBlend)
       : d.overlayBlend,
