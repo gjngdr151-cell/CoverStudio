@@ -2255,7 +2255,7 @@ export function drawIconOverlayLayer(
   const stickerRaster = settings.overlayStyle === 'sticker'
     ? resolveOverlayRasterSize(nw, nh, drawW, drawH, highQuality)
     : null;
-  const stickerRimWidth = clamp(settings.overlayRimWidth / 100, 0.1, 1);
+  const stickerRimWidth = clamp((settings.overlayRimWidth ?? 58) / 100, 0.1, 1);
   const stickerOuterRadius = stickerRaster
     ? Math.max(2, Math.min(stickerRaster.width, stickerRaster.height) * (0.008 + stickerRimWidth * 0.064))
     : 0;
