@@ -1241,21 +1241,58 @@ function createDilatedSilhouette(
   sourceMask: HTMLCanvasElement,
   width: number,
   height: number,
-  x: number,
-  y: number,
-  radius: number,
-  samples: number
+  radius: number
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  ctx.clearRect(0, 0, width, height);
-  for (let i = 0; i < samples; i++) {
-    const angle = (i / samples) * Math.PI * 2;
-    ctx.drawImage(sourceMask, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+  const sourceCtx = sourceMask.getContext('2d', { willReadFrequently: true });
+  const targetCtx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!sourceCtx || !targetCtx) return canvas;
+
+  const image = sourceCtx.getImageData(0, 0, width, height);
+  const total = width * height;
+  const grid = new Float32Array(total);
+  const alpha = image.data;
+
+  // Exact Euclidean distance transform on the alpha silhouette. Unlike
+  // drawing many offset copies, this gives a smooth circular dilation without
+  // scallops around tight curves or corners.
+  for (let i = 0; i < total; i++) {
+    grid[i] = alpha[i * 4 + 3] >= 128 ? 0 : 1e12;
   }
+
+  const maxDim = Math.max(width, height);
+  const f = new Float32Array(maxDim);
+  const d = new Float32Array(maxDim);
+  const v = new Int32Array(maxDim);
+  const z = new Float32Array(maxDim + 1);
+
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) f[x] = grid[row + x];
+    edt1D(f, width, d, v, z);
+    for (let x = 0; x < width; x++) grid[row + x] = d[x];
+  }
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
+    edt1D(f, height, d, v, z);
+    for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+  }
+
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    const original = alpha[p + 3] / 255;
+    const distance = Math.sqrt(grid[i]);
+    const coverage = clamp(radius + 0.5 - distance, 0, 1);
+    const smoothCoverage = coverage * coverage * (3 - 2 * coverage);
+    const expandedAlpha = Math.max(original, smoothCoverage);
+    alpha[p] = 255;
+    alpha[p + 1] = 255;
+    alpha[p + 2] = 255;
+    alpha[p + 3] = byteClamp(expandedAlpha * 255);
+  }
+  targetCtx.putImageData(image, 0, 0);
   return canvas;
 }
 
@@ -1408,10 +1445,9 @@ function resolveProcessedOverlay(
 
     // Nested dilations produce a two-part sticker bevel: cool-grey outer rim
     // and a wider white face. The source antialiasing is retained at the core.
-    const samples = highQuality ? 40 : 28;
-    const outerMask = createDilatedSilhouette(alphaMask, outW, outH, 0, 0, outerRadius, samples);
+    const outerMask = createDilatedSilhouette(alphaMask, outW, outH, outerRadius);
     const innerRadius = outerRadius * 0.52;
-    const innerMask = createDilatedSilhouette(alphaMask, outW, outH, 0, 0, innerRadius, samples);
+    const innerMask = createDilatedSilhouette(alphaMask, outW, outH, innerRadius);
     const outerBand = createGradientRingBand(
       outerMask, innerMask, outW, outH, settings.overlayStyleLight,
       [[0, '#f4f6f9'], [0.35, '#aeb8c5'], [0.62, '#edf0f4'], [1, '#aeb8c5']]
