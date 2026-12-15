@@ -1356,7 +1356,7 @@ function resolveProcessedOverlay(
   const outerRadius = isSticker ? Math.max(2, Math.min(rw, rh) * (0.022 + depthNorm * 0.028)) : 0;
   const shadowBlur = isSticker ? Math.max(1.2, Math.min(rw, rh) * (0.006 + shadowNorm * 0.018)) : 0;
   const shadowOffsetY = isSticker ? Math.max(0.8, Math.min(rw, rh) * (0.004 + shadowNorm * 0.014)) : 0;
-  const rimPad = isSticker ? Math.max(6, Math.ceil(outerRadius + shadowBlur * 2.25 + shadowOffsetY + 2)) : 0;
+  const rimPad = isSticker ? Math.max(6, Math.ceil(outerRadius + shadowBlur * 3.25 + shadowOffsetY + 2)) : 0;
 
   const key = [
     settings.overlayStyle,
@@ -1429,18 +1429,36 @@ function resolveProcessedOverlay(
     shadowLayer.height = outH;
     const shadowCtx = shadowLayer.getContext('2d');
     if (shadowCtx && settings.overlayShadow > 0) {
-      shadowCtx.shadowColor = `rgba(18, 24, 34, ${(0.08 + shadowNorm * 0.28).toFixed(3)})`;
-      shadowCtx.shadowBlur = shadowBlur;
-      shadowCtx.shadowOffsetX = 0;
-      shadowCtx.shadowOffsetY = shadowOffsetY;
-      shadowCtx.drawImage(alphaMask, 0, 0);
-      shadowCtx.shadowColor = 'rgba(0,0,0,0)';
-      shadowCtx.shadowBlur = 0;
-      shadowCtx.shadowOffsetX = 0;
-      shadowCtx.shadowOffsetY = 0;
-      shadowCtx.globalCompositeOperation = 'destination-out';
-      shadowCtx.drawImage(alphaMask, 0, 0);
-      resultCtx.drawImage(shadowLayer, 0, 0);
+      // Use a binary source for shadow extraction. Removing the exact same
+      // source leaves only the external blur, including at antialiased edges.
+      const shadowMask = document.createElement('canvas');
+      shadowMask.width = outW;
+      shadowMask.height = outH;
+      const shadowMaskCtx = shadowMask.getContext('2d', { willReadFrequently: true });
+      if (shadowMaskCtx) {
+        shadowMaskCtx.drawImage(alphaMask, 0, 0);
+        const shadowPixels = shadowMaskCtx.getImageData(0, 0, outW, outH);
+        for (let i = 0; i < shadowPixels.data.length; i += 4) {
+          const covered = shadowPixels.data[i + 3] >= 128 ? 255 : 0;
+          shadowPixels.data[i] = 255;
+          shadowPixels.data[i + 1] = 255;
+          shadowPixels.data[i + 2] = 255;
+          shadowPixels.data[i + 3] = covered;
+        }
+        shadowMaskCtx.putImageData(shadowPixels, 0, 0);
+        shadowCtx.shadowColor = `rgba(18, 24, 34, ${(0.08 + shadowNorm * 0.28).toFixed(3)})`;
+        shadowCtx.shadowBlur = shadowBlur;
+        shadowCtx.shadowOffsetX = 0;
+        shadowCtx.shadowOffsetY = shadowOffsetY;
+        shadowCtx.drawImage(shadowMask, 0, 0);
+        shadowCtx.shadowColor = 'rgba(0,0,0,0)';
+        shadowCtx.shadowBlur = 0;
+        shadowCtx.shadowOffsetX = 0;
+        shadowCtx.shadowOffsetY = 0;
+        shadowCtx.globalCompositeOperation = 'destination-out';
+        shadowCtx.drawImage(shadowMask, 0, 0);
+        resultCtx.drawImage(shadowLayer, 0, 0);
+      }
     }
 
     // Nested dilations produce a two-part sticker bevel: cool-grey outer rim
@@ -2149,7 +2167,7 @@ export function drawIconOverlayLayer(
     ? Math.max(0.8, Math.min(stickerRaster.width, stickerRaster.height) * (0.004 + stickerShadowNorm * 0.014))
     : 0;
   const stickerRimPad = stickerRaster
-    ? Math.max(6, Math.ceil(stickerOuterRadius + stickerShadowBlur * 2.25 + stickerShadowOffset + 2))
+    ? Math.max(6, Math.ceil(stickerOuterRadius + stickerShadowBlur * 3.25 + stickerShadowOffset + 2))
     : 0;
   const renderedW = stickerRaster
     ? drawW * (stickerRaster.width + stickerRimPad * 2) / stickerRaster.width
