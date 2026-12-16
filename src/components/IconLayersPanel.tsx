@@ -597,7 +597,7 @@ export function IconLayersPanel({
               id="icon-ov-alpha"
               label="Прозрачность"
               value={activeLayer.opacity}
-              min={10}
+              min={0}
               max={100}
               unit="%"
               onDraft={(v) => onDraftLayerPatch(activeLayer.id, { opacity: v })}
