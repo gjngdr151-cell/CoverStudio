@@ -944,7 +944,7 @@ test('Stage 1: MagicOS 8 removed from Icon Studio options and legacy values norm
     ['squircle', 'ios', 'ios27', 'circle', 'square', 'samsung', 'oneuiClassic']
   );
 
-  assert.deepEqual(ICON_EDITOR_SHAPE_OPTIONS.map((o) => o.id), ['ios', 'ios27', 'circle', 'square', 'oneuiClassic']);
+  assert.deepEqual(ICON_EDITOR_SHAPE_OPTIONS.map((o) => o.id), ['squircle', 'ios', 'ios27', 'circle', 'square', 'samsung', 'oneuiClassic']);
 
   assert.ok(!ICON_PLATE_SHAPE_OPTIONS.some((o) => o.id === 'magicos' || /MagicOS/i.test(o.label)));
   assert.deepEqual(
