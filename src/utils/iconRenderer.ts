@@ -1935,7 +1935,7 @@ export function drawIconPlateLayer(
   ctx.restore();
 }
 
-export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth'> & {
+export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth' | 'outlineColor'> & {
   bgMode: IconSettings['bgMode'] | 'glass';
   overlayTintMode?: IconLayerTintMode;
   overlayGradientFrom?: string;
