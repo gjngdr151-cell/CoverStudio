@@ -173,6 +173,7 @@ export function IconLayersPanel({
   }, [activeLayer?.id, activeLayer?.name]);
 
   const canAddMore = layers.length < maxLayers;
+  const canCutout = canAddMore || Boolean(activeLayer && !activeLayer.locked && activeLayer.assetId);
 
   return (
     <div className="space-y-4">
@@ -190,7 +191,7 @@ export function IconLayersPanel({
           </button>
           <button
             type="button"
-            disabled={!canAddMore}
+            disabled={!canCutout}
             onClick={onCutoutClick}
             className={`min-h-[44px] ${BTN_SECONDARY}`}
           >
