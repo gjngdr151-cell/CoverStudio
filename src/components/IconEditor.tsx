@@ -845,11 +845,14 @@ export function IconEditor({
       });
 
       try {
-        if (mode.mode === 'replace' && targetLayer) {
-          const fit = targetLayer.fit === 'manual' ? 'auto' : targetLayer.fit;
+        if (mode.mode === 'replace') {
+          const latestTarget = docRef.current.layers.find((layer) => layer.id === mode.layerId) ?? null;
+          if (!latestTarget) throw new Error('Слой, который нужно заменить, больше не существует');
+          if (latestTarget.locked) throw new Error('Сначала разблокируйте слой');
+          const fit = latestTarget.fit === 'manual' ? 'auto' : latestTarget.fit;
           const computed = computeIconFitFromImage(img, docRef.current.base.shape, fit);
           commitDocument((prev) =>
-            updateIconLayer(prev, targetLayer.id, {
+            updateIconLayer(prev, latestTarget.id, {
               assetId: asset.id,
               sourceName: fileName,
               fit,
