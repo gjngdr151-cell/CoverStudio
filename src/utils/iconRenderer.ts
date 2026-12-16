@@ -2368,6 +2368,56 @@ export function renderIconCanvas(params: {
     typeof ctx.fill === 'function' &&
     typeof ctx.rect === 'function';
 
+  // Draw every layer in its actual z-order. Clipping is applied per layer,
+  // instead of drawing all clipped layers first and all free layers last.
+  const drawLayersInOrder = (
+    targetCtx: CanvasRenderingContext2D,
+    targetFullSize: number,
+    targetPadPx: number,
+    targetInnerSize: number,
+    clipMode: 'shape' | 'plate'
+  ) => {
+    for (const layer of visibleLayers) {
+      const layerImg = resolveLayerImage(layer);
+      if (!layerImg) continue;
+
+      if (layer.clipToMask) {
+        targetCtx.save();
+        if (clipMode === 'plate') {
+          traceIconEffectivePlatePath(targetCtx, targetPadPx, targetInnerSize, settings);
+        } else {
+          traceIconShapePath(
+            targetCtx,
+            settings.shape,
+            targetPadPx,
+            targetPadPx,
+            targetInnerSize,
+            targetInnerSize
+          );
+        }
+        targetCtx.clip();
+        drawIconOverlayLayer(
+          targetCtx,
+          targetFullSize,
+          targetInnerSize,
+          iconLayerToStyleConfig(settings, layer),
+          layerImg,
+          highQuality
+        );
+        targetCtx.restore();
+      } else {
+        drawIconOverlayLayer(
+          targetCtx,
+          targetFullSize,
+          targetInnerSize,
+          iconLayerToStyleConfig(settings, layer),
+          layerImg,
+          highQuality
+        );
+      }
+    }
+  };
+
   if (canSupersample) {
     const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
@@ -2693,22 +2743,6 @@ export function renderIconDocumentCanvas(params: {
       workCtx.drawImage(bgCanvas, ssPad, ssPad, ssInner, ssInner);
       workCtx.globalAlpha = 1;
 
-      const drawClippedLayers = () => {
-        for (const layer of visibleLayers) {
-          if (!layer.clipToMask) continue;
-          const layerImg = resolveLayerImage(layer);
-          if (!layerImg) continue;
-          drawIconOverlayLayer(
-            workCtx,
-            ssFull,
-            ssInner,
-            iconLayerToStyleConfig(settings, layer),
-            layerImg,
-            highQuality
-          );
-        }
-      };
-
       if (clipPlateToOuterShape) {
         if (settings.plateEnabled && settings.plateMode === 'frame') {
           workCtx.save();
@@ -2717,7 +2751,6 @@ export function renderIconDocumentCanvas(params: {
           workCtx.restore();
         }
         drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
-        drawClippedLayers();
         applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
       } else if (settings.bgMode === 'plate') {
         const plateBounds = computePlateTargetBounds(ssPad, ssInner, settings);
@@ -2731,7 +2764,6 @@ export function renderIconDocumentCanvas(params: {
           () => traceIconEffectivePlatePath(workCtx, ssPad, ssInner, settings),
           plateBounds
         );
-        drawClippedLayers();
         applySinglePassShapeMask(
           workCtx,
           maskCanvas,
@@ -2751,26 +2783,16 @@ export function renderIconDocumentCanvas(params: {
         drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
         workCtx.restore();
 
-        workCtx.save();
-        traceIconShapePath(workCtx, settings.shape, ssPad, ssPad, ssInner, ssInner);
-        workCtx.clip();
-        drawClippedLayers();
-        workCtx.restore();
+
       }
 
-      for (const layer of visibleLayers) {
-        if (layer.clipToMask) continue;
-        const layerImg = resolveLayerImage(layer);
-        if (!layerImg) continue;
-        drawIconOverlayLayer(
-          workCtx,
-          ssFull,
-          ssInner,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-      }
+      drawLayersInOrder(
+        workCtx,
+        ssFull,
+        ssPad,
+        ssInner,
+        !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
+      );
 
       ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
       ctx.imageSmoothingEnabled = true;
@@ -2807,22 +2829,6 @@ export function renderIconDocumentCanvas(params: {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    const drawClippedLayers = () => {
-      for (const layer of visibleLayers) {
-        if (!layer.clipToMask) continue;
-        const layerImg = resolveLayerImage(layer);
-        if (!layerImg) continue;
-        drawIconOverlayLayer(
-          ctx,
-          fullSize,
-          innerSize,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-      }
-    };
-
     if (clipPlateToOuterShape) {
       ctx.save();
       traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
@@ -2837,7 +2843,6 @@ export function renderIconDocumentCanvas(params: {
         ctx.restore();
       }
       drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
-      drawClippedLayers();
       ctx.restore();
     } else if (settings.bgMode === 'plate') {
       const plateBounds = computePlateTargetBounds(padPx, innerSize, settings);
@@ -2857,7 +2862,6 @@ export function renderIconDocumentCanvas(params: {
         () => traceIconEffectivePlatePath(ctx, padPx, innerSize, settings),
         plateBounds
       );
-      drawClippedLayers();
       ctx.restore();
     } else {
       ctx.save();
@@ -2877,23 +2881,16 @@ export function renderIconDocumentCanvas(params: {
       ctx.save();
       traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
       ctx.clip();
-      drawClippedLayers();
       ctx.restore();
     }
 
-    for (const layer of visibleLayers) {
-      if (layer.clipToMask) continue;
-      const layerImg = resolveLayerImage(layer);
-      if (!layerImg) continue;
-      drawIconOverlayLayer(
-        ctx,
-        fullSize,
-        innerSize,
-        iconLayerToStyleConfig(settings, layer),
-        layerImg,
-        highQuality
-      );
-    }
+    drawLayersInOrder(
+      ctx,
+      fullSize,
+      padPx,
+      innerSize,
+      !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
+    );
     drawIconOutline(ctx, fullSize, padPx, innerSize, settings);
   } finally {
     bgCanvas.width = 0;
