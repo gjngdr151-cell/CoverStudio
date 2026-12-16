@@ -19,6 +19,7 @@ import {
   applyBrushStroke,
   defringeEdges,
   findAlphaBounds,
+  getCutoutBrushRadius,
   invertMask,
   smoothCutoutAlphaEdges,
 } from '../utils/cutout';
@@ -367,7 +368,7 @@ export function CutoutModal({
     pushUndo();
     setLiveMode(null);
     e.currentTarget.setPointerCapture(e.pointerId);
-    const radius = Math.max(2, (brushSize / 400) * Math.max(w, h));
+    const radius = getCutoutBrushRadius(brushSize);
     applyBrushStroke(orig, mask, w, h, cx, cy, cx, cy, radius, tool);
     strokeRef.current = { active: true, pointerId: e.pointerId, lastX: cx, lastY: cy };
     renderPreview();
@@ -382,7 +383,7 @@ export function CutoutModal({
     if (!orig || !mask || !w || !h || tool === 'wand') return;
 
     const [cx, cy] = getCanvasPoint(e);
-    const radius = Math.max(2, (brushSize / 400) * Math.max(w, h));
+    const radius = getCutoutBrushRadius(brushSize);
     applyBrushStroke(orig, mask, w, h, st.lastX, st.lastY, cx, cy, radius, tool);
     st.lastX = cx;
     st.lastY = cy;
