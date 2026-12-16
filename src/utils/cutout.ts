@@ -487,6 +487,15 @@ export function invertMask(rgba: Uint8ClampedArray, mask: Uint8ClampedArray): Ui
   return out;
 }
 
+/**
+ * Convert the brush diameter shown in the UI into a radius in working-image
+ * pixels. The cutout canvas is capped at 2048 px, so this remains predictable
+ * on both small and large source images.
+ */
+export function getCutoutBrushRadius(sizePx: number): number {
+  return Math.max(1, clamp(sizePx, 1, 256) / 2);
+}
+
 export function applyBrushStroke(
   rgba: Uint8ClampedArray,
   mask: Uint8ClampedArray,
@@ -601,17 +610,29 @@ export function smoothCutoutAlphaEdges(
     for (let x = 1; x < w - 1; x++) {
       const idx = y * w + x;
       const alpha = sourceAlpha[idx];
-      if (alpha === 0 || alpha === 255) continue;
+      // Only soften pixels belonging to the object. Including fully opaque
+      // boundary pixels removes stair-steps even when the mask has no feather;
+      // leaving zero-alpha pixels untouched avoids revealing RGB from the old
+      // background outside the silhouette.
+      if (alpha === 0) continue;
 
       let weighted = 0;
       let weightTotal = 0;
+      let minNeighbor = 255;
+      let maxNeighbor = 0;
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
+          const neighbor = sourceAlpha[idx + oy * w + ox];
           const weight = ox === 0 && oy === 0 ? 4 : ox === 0 || oy === 0 ? 2 : 1;
-          weighted += sourceAlpha[idx + oy * w + ox] * weight;
+          weighted += neighbor * weight;
           weightTotal += weight;
+          if (neighbor < minNeighbor) minNeighbor = neighbor;
+          if (neighbor > maxNeighbor) maxNeighbor = neighbor;
         }
       }
+      // Skip flat opaque regions; process both partially transparent pixels
+      // and opaque pixels that border transparent/partially transparent areas.
+      if (minNeighbor === maxNeighbor) continue;
       const softened = weighted / weightTotal;
       out[idx * 4 + 3] = Math.round(alpha * (1 - strength) + softened * strength);
     }
