@@ -1533,6 +1533,15 @@ export function IconEditor({
               onDraft={(v) => draftBaseSettings({ outlineWidth: v })}
               onCommitDraft={commitCurrentDraft}
             />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--cs-text-muted)]">Цвет обводки</span>
+              <ColorField
+                value={settings.outlineColor}
+                onChange={(value) => commitBaseSettings({ outlineColor: value })}
+                ariaLabel="Цвет внешней обводки иконки"
+                className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+              />
+            </div>
           </div>
 
           <IconShapeSelector
