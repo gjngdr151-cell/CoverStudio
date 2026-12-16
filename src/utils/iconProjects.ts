@@ -1214,7 +1214,11 @@ export async function serializeIconProjectToJson(
     assets[id] = exported;
   }
   const payload = buildIconProjectExportPayload(project, assets);
-  return JSON.stringify(payload, null, 2);
+  const jsonText = JSON.stringify(payload, null, 2);
+  if (new TextEncoder().encode(jsonText).byteLength > MAX_ICON_PROJECT_JSON_BYTES) {
+    throw new Error('Проект слишком велик для JSON-экспорта (максимум 50 МБ). Уменьшите исходные изображения или число слоёв.');
+  }
+  return jsonText;
 }
 
 export function validateIconProjectImportJson(rawText: string): {
@@ -1225,7 +1229,7 @@ export function validateIconProjectImportJson(rawText: string): {
   if (typeof rawText !== 'string' || !rawText.trim()) {
     throw new Error('Файл проекта пуст');
   }
-  if (rawText.length > MAX_ICON_PROJECT_JSON_BYTES) {
+  if (new TextEncoder().encode(rawText).byteLength > MAX_ICON_PROJECT_JSON_BYTES) {
     throw new Error('Файл проекта превышает допустимый размер 50 МБ');
   }
 
