@@ -162,6 +162,7 @@ export const DEFAULT_ICON_SETTINGS: IconSettings = {
   customPlateUrl: null,
   rimGloss: 0,
   outlineWidth: 0,
+  outlineColor: '#ffffff',
   showLiquidGlass: false,
   glassEdge: 42,
   glassWave: 18,
@@ -204,10 +205,8 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
 
-// Only the Icon Editor's Form tab hides these two choices; shared geometry options remain available to Dock Bar.
-export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
-  (option) => option.id !== 'squircle' && option.id !== 'samsung'
-);
+// The icon editor exposes the complete shared geometry set; every shape uses the same layer, mask and export pipeline.
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS;
 
 export interface IconSurfaceRect {
   fullSize: number;
@@ -1251,7 +1250,37 @@ export function getIconShapeClipPath(shape: IconShape): string {
 let tintCanvas: HTMLCanvasElement | null = null;
 let tintCtx: CanvasRenderingContext2D | null = null;
 
-function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h: number): HTMLCanvasElement | null {
+function applyOverlayTint(
+  targetCtx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  settings: IconLayerStyleConfig
+): void {
+  targetCtx.globalCompositeOperation = 'source-in';
+  if (settings.overlayTintMode === 'gradient') {
+    const angle = (((settings.overlayGradientAngle ?? 90) - 90) * Math.PI) / 180;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const span = Math.hypot(width, height) * 0.55;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const fill = targetCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
+    fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
+    fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
+    fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
+    targetCtx.fillStyle = fill;
+  } else {
+    targetCtx.fillStyle = settings.overlayTintColor;
+  }
+  targetCtx.fillRect(0, 0, width, height);
+}
+
+function tintOverlayImage(
+  img: HTMLImageElement,
+  settings: IconLayerStyleConfig,
+  w: number,
+  h: number
+): HTMLCanvasElement | null {
   const tw = clamp(Math.ceil(w), 1, 1024);
   const th = clamp(Math.ceil(h), 1, 1024);
   if (!tintCanvas) {
@@ -1268,9 +1297,7 @@ function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h:
   tintCtx.imageSmoothingEnabled = true;
   tintCtx.imageSmoothingQuality = 'high';
   tintCtx.drawImage(img, 0, 0, tw, th);
-  tintCtx.globalCompositeOperation = 'source-in';
-  tintCtx.fillStyle = hexColor;
-  tintCtx.fillRect(0, 0, tw, th);
+  applyOverlayTint(tintCtx, tw, th, settings);
   tintCtx.restore();
   return tintCanvas;
 }
@@ -1410,7 +1437,7 @@ function resolveProcessedOverlay(
 ): HTMLImageElement | HTMLCanvasElement {
   if (!settings.overlayStyle || settings.overlayStyle === 'none') {
     if (settings.overlayTintEnabled) {
-      return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
+      return tintOverlayImage(img, settings, targetW * 1.5, targetH * 1.5) || img;
     }
     return img;
   }
@@ -1464,25 +1491,7 @@ function resolveProcessedOverlay(
   sourceCtx.imageSmoothingEnabled = true;
   sourceCtx.imageSmoothingQuality = 'high';
   sourceCtx.drawImage(img, 0, 0, rw, rh);
-  if (settings.overlayTintEnabled) {
-    sourceCtx.globalCompositeOperation = 'source-in';
-    if (settings.overlayTintMode === 'gradient') {
-      const angle = (((settings.overlayGradientAngle ?? 90) - 90) * Math.PI) / 180;
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      const span = Math.hypot(rw, rh) * 0.55;
-      const cx = rw * 0.5;
-      const cy = rh * 0.5;
-      const fill = sourceCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
-      fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
-      fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
-      fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
-      sourceCtx.fillStyle = fill;
-    } else {
-      sourceCtx.fillStyle = settings.overlayTintColor;
-    }
-    sourceCtx.fillRect(0, 0, rw, rh);
-  }
+  if (settings.overlayTintEnabled) applyOverlayTint(sourceCtx, rw, rh, settings);
 
   const pixels = sourceCtx.getImageData(0, 0, rw, rh);
   const shaded = applyOverlayRelief(pixels.data, rw, rh, {
@@ -1926,7 +1935,7 @@ export function drawIconPlateLayer(
   ctx.restore();
 }
 
-export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth'> & {
+export type IconLayerStyleConfig = Omit<IconSettings, 'name' | 'size' | 'stageBackdrop' | 'bgMode' | 'outlineWidth' | 'outlineColor'> & {
   bgMode: IconSettings['bgMode'] | 'glass';
   overlayTintMode?: IconLayerTintMode;
   overlayGradientFrom?: string;
@@ -2206,7 +2215,7 @@ export function drawIconOverlayLayer(
   const cy = fullSize / 2 + (settings.overlayY / 100) * (innerSize * 0.5);
 
   ctx.save();
-  ctx.globalAlpha = clamp(settings.overlayOpacity / 100, 0.05, 1);
+  ctx.globalAlpha = clamp(settings.overlayOpacity / 100, 0, 1);
   ctx.globalCompositeOperation = settings.overlayBlend;
   ctx.translate(cx, cy);
   if (settings.overlayRotation !== 0) {
@@ -2214,36 +2223,32 @@ export function drawIconOverlayLayer(
   }
   if (settings.overlayShadow > 0) {
     const sh = settings.overlayShadow / 100;
-    ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.52 * sh);
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
   }
   if (settings.overlayStyle === 'lens') {
-    // The lens style always floats slightly above the canvas, even when the
-    // generic layer shadow slider is set to zero.
-    const lift = Math.max(0.32, settings.overlayShadow / 100);
-    ctx.shadowColor = `rgba(0, 0, 0, ${(0.38 * lift).toFixed(3)})`;
-    ctx.shadowBlur = Math.max(2, Math.min(drawW, drawH) * 0.038 * lift);
+    const lift = clamp(settings.overlayShadow / 100, 0, 1);
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.38 * lift);
+    ctx.shadowBlur = lift > 0 ? Math.max(2, Math.min(drawW, drawH) * 0.038 * lift) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
+    ctx.shadowOffsetY = lift > 0 ? Math.max(2, Math.min(drawW, drawH) * 0.022 * lift) : 0;
   }
   if (settings.overlayStyle === 'liquidGlass') {
     const glassShadow = clamp(settings.overlayShadow / 100, 0, 1);
-    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.08 + glassShadow * 0.16);
-    ctx.shadowBlur = Math.max(1, Math.min(drawW, drawH) * (0.008 + glassShadow * 0.022));
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.24 * glassShadow);
+    ctx.shadowBlur = glassShadow > 0 ? Math.max(1, Math.min(drawW, drawH) * (0.03 * glassShadow)) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * (0.003 + glassShadow * 0.009));
+    ctx.shadowOffsetY = glassShadow > 0 ? Math.max(0.5, Math.min(drawW, drawH) * (0.012 * glassShadow)) : 0;
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
-    const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
-    ctx.shadowColor = settings.overlayStyle === 'acrylicGlass'
-      ? 'rgba(135, 205, 255, 0.34)'
-      : settings.overlayShadow > 0
-        ? 'rgba(125, 205, 255, 0.24)'
-        : 'rgba(145, 220, 255, 0.22)';
-    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, haloBlur);
+    // Surface highlights are handled by the material shader; this is the cast shadow.
+    const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
+    const shadowRadius = Math.min(drawW, drawH) * 0.024 * shadowNorm;
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.34 * shadowNorm);
+    ctx.shadowBlur = shadowNorm > 0 ? Math.max(1, shadowRadius) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
+    ctx.shadowOffsetY = shadowNorm > 0 ? Math.max(0.5, Math.min(drawW, drawH) * 0.01 * shadowNorm) : 0;
   }
   const source = resolveProcessedOverlay(
     overlayImg,
@@ -2334,7 +2339,7 @@ function drawIconOutline(ctx: CanvasRenderingContext2D, fullSize: number, padPx:
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(0.5, (innerSize * 0.0008) * amount);
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.strokeStyle = settings.outlineColor || '#ffffff';
   ctx.stroke();
   ctx.restore();
 }
@@ -2643,6 +2648,33 @@ export function renderIconDocumentCanvas(params: {
     typeof ctx.fill === 'function' &&
     typeof ctx.rect === 'function';
 
+  // Preserve the shared layer order when clipped and free objects are interleaved.
+  const drawLayersInOrder = (
+    targetCtx: CanvasRenderingContext2D,
+    targetFullSize: number,
+    targetPadPx: number,
+    targetInnerSize: number,
+    clipMode: 'shape' | 'plate'
+  ) => {
+    for (const layer of visibleLayers) {
+      const layerImg = resolveLayerImage(layer);
+      if (!layerImg) continue;
+      if (layer.clipToMask) {
+        targetCtx.save();
+        if (clipMode === 'plate') {
+          traceIconEffectivePlatePath(targetCtx, targetPadPx, targetInnerSize, settings);
+        } else {
+          traceIconShapePath(targetCtx, settings.shape, targetPadPx, targetPadPx, targetInnerSize, targetInnerSize);
+        }
+        targetCtx.clip();
+        drawIconOverlayLayer(targetCtx, targetFullSize, targetInnerSize, iconLayerToStyleConfig(settings, layer), layerImg, highQuality);
+        targetCtx.restore();
+      } else {
+        drawIconOverlayLayer(targetCtx, targetFullSize, targetInnerSize, iconLayerToStyleConfig(settings, layer), layerImg, highQuality);
+      }
+    }
+  };
+
   if (canSupersample) {
     const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
@@ -2681,22 +2713,6 @@ export function renderIconDocumentCanvas(params: {
       workCtx.drawImage(bgCanvas, ssPad, ssPad, ssInner, ssInner);
       workCtx.globalAlpha = 1;
 
-      const drawClippedLayers = () => {
-        for (const layer of visibleLayers) {
-          if (!layer.clipToMask) continue;
-          const layerImg = resolveLayerImage(layer);
-          if (!layerImg) continue;
-          drawIconOverlayLayer(
-            workCtx,
-            ssFull,
-            ssInner,
-            iconLayerToStyleConfig(settings, layer),
-            layerImg,
-            highQuality
-          );
-        }
-      };
-
       if (clipPlateToOuterShape) {
         if (settings.plateEnabled && settings.plateMode === 'frame') {
           workCtx.save();
@@ -2705,7 +2721,6 @@ export function renderIconDocumentCanvas(params: {
           workCtx.restore();
         }
         drawIconRimGloss(workCtx, ssFull, ssPad, ssInner, settings.shape, settings.rimGloss);
-        drawClippedLayers();
         applySinglePassShapeMask(workCtx, maskCanvas, maskCtx, ssFull, ssPad, ssInner, settings.shape);
       } else if (settings.bgMode === 'plate') {
         const plateBounds = computePlateTargetBounds(ssPad, ssInner, settings);
@@ -2719,7 +2734,6 @@ export function renderIconDocumentCanvas(params: {
           () => traceIconEffectivePlatePath(workCtx, ssPad, ssInner, settings),
           plateBounds
         );
-        drawClippedLayers();
         applySinglePassShapeMask(
           workCtx,
           maskCanvas,
@@ -2739,26 +2753,13 @@ export function renderIconDocumentCanvas(params: {
         drawIconPlateLayer(workCtx, ssInner, settings, undefined, true);
         workCtx.restore();
 
-        workCtx.save();
-        traceIconShapePath(workCtx, settings.shape, ssPad, ssPad, ssInner, ssInner);
-        workCtx.clip();
-        drawClippedLayers();
-        workCtx.restore();
+
       }
 
-      for (const layer of visibleLayers) {
-        if (layer.clipToMask) continue;
-        const layerImg = resolveLayerImage(layer);
-        if (!layerImg) continue;
-        drawIconOverlayLayer(
-          workCtx,
-          ssFull,
-          ssInner,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-      }
+      drawLayersInOrder(
+        workCtx, ssFull, ssPad, ssInner,
+        !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
+      );
 
       ctx.clearRect(0, 0, baseRect.fullSize, baseRect.fullSize);
       ctx.imageSmoothingEnabled = true;
@@ -2795,22 +2796,6 @@ export function renderIconDocumentCanvas(params: {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    const drawClippedLayers = () => {
-      for (const layer of visibleLayers) {
-        if (!layer.clipToMask) continue;
-        const layerImg = resolveLayerImage(layer);
-        if (!layerImg) continue;
-        drawIconOverlayLayer(
-          ctx,
-          fullSize,
-          innerSize,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-      }
-    };
-
     if (clipPlateToOuterShape) {
       ctx.save();
       traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
@@ -2825,7 +2810,6 @@ export function renderIconDocumentCanvas(params: {
         ctx.restore();
       }
       drawIconRimGloss(ctx, fullSize, padPx, innerSize, settings.shape, settings.rimGloss);
-      drawClippedLayers();
       ctx.restore();
     } else if (settings.bgMode === 'plate') {
       const plateBounds = computePlateTargetBounds(padPx, innerSize, settings);
@@ -2845,7 +2829,6 @@ export function renderIconDocumentCanvas(params: {
         () => traceIconEffectivePlatePath(ctx, padPx, innerSize, settings),
         plateBounds
       );
-      drawClippedLayers();
       ctx.restore();
     } else {
       ctx.save();
@@ -2865,23 +2848,13 @@ export function renderIconDocumentCanvas(params: {
       ctx.save();
       traceIconShapePath(ctx, settings.shape, padPx, padPx, innerSize, innerSize);
       ctx.clip();
-      drawClippedLayers();
       ctx.restore();
     }
 
-    for (const layer of visibleLayers) {
-      if (layer.clipToMask) continue;
-      const layerImg = resolveLayerImage(layer);
-      if (!layerImg) continue;
-      drawIconOverlayLayer(
-        ctx,
-        fullSize,
-        innerSize,
-        iconLayerToStyleConfig(settings, layer),
-        layerImg,
-        highQuality
-      );
-    }
+    drawLayersInOrder(
+      ctx, fullSize, padPx, innerSize,
+      !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
+    );
     drawIconOutline(ctx, fullSize, padPx, innerSize, settings);
   } finally {
     bgCanvas.width = 0;

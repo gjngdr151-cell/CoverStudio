@@ -705,17 +705,35 @@ export function IconEditor({
       file: File,
       target: 'add-layer' | 'replace-layer' | 'cutout' | 'bg'
     ) => {
+      let temporaryAssetId: string | null = null;
       try {
+        const initialDoc = docRef.current;
+        const initialActiveLayer = initialDoc.layers.find((layer) => layer.id === initialDoc.activeLayerId) ?? null;
+
+        // Reject impossible layer operations before decoding/registering a large file.
+        if (target === 'add-layer' && initialDoc.layers.length >= MAX_ICON_LAYERS) {
+          onToast(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`, 'error');
+          return;
+        }
+        if (target === 'replace-layer' && (!initialActiveLayer || initialActiveLayer.locked)) {
+          onToast(initialActiveLayer ? 'Сначала разблокируйте слой' : 'Выберите слой для замены', 'error');
+          return;
+        }
+
         const asset = await registry.registerFile(file, { retain: false });
+        temporaryAssetId = asset.id;
         const img = registry.getImage(asset.id);
 
         if (target === 'cutout') {
-          if (img) {
-            cutoutModeRef.current = { mode: 'add' };
-            setCutoutImg(img);
-            setCutoutName(file.name);
-            setCutoutOpen(true);
-          }
+          if (!img) throw new Error('Не удалось открыть изображение для вырезания');
+          cutoutModeRef.current = { mode: 'add' };
+          setCutoutImg(img);
+          setCutoutName(file.name);
+          setCutoutOpen(true);
+          // The modal owns the decoded HTMLImageElement only; the temporary
+          // registry entry is not a document asset and must not remain retained.
+          registry.release(asset.id);
+          temporaryAssetId = null;
           return;
         }
 
@@ -727,18 +745,23 @@ export function IconEditor({
             base: { ...prev.base, bgMode: 'photo' },
             updatedAt: Date.now(),
           }));
+          temporaryAssetId = null;
           bumpAssets();
           onToast('Фоновое изображение загружено', 'success');
           return;
         }
 
-        if (target === 'replace-layer' && activeLayer && !activeLayer.locked) {
-          const fit = activeLayer.fit === 'manual' ? 'auto' : activeLayer.fit;
+        if (target === 'replace-layer') {
+          const targetLayer = docRef.current.layers.find((layer) => layer.id === docRef.current.activeLayerId);
+          if (!targetLayer || targetLayer.locked) {
+            throw new Error(targetLayer ? 'Сначала разблокируйте слой' : 'Слой для замены больше не выбран');
+          }
+          const fit = targetLayer.fit === 'manual' ? 'auto' : targetLayer.fit;
           const computed = img
             ? computeIconFitFromImage(img, docRef.current.base.shape, fit)
-            : { overlayScale: activeLayer.scale, overlayX: 0, overlayY: 0 };
+            : { overlayScale: targetLayer.scale, overlayX: 0, overlayY: 0 };
           commitDocument((prev) =>
-            updateIconLayer(prev, activeLayer.id, {
+            updateIconLayer(prev, targetLayer.id, {
               assetId: asset.id,
               sourceName: file.name,
               fit,
@@ -748,15 +771,14 @@ export function IconEditor({
               rotation: 0,
             })
           );
+          temporaryAssetId = null;
           bumpAssets();
           onToast('Изображение слоя заменено', 'success');
           return;
         }
 
-        // Default: add-layer
         if (docRef.current.layers.length >= MAX_ICON_LAYERS) {
-          onToast(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`, 'error');
-          return;
+          throw new Error(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`);
         }
         const computed = img
           ? computeIconFitFromImage(img, docRef.current.base.shape, 'auto')
@@ -773,15 +795,17 @@ export function IconEditor({
             y: computed.overlayY,
           })
         );
+        temporaryAssetId = null;
         setActiveTab('overlay');
         if (!isDesktop) setMobileSheetTab('overlay');
         bumpAssets();
         onToast('Новый слой добавлен и подогнан под форму', 'success');
       } catch (err) {
+        if (temporaryAssetId) registry.release(temporaryAssetId);
         onToast(err instanceof Error ? err.message : 'Не удалось загрузить файл', 'error');
       }
     },
-    [activeLayer, bumpAssets, commitDocument, isDesktop, onToast, registry]
+    [bumpAssets, commitDocument, isDesktop, onToast, registry]
   );
 
   const openCutoutModal = () => {
@@ -799,6 +823,19 @@ export function IconEditor({
 
   const applyCutoutImageToLayers = useCallback(
     async (img: HTMLImageElement, fileName: string, blob: Blob, openPanel = true): Promise<string> => {
+      const currentDoc = docRef.current;
+      const mode = cutoutModeRef.current;
+      const targetLayer = mode.mode === 'replace'
+        ? currentDoc.layers.find((layer) => layer.id === mode.layerId) ?? null
+        : null;
+
+      if (mode.mode === 'replace') {
+        if (!targetLayer) throw new Error('Слой, который нужно заменить, больше не существует');
+        if (targetLayer.locked) throw new Error('Сначала разблокируйте слой');
+      } else if (currentDoc.layers.length >= MAX_ICON_LAYERS) {
+        throw new Error(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`);
+      }
+
       const asset = await registry.registerBlob(blob, {
         name: fileName,
         width: img.naturalWidth || img.width,
@@ -806,15 +843,16 @@ export function IconEditor({
         img,
         retain: false,
       });
-      const mode = cutoutModeRef.current;
 
-      if (mode.mode === 'replace') {
-        const targetLayer = docRef.current.layers.find((l) => l.id === mode.layerId);
-        if (targetLayer && !targetLayer.locked) {
-          const fit = targetLayer.fit === 'manual' ? 'auto' : targetLayer.fit;
+      try {
+        if (mode.mode === 'replace') {
+          const latestTarget = docRef.current.layers.find((layer) => layer.id === mode.layerId) ?? null;
+          if (!latestTarget) throw new Error('Слой, который нужно заменить, больше не существует');
+          if (latestTarget.locked) throw new Error('Сначала разблокируйте слой');
+          const fit = latestTarget.fit === 'manual' ? 'auto' : latestTarget.fit;
           const computed = computeIconFitFromImage(img, docRef.current.base.shape, fit);
           commitDocument((prev) =>
-            updateIconLayer(prev, targetLayer.id, {
+            updateIconLayer(prev, latestTarget.id, {
               assetId: asset.id,
               sourceName: fileName,
               fit,
@@ -831,28 +869,34 @@ export function IconEditor({
           bumpAssets();
           return asset.id;
         }
-      }
 
-      const computed = computeIconFitFromImage(img, docRef.current.base.shape, 'auto');
-      const baseName =
-        fileName.replace(/\.[^.]+$/, '').trim() || `Вырезка ${docRef.current.layers.length + 1}`;
-      commitDocument((prev) =>
-        addIconLayer(prev, {
-          name: baseName,
-          assetId: asset.id,
-          sourceName: fileName,
-          fit: 'auto',
-          scale: computed.overlayScale,
-          x: computed.overlayX,
-          y: computed.overlayY,
-        })
-      );
-      if (openPanel) {
-        setActiveTab('overlay');
-        if (!isDesktop) setMobileSheetTab('overlay');
+        if (docRef.current.layers.length >= MAX_ICON_LAYERS) {
+          throw new Error(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`);
+        }
+        const computed = computeIconFitFromImage(img, docRef.current.base.shape, 'auto');
+        const baseName =
+          fileName.replace(/\.[^.]+$/, '').trim() || `Вырезка ${docRef.current.layers.length + 1}`;
+        commitDocument((prev) =>
+          addIconLayer(prev, {
+            name: baseName,
+            assetId: asset.id,
+            sourceName: fileName,
+            fit: 'auto',
+            scale: computed.overlayScale,
+            x: computed.overlayX,
+            y: computed.overlayY,
+          })
+        );
+        if (openPanel) {
+          setActiveTab('overlay');
+          if (!isDesktop) setMobileSheetTab('overlay');
+        }
+        bumpAssets();
+        return asset.id;
+      } catch (error) {
+        registry.release(asset.id);
+        throw error;
       }
-      bumpAssets();
-      return asset.id;
     },
     [bumpAssets, commitDocument, isDesktop, registry]
   );
@@ -1492,6 +1536,15 @@ export function IconEditor({
               onDraft={(v) => draftBaseSettings({ outlineWidth: v })}
               onCommitDraft={commitCurrentDraft}
             />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--cs-text-muted)]">Цвет обводки</span>
+              <ColorField
+                value={settings.outlineColor}
+                onChange={(value) => commitBaseSettings({ outlineColor: value })}
+                ariaLabel="Цвет внешней обводки иконки"
+                className="w-9 h-9 rounded-lg border border-[var(--cs-border)] bg-transparent p-0.5 cursor-pointer"
+              />
+            </div>
           </div>
 
           <IconShapeSelector
@@ -1811,6 +1864,7 @@ export function IconEditor({
         >
           <button
             type="button"
+            disabled={doc.layers.length >= MAX_ICON_LAYERS}
             onClick={() => addLayerInputRef.current?.click()}
             className={BTN_STAGE_PRIMARY}
           >
@@ -1819,6 +1873,7 @@ export function IconEditor({
           </button>
           <button
             type="button"
+            disabled={doc.layers.length >= MAX_ICON_LAYERS && !(activeLayer && !activeLayer.locked && registry.getImage(activeLayer.assetId))}
             onClick={openCutoutModal}
             className={BTN_STAGE_SECONDARY}
           >

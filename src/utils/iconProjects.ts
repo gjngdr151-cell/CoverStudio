@@ -162,6 +162,7 @@ export function sanitizeIconSettings(raw: unknown): IconSettings {
     customPlateUrl: typeof obj.customPlateUrl === 'string' ? obj.customPlateUrl : null,
     rimGloss: sanitizeNumber(obj.rimGloss, 0, 100, d.rimGloss),
     outlineWidth: sanitizeNumber(obj.outlineWidth, 0, 100, d.outlineWidth),
+    outlineColor: sanitizeHex(obj.outlineColor, d.outlineColor),
     showLiquidGlass: typeof obj.showLiquidGlass === 'boolean' ? obj.showLiquidGlass : d.showLiquidGlass,
     glassEdge: sanitizeNumber(obj.glassEdge, 0, 100, d.glassEdge),
     glassWave: sanitizeNumber(obj.glassWave, 0, 100, d.glassWave),
@@ -169,7 +170,7 @@ export function sanitizeIconSettings(raw: unknown): IconSettings {
     overlayX: sanitizeNumber(obj.overlayX, -100, 100, d.overlayX),
     overlayY: sanitizeNumber(obj.overlayY, -100, 100, d.overlayY),
     overlayRotation: sanitizeNumber(obj.overlayRotation, -180, 180, d.overlayRotation),
-    overlayOpacity: sanitizeNumber(obj.overlayOpacity, 10, 100, d.overlayOpacity),
+    overlayOpacity: sanitizeNumber(obj.overlayOpacity, 0, 100, d.overlayOpacity),
     overlayShadow: sanitizeNumber(obj.overlayShadow, 0, 100, d.overlayShadow),
     overlayTintEnabled:
       typeof obj.overlayTintEnabled === 'boolean' ? obj.overlayTintEnabled : d.overlayTintEnabled,
@@ -221,7 +222,7 @@ export function createDefaultRasterLayer(
     y: sanitizeNumber(overrides?.y, -100, 100, d.overlayY),
     rotation: sanitizeNumber(overrides?.rotation, -180, 180, d.overlayRotation),
     fit: VALID_FITS.has(overrides?.fit as IconOverlayFit) ? (overrides!.fit as IconOverlayFit) : d.overlayFit,
-    opacity: sanitizeNumber(overrides?.opacity, 10, 100, d.overlayOpacity),
+    opacity: sanitizeNumber(overrides?.opacity, 0, 100, d.overlayOpacity),
     shadow: sanitizeNumber(overrides?.shadow, 0, 100, d.overlayShadow),
     tintEnabled: overrides?.tintEnabled ?? d.overlayTintEnabled,
     tintColor: sanitizeHex(overrides?.tintColor, d.overlayTintColor),
@@ -263,7 +264,7 @@ export function sanitizeIconLayer(raw: unknown, index = 0): IconLayer | null {
     y: sanitizeNumber(obj.y, -100, 100, d.overlayY),
     rotation: sanitizeNumber(obj.rotation, -180, 180, d.overlayRotation),
     fit: VALID_FITS.has(obj.fit as IconOverlayFit) ? (obj.fit as IconOverlayFit) : d.overlayFit,
-    opacity: sanitizeNumber(obj.opacity, 10, 100, d.overlayOpacity),
+    opacity: sanitizeNumber(obj.opacity, 0, 100, d.overlayOpacity),
     shadow: sanitizeNumber(obj.shadow, 0, 100, d.overlayShadow),
     tintEnabled: typeof obj.tintEnabled === 'boolean' ? obj.tintEnabled : d.overlayTintEnabled,
     tintColor: sanitizeHex(obj.tintColor, d.overlayTintColor),
@@ -1213,7 +1214,11 @@ export async function serializeIconProjectToJson(
     assets[id] = exported;
   }
   const payload = buildIconProjectExportPayload(project, assets);
-  return JSON.stringify(payload, null, 2);
+  const jsonText = JSON.stringify(payload, null, 2);
+  if (new TextEncoder().encode(jsonText).byteLength > MAX_ICON_PROJECT_JSON_BYTES) {
+    throw new Error('Проект слишком велик для JSON-экспорта (максимум 50 МБ). Уменьшите исходные изображения или число слоёв.');
+  }
+  return jsonText;
 }
 
 export function validateIconProjectImportJson(rawText: string): {
@@ -1224,7 +1229,7 @@ export function validateIconProjectImportJson(rawText: string): {
   if (typeof rawText !== 'string' || !rawText.trim()) {
     throw new Error('Файл проекта пуст');
   }
-  if (rawText.length > MAX_ICON_PROJECT_JSON_BYTES) {
+  if (new TextEncoder().encode(rawText).byteLength > MAX_ICON_PROJECT_JSON_BYTES) {
     throw new Error('Файл проекта превышает допустимый размер 50 МБ');
   }
 

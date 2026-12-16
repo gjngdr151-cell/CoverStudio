@@ -197,6 +197,7 @@ export interface IconSettings {
   customPlateUrl?: string | null;
   rimGloss: number;
   outlineWidth: number;
+  outlineColor: string;
   showLiquidGlass: boolean;
   glassEdge: number;
   glassWave: number;
