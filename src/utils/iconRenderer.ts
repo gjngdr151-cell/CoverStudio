@@ -1251,7 +1251,42 @@ export function getIconShapeClipPath(shape: IconShape): string {
 let tintCanvas: HTMLCanvasElement | null = null;
 let tintCtx: CanvasRenderingContext2D | null = null;
 
-function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h: number): HTMLCanvasElement | null {
+function applyOverlayTint(
+  targetCtx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  settings: IconLayerStyleConfig
+): void {
+  targetCtx.globalCompositeOperation = 'source-in';
+  if (settings.overlayTintMode === 'gradient') {
+    const angle = (((settings.overlayGradientAngle ?? 90) - 90) * Math.PI) / 180;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const span = Math.hypot(width, height) * 0.55;
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const fill = targetCtx.createLinearGradient(
+      cx - dx * span,
+      cy - dy * span,
+      cx + dx * span,
+      cy + dy * span
+    );
+    fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
+    fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
+    fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
+    targetCtx.fillStyle = fill;
+  } else {
+    targetCtx.fillStyle = settings.overlayTintColor;
+  }
+  targetCtx.fillRect(0, 0, width, height);
+}
+
+function tintOverlayImage(
+  img: HTMLImageElement,
+  settings: IconLayerStyleConfig,
+  w: number,
+  h: number
+): HTMLCanvasElement | null {
   const tw = clamp(Math.ceil(w), 1, 1024);
   const th = clamp(Math.ceil(h), 1, 1024);
   if (!tintCanvas) {
@@ -1268,9 +1303,7 @@ function tintOverlayImage(img: HTMLImageElement, hexColor: string, w: number, h:
   tintCtx.imageSmoothingEnabled = true;
   tintCtx.imageSmoothingQuality = 'high';
   tintCtx.drawImage(img, 0, 0, tw, th);
-  tintCtx.globalCompositeOperation = 'source-in';
-  tintCtx.fillStyle = hexColor;
-  tintCtx.fillRect(0, 0, tw, th);
+  applyOverlayTint(tintCtx, tw, th, settings);
   tintCtx.restore();
   return tintCanvas;
 }
@@ -1410,7 +1443,7 @@ function resolveProcessedOverlay(
 ): HTMLImageElement | HTMLCanvasElement {
   if (!settings.overlayStyle || settings.overlayStyle === 'none') {
     if (settings.overlayTintEnabled) {
-      return tintOverlayImage(img, settings.overlayTintColor, targetW * 1.5, targetH * 1.5) || img;
+      return tintOverlayImage(img, settings, targetW * 1.5, targetH * 1.5) || img;
     }
     return img;
   }
@@ -1464,25 +1497,7 @@ function resolveProcessedOverlay(
   sourceCtx.imageSmoothingEnabled = true;
   sourceCtx.imageSmoothingQuality = 'high';
   sourceCtx.drawImage(img, 0, 0, rw, rh);
-  if (settings.overlayTintEnabled) {
-    sourceCtx.globalCompositeOperation = 'source-in';
-    if (settings.overlayTintMode === 'gradient') {
-      const angle = (((settings.overlayGradientAngle ?? 90) - 90) * Math.PI) / 180;
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      const span = Math.hypot(rw, rh) * 0.55;
-      const cx = rw * 0.5;
-      const cy = rh * 0.5;
-      const fill = sourceCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
-      fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
-      fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
-      fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
-      sourceCtx.fillStyle = fill;
-    } else {
-      sourceCtx.fillStyle = settings.overlayTintColor;
-    }
-    sourceCtx.fillRect(0, 0, rw, rh);
-  }
+  if (settings.overlayTintEnabled) applyOverlayTint(sourceCtx, rw, rh, settings);
 
   const pixels = sourceCtx.getImageData(0, 0, rw, rh);
   const shaded = applyOverlayRelief(pixels.data, rw, rh, {
@@ -2214,36 +2229,33 @@ export function drawIconOverlayLayer(
   }
   if (settings.overlayShadow > 0) {
     const sh = settings.overlayShadow / 100;
-    ctx.shadowColor = `rgba(0, 0, 0, ${(0.52 * sh).toFixed(3)})`;
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.52 * sh);
     ctx.shadowBlur = Math.max(2, innerSize * 0.08 * sh);
     ctx.shadowOffsetY = Math.max(1, innerSize * 0.028 * sh);
   }
   if (settings.overlayStyle === 'lens') {
-    // The lens style always floats slightly above the canvas, even when the
-    // generic layer shadow slider is set to zero.
-    const lift = Math.max(0.32, settings.overlayShadow / 100);
-    ctx.shadowColor = `rgba(0, 0, 0, ${(0.38 * lift).toFixed(3)})`;
-    ctx.shadowBlur = Math.max(2, Math.min(drawW, drawH) * 0.038 * lift);
+    const lift = clamp(settings.overlayShadow / 100, 0, 1);
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.38 * lift);
+    ctx.shadowBlur = lift > 0 ? Math.max(2, Math.min(drawW, drawH) * 0.038 * lift) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(2, Math.min(drawW, drawH) * 0.022 * lift);
+    ctx.shadowOffsetY = lift > 0 ? Math.max(2, Math.min(drawW, drawH) * 0.022 * lift) : 0;
   }
   if (settings.overlayStyle === 'liquidGlass') {
     const glassShadow = clamp(settings.overlayShadow / 100, 0, 1);
-    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.08 + glassShadow * 0.16);
-    ctx.shadowBlur = Math.max(1, Math.min(drawW, drawH) * (0.008 + glassShadow * 0.022));
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.24 * glassShadow);
+    ctx.shadowBlur = glassShadow > 0 ? Math.max(1, Math.min(drawW, drawH) * (0.03 * glassShadow)) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(0.5, Math.min(drawW, drawH) * (0.003 + glassShadow * 0.009));
+    ctx.shadowOffsetY = glassShadow > 0 ? Math.max(0.5, Math.min(drawW, drawH) * (0.012 * glassShadow)) : 0;
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
-    const haloBlur = Math.max(1, Math.min(drawW, drawH) * 0.014);
-    ctx.shadowColor = settings.overlayStyle === 'acrylicGlass'
-      ? 'rgba(135, 205, 255, 0.34)'
-      : settings.overlayShadow > 0
-        ? 'rgba(125, 205, 255, 0.24)'
-        : 'rgba(145, 220, 255, 0.22)';
-    ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, haloBlur);
+    // The surface shader already creates its inner glow. The outer shadow is
+    // a separate control and must use the selected shadow colour and strength.
+    const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
+    const shadowRadius = Math.min(drawW, drawH) * 0.024 * shadowNorm;
+    ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.34 * shadowNorm);
+    ctx.shadowBlur = shadowNorm > 0 ? Math.max(1, shadowRadius) : 0;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
+    ctx.shadowOffsetY = shadowNorm > 0 ? Math.max(0.5, Math.min(drawW, drawH) * 0.01 * shadowNorm) : 0;
   }
   const source = resolveProcessedOverlay(
     overlayImg,
