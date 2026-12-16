@@ -162,6 +162,7 @@ export const DEFAULT_ICON_SETTINGS: IconSettings = {
   customPlateUrl: null,
   rimGloss: 0,
   outlineWidth: 0,
+  outlineColor: '#ffffff',
   showLiquidGlass: false,
   glassEdge: 42,
   glassWave: 18,
@@ -204,10 +205,8 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
 
-// Only the Icon Editor's Form tab hides these two choices; shared geometry options remain available to Dock Bar.
-export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
-  (option) => option.id !== 'squircle' && option.id !== 'samsung'
-);
+// The icon editor exposes the complete shared geometry set; every shape uses the same layer, mask and export pipeline.
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS;
 
 export interface IconSurfaceRect {
   fullSize: number;
@@ -2340,7 +2339,7 @@ function drawIconOutline(ctx: CanvasRenderingContext2D, fullSize: number, padPx:
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(0.5, (innerSize * 0.0008) * amount);
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.strokeStyle = settings.outlineColor || '#ffffff';
   ctx.stroke();
   ctx.restore();
 }
