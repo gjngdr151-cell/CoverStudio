@@ -2221,7 +2221,7 @@ export function drawIconOverlayLayer(
   const cy = fullSize / 2 + (settings.overlayY / 100) * (innerSize * 0.5);
 
   ctx.save();
-  ctx.globalAlpha = clamp(settings.overlayOpacity / 100, 0.05, 1);
+  ctx.globalAlpha = clamp(settings.overlayOpacity / 100, 0, 1);
   ctx.globalCompositeOperation = settings.overlayBlend;
   ctx.translate(cx, cy);
   if (settings.overlayRotation !== 0) {
