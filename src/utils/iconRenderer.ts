@@ -1265,12 +1265,7 @@ function applyOverlayTint(
     const span = Math.hypot(width, height) * 0.55;
     const cx = width * 0.5;
     const cy = height * 0.5;
-    const fill = targetCtx.createLinearGradient(
-      cx - dx * span,
-      cy - dy * span,
-      cx + dx * span,
-      cy + dy * span
-    );
+    const fill = targetCtx.createLinearGradient(cx - dx * span, cy - dy * span, cx + dx * span, cy + dy * span);
     fill.addColorStop(0, settings.overlayGradientFrom ?? '#ff6177');
     fill.addColorStop(0.5, settings.overlayGradientMid ?? '#9b73e8');
     fill.addColorStop(1, settings.overlayGradientTo ?? '#318cff');
@@ -2248,8 +2243,7 @@ export function drawIconOverlayLayer(
     ctx.shadowOffsetY = glassShadow > 0 ? Math.max(0.5, Math.min(drawW, drawH) * (0.012 * glassShadow)) : 0;
   }
   if (settings.overlayStyle === 'acrylic' || settings.overlayStyle === 'acrylicGlass') {
-    // The surface shader already creates its inner glow. The outer shadow is
-    // a separate control and must use the selected shadow colour and strength.
+    // Surface highlights are handled by the material shader; this is the cast shadow.
     const shadowNorm = clamp(settings.overlayShadow / 100, 0, 1);
     const shadowRadius = Math.min(drawW, drawH) * 0.024 * shadowNorm;
     ctx.shadowColor = hexToRgbaString(settings.overlayShadowColor ?? '#28354b', 0.34 * shadowNorm);
@@ -2367,56 +2361,6 @@ export function renderIconCanvas(params: {
     typeof document !== 'undefined' &&
     typeof ctx.fill === 'function' &&
     typeof ctx.rect === 'function';
-
-  // Draw every layer in its actual z-order. Clipping is applied per layer,
-  // instead of drawing all clipped layers first and all free layers last.
-  const drawLayersInOrder = (
-    targetCtx: CanvasRenderingContext2D,
-    targetFullSize: number,
-    targetPadPx: number,
-    targetInnerSize: number,
-    clipMode: 'shape' | 'plate'
-  ) => {
-    for (const layer of visibleLayers) {
-      const layerImg = resolveLayerImage(layer);
-      if (!layerImg) continue;
-
-      if (layer.clipToMask) {
-        targetCtx.save();
-        if (clipMode === 'plate') {
-          traceIconEffectivePlatePath(targetCtx, targetPadPx, targetInnerSize, settings);
-        } else {
-          traceIconShapePath(
-            targetCtx,
-            settings.shape,
-            targetPadPx,
-            targetPadPx,
-            targetInnerSize,
-            targetInnerSize
-          );
-        }
-        targetCtx.clip();
-        drawIconOverlayLayer(
-          targetCtx,
-          targetFullSize,
-          targetInnerSize,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-        targetCtx.restore();
-      } else {
-        drawIconOverlayLayer(
-          targetCtx,
-          targetFullSize,
-          targetInnerSize,
-          iconLayerToStyleConfig(settings, layer),
-          layerImg,
-          highQuality
-        );
-      }
-    }
-  };
 
   if (canSupersample) {
     const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
@@ -2705,6 +2649,33 @@ export function renderIconDocumentCanvas(params: {
     typeof ctx.fill === 'function' &&
     typeof ctx.rect === 'function';
 
+  // Preserve the shared layer order when clipped and free objects are interleaved.
+  const drawLayersInOrder = (
+    targetCtx: CanvasRenderingContext2D,
+    targetFullSize: number,
+    targetPadPx: number,
+    targetInnerSize: number,
+    clipMode: 'shape' | 'plate'
+  ) => {
+    for (const layer of visibleLayers) {
+      const layerImg = resolveLayerImage(layer);
+      if (!layerImg) continue;
+      if (layer.clipToMask) {
+        targetCtx.save();
+        if (clipMode === 'plate') {
+          traceIconEffectivePlatePath(targetCtx, targetPadPx, targetInnerSize, settings);
+        } else {
+          traceIconShapePath(targetCtx, settings.shape, targetPadPx, targetPadPx, targetInnerSize, targetInnerSize);
+        }
+        targetCtx.clip();
+        drawIconOverlayLayer(targetCtx, targetFullSize, targetInnerSize, iconLayerToStyleConfig(settings, layer), layerImg, highQuality);
+        targetCtx.restore();
+      } else {
+        drawIconOverlayLayer(targetCtx, targetFullSize, targetInnerSize, iconLayerToStyleConfig(settings, layer), layerImg, highQuality);
+      }
+    }
+  };
+
   if (canSupersample) {
     const ss = resolveSupersampleFactor(baseRect.fullSize, highQuality);
     const ssFull = baseRect.fullSize * ss;
@@ -2787,10 +2758,7 @@ export function renderIconDocumentCanvas(params: {
       }
 
       drawLayersInOrder(
-        workCtx,
-        ssFull,
-        ssPad,
-        ssInner,
+        workCtx, ssFull, ssPad, ssInner,
         !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
       );
 
@@ -2885,10 +2853,7 @@ export function renderIconDocumentCanvas(params: {
     }
 
     drawLayersInOrder(
-      ctx,
-      fullSize,
-      padPx,
-      innerSize,
+      ctx, fullSize, padPx, innerSize,
       !clipPlateToOuterShape && settings.bgMode === 'plate' ? 'plate' : 'shape'
     );
     drawIconOutline(ctx, fullSize, padPx, innerSize, settings);
