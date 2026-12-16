@@ -7,6 +7,7 @@ import {
   FlipHorizontal2,
   Paintbrush,
   RotateCcw,
+  RotateCw,
   Sparkles,
   Wand2,
   X,
@@ -75,6 +76,7 @@ export function CutoutModal({
   const [compareOrig, setCompareOrig] = useState(false);
   const [zoom2x, setZoom2x] = useState(false);
   const [historyLen, setHistoryLen] = useState(0);
+  const [redoLen, setRedoLen] = useState(0);
   const [isApplying, setIsApplying] = useState(false);
   const [dims, setDims] = useState({ w: 0, h: 0 });
 
@@ -85,6 +87,8 @@ export function CutoutModal({
   const imgDataRef = useRef<ImageData | null>(null);
   const previewIsOriginalRef = useRef(false);
   const historyRef = useRef<Uint8ClampedArray[]>([]);
+  const redoHistoryRef = useRef<Uint8ClampedArray[]>([]);
+  const liveParameterUndoArmedRef = useRef(false);
   const dimsRef = useRef({ w: 0, h: 0 });
   const strokeRef = useRef<{ active: boolean; pointerId: number; lastX: number; lastY: number } | null>(null);
   const lastLiveModeRunAtRef = useRef(0);
@@ -138,7 +142,19 @@ export function CutoutModal({
       historyRef.current.shift();
     }
     setHistoryLen(historyRef.current.length);
+    redoHistoryRef.current = [];
+    setRedoLen(0);
   }, []);
+
+  const armLiveParameterUndo = () => {
+    if (!liveMode || liveParameterUndoArmedRef.current) return;
+    pushUndo();
+    liveParameterUndoArmedRef.current = true;
+  };
+
+  const resetLiveParameterUndo = () => {
+    liveParameterUndoArmedRef.current = false;
+  };
 
   const runLiveMode = useCallback(
     async (
@@ -226,9 +242,12 @@ export function CutoutModal({
     maskRef.current = alpha;
     imgDataRef.current = null;
     historyRef.current = [];
+    redoHistoryRef.current = [];
+    liveParameterUndoArmedRef.current = false;
     dimsRef.current = { w, h };
 
     setHistoryLen(0);
+    setRedoLen(0);
     setLiveMode(null);
     setCompareOrig(false);
     setZoom2x(false);
@@ -273,7 +292,9 @@ export function CutoutModal({
 
   const handleQuickCut = (mode: 'auto' | 'white' | 'black') => {
     if (!origRgbaRef.current) return;
-    if (liveMode !== mode) pushUndo();
+    // Every run is a new mask edit, including tapping the currently selected mode again.
+    pushUndo();
+    resetLiveParameterUndo();
     setLiveMode(mode);
     // The effect performs the work once after React has committed the mode.
     // Incrementing the version also lets tapping the active mode run it again.
@@ -283,10 +304,28 @@ export function CutoutModal({
   const handleUndo = () => {
     cancelActiveCutout();
     const prev = historyRef.current.pop();
-    if (!prev) return;
+    if (!prev || !maskRef.current) return;
+    redoHistoryRef.current.push(new Uint8ClampedArray(maskRef.current));
+    if (redoHistoryRef.current.length > MAX_HISTORY_STEPS) redoHistoryRef.current.shift();
+    setRedoLen(redoHistoryRef.current.length);
     setLiveMode(null);
+    resetLiveParameterUndo();
     maskRef.current = prev;
     setHistoryLen(historyRef.current.length);
+    renderPreview();
+  };
+
+  const handleRedo = () => {
+    cancelActiveCutout();
+    const next = redoHistoryRef.current.pop();
+    if (!next || !maskRef.current) return;
+    historyRef.current.push(new Uint8ClampedArray(maskRef.current));
+    if (historyRef.current.length > MAX_HISTORY_STEPS) historyRef.current.shift();
+    setHistoryLen(historyRef.current.length);
+    setRedoLen(redoHistoryRef.current.length);
+    setLiveMode(null);
+    resetLiveParameterUndo();
+    maskRef.current = next;
     renderPreview();
   };
 
@@ -521,6 +560,16 @@ export function CutoutModal({
             </button>
             <button
               type="button"
+              disabled={redoLen === 0}
+              onClick={handleRedo}
+              title="Повторить действие"
+              aria-label="Повторить действие"
+              className={`!min-h-[34px] !min-w-[34px] !px-2 ${BTN_SECONDARY}`}
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={onClose}
               aria-label="Закрыть редактор вырезания"
               className={`!min-h-[34px] !min-w-[34px] ${BTN_GHOST_ICON}`}
@@ -665,14 +714,21 @@ export function CutoutModal({
             </div>
 
             {tool === 'wand' ? (
-              <div className="space-y-2.5">
+              <div
+                className="space-y-2.5"
+                onPointerDownCapture={armLiveParameterUndo}
+                onPointerUpCapture={resetLiveParameterUndo}
+                onPointerCancelCapture={resetLiveParameterUndo}
+                onBlurCapture={resetLiveParameterUndo}
+                onKeyDownCapture={armLiveParameterUndo}
+              >
                 <RangeSlider
                   id="cut-tol"
                   label="Допуск цвета"
                   value={tolerance}
                   min={4}
                   max={120}
-                  onChange={setTolerance}
+                  onChange={(value) => { armLiveParameterUndo(); setTolerance(value); }}
                 />
                 <RangeSlider
                   id="cut-feather"
@@ -680,13 +736,13 @@ export function CutoutModal({
                   value={feather}
                   min={0}
                   max={35}
-                  onChange={setFeather}
+                  onChange={(value) => { armLiveParameterUndo(); setFeather(value); }}
                 />
                 <label className="flex items-center gap-2 text-xs text-[var(--cs-text)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={globalMode}
-                    onChange={(e) => setGlobalMode(e.target.checked)}
+                    onChange={(e) => { armLiveParameterUndo(); setGlobalMode(e.target.checked); }}
                     className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Убрать цвет везде (внутри букв)</span>
@@ -695,7 +751,7 @@ export function CutoutModal({
                   <input
                     type="checkbox"
                     checked={removeSpecks}
-                    onChange={(e) => setRemoveSpecks(e.target.checked)}
+                    onChange={(e) => { armLiveParameterUndo(); setRemoveSpecks(e.target.checked); }}
                     className="w-4 h-4 accent-[var(--cs-accent)]"
                   />
                   <span>Убирать мелкий мусор</span>
