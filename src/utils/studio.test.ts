@@ -34,6 +34,7 @@ import {
   manualBgCutout,
   removeSmallSpecks,
   smoothCutoutAlphaEdges,
+  getCutoutBrushRadius,
 } from './cutout';
 import { runCutoutTask } from './cutoutWorker';
 import {
@@ -469,6 +470,40 @@ test('cutout edge smoothing softens only partial alpha and preserves RGB', () =>
   assert.equal(result[center + 2], 40);
   assert.equal(result[3], 255);
   assert.equal(smoothCutoutAlphaEdges(rgba, w, h, 0)[center + 3], 128);
+});
+
+test('cutout brush size is a true working-image diameter in pixels', () => {
+  assert.equal(getCutoutBrushRadius(4), 2);
+  assert.equal(getCutoutBrushRadius(22), 11);
+  assert.equal(getCutoutBrushRadius(64), 32);
+  assert.equal(getCutoutBrushRadius(0), 1);
+});
+
+test('cutout edge smoothing antialiases hard opaque boundaries without adding alpha outside the object', () => {
+  const w = 5;
+  const h = 5;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      rgba[p] = 90;
+      rgba[p + 1] = 140;
+      rgba[p + 2] = 210;
+      rgba[p + 3] = x < 2 ? 255 : 0;
+    }
+  }
+
+  const result = smoothCutoutAlphaEdges(rgba, w, h, 1);
+  const boundary = (2 * w + 1) * 4;
+  const outside = (2 * w + 2) * 4;
+  const interior = (2 * w) * 4;
+
+  assert.ok(result[boundary + 3] > 0 && result[boundary + 3] < 255, 'hard opaque edge pixel should become antialiased');
+  assert.equal(result[outside + 3], 0, 'transparent exterior must remain transparent');
+  assert.equal(result[interior + 3], 255, 'flat opaque interior must remain fully opaque');
+  assert.equal(result[boundary], 90, 'RGB detail must remain untouched');
+  assert.equal(result[boundary + 1], 140);
+  assert.equal(result[boundary + 2], 210);
 });
 
 test('iconRenderer clamps sizes, fits bounds, and applies relief safely', () => {
