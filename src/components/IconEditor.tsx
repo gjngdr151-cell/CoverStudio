@@ -808,37 +808,6 @@ export function IconEditor({
     [bumpAssets, commitDocument, isDesktop, onToast, registry]
   );
 
-        // Default: add-layer
-        if (docRef.current.layers.length >= MAX_ICON_LAYERS) {
-          onToast(`Достигнут лимит слоёв (${MAX_ICON_LAYERS})`, 'error');
-          return;
-        }
-        const computed = img
-          ? computeIconFitFromImage(img, docRef.current.base.shape, 'auto')
-          : { overlayScale: 62, overlayX: 0, overlayY: 0 };
-        const baseName = file.name.replace(/\.[^.]+$/, '').trim() || `Слой ${docRef.current.layers.length + 1}`;
-        commitDocument((prev) =>
-          addIconLayer(prev, {
-            name: baseName,
-            assetId: asset.id,
-            sourceName: file.name,
-            fit: 'auto',
-            scale: computed.overlayScale,
-            x: computed.overlayX,
-            y: computed.overlayY,
-          })
-        );
-        setActiveTab('overlay');
-        if (!isDesktop) setMobileSheetTab('overlay');
-        bumpAssets();
-        onToast('Новый слой добавлен и подогнан под форму', 'success');
-      } catch (err) {
-        onToast(err instanceof Error ? err.message : 'Не удалось загрузить файл', 'error');
-      }
-    },
-    [activeLayer, bumpAssets, commitDocument, isDesktop, onToast, registry]
-  );
-
   const openCutoutModal = () => {
     const activeImg = activeLayer ? registry.getImage(activeLayer.assetId) : null;
     if (activeLayer && activeImg && !activeLayer.locked) {
@@ -925,30 +894,6 @@ export function IconEditor({
         registry.release(asset.id);
         throw error;
       }
-    },
-    [bumpAssets, commitDocument, isDesktop, registry]
-  );
-
-      const computed = computeIconFitFromImage(img, docRef.current.base.shape, 'auto');
-      const baseName =
-        fileName.replace(/\.[^.]+$/, '').trim() || `Вырезка ${docRef.current.layers.length + 1}`;
-      commitDocument((prev) =>
-        addIconLayer(prev, {
-          name: baseName,
-          assetId: asset.id,
-          sourceName: fileName,
-          fit: 'auto',
-          scale: computed.overlayScale,
-          x: computed.overlayX,
-          y: computed.overlayY,
-        })
-      );
-      if (openPanel) {
-        setActiveTab('overlay');
-        if (!isDesktop) setMobileSheetTab('overlay');
-      }
-      bumpAssets();
-      return asset.id;
     },
     [bumpAssets, commitDocument, isDesktop, registry]
   );
