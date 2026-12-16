@@ -162,6 +162,7 @@ export function sanitizeIconSettings(raw: unknown): IconSettings {
     customPlateUrl: typeof obj.customPlateUrl === 'string' ? obj.customPlateUrl : null,
     rimGloss: sanitizeNumber(obj.rimGloss, 0, 100, d.rimGloss),
     outlineWidth: sanitizeNumber(obj.outlineWidth, 0, 100, d.outlineWidth),
+    outlineColor: sanitizeHex(obj.outlineColor, d.outlineColor),
     showLiquidGlass: typeof obj.showLiquidGlass === 'boolean' ? obj.showLiquidGlass : d.showLiquidGlass,
     glassEdge: sanitizeNumber(obj.glassEdge, 0, 100, d.glassEdge),
     glassWave: sanitizeNumber(obj.glassWave, 0, 100, d.glassWave),
