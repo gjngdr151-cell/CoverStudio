@@ -52,6 +52,7 @@ import {
   computeIconGuideLayout,
   computeIconSurfaceRect,
   drawIconGuideOverlay,
+  drawIconOverlayLayer,
   exportIconDataUrl,
   exportIconDocumentDataUrl,
   renderIconCanvas,
@@ -90,6 +91,99 @@ test('Icon object style selector includes the dedicated liquid-glass material', 
       { id: 'sticker', label: 'Объёмный стикер' },
     ]
   );
+});
+
+test('Original object style supports three-stop gradient tint and respects zero opacity', () => {
+  const origDoc = globalThis.document;
+  const gradientStops: Array<[number, string]> = [];
+  let compositingAtFill = '';
+  let fillStyleAtFill: unknown = null;
+  const gradient = {
+    addColorStop: (offset: number, color: string) => gradientStops.push([offset, color]),
+  } as unknown as CanvasGradient;
+  const tintCtx = {
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'high',
+    globalCompositeOperation: 'source-over',
+    fillStyle: '#000000' as string | CanvasGradient,
+    save: () => {},
+    restore: () => {},
+    clearRect: () => {},
+    drawImage: () => {},
+    createLinearGradient: () => gradient,
+    fillRect: () => {
+      compositingAtFill = String(tintCtx.globalCompositeOperation);
+      fillStyleAtFill = tintCtx.fillStyle;
+    },
+  } as unknown as CanvasRenderingContext2D;
+  const tintCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => tintCtx,
+  };
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => tintCanvas,
+  };
+
+  try {
+    const sourceImage = { naturalWidth: 48, naturalHeight: 32 } as HTMLImageElement;
+    const drawnAlphas: number[] = [];
+    const mainCtx = {
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      shadowColor: 'transparent',
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      rotate: () => {},
+      drawImage: () => drawnAlphas.push(mainCtx.globalAlpha),
+    } as unknown as CanvasRenderingContext2D;
+
+    drawIconOverlayLayer(
+      mainCtx,
+      128,
+      100,
+      {
+        ...DEFAULT_ICON_SETTINGS,
+        overlayStyle: 'none',
+        overlayTintEnabled: true,
+        overlayTintMode: 'gradient',
+        overlayGradientFrom: '#ff0000',
+        overlayGradientMid: '#00ff00',
+        overlayGradientTo: '#0000ff',
+        overlayGradientAngle: 90,
+        overlayShadow: 0,
+        overlayOpacity: 100,
+      },
+      sourceImage,
+      false
+    );
+
+    assert.equal(compositingAtFill, 'source-in');
+    assert.equal(fillStyleAtFill, gradient, 'original material must use a gradient fill style');
+    assert.deepEqual(gradientStops, [[0, '#ff0000'], [0.5, '#00ff00'], [1, '#0000ff']]);
+
+    drawIconOverlayLayer(
+      mainCtx,
+      128,
+      100,
+      {
+        ...DEFAULT_ICON_SETTINGS,
+        overlayStyle: 'none',
+        overlayTintEnabled: false,
+        overlayOpacity: 0,
+        overlayShadow: 0,
+      },
+      sourceImage,
+      false
+    );
+    assert.equal(drawnAlphas.at(-1), 0, 'zero opacity must hide the object completely');
+  } finally {
+    globalThis.document = origDoc;
+  }
 });
 
 test('Liquid Glass object material adds reflections without changing the cutout alpha silhouette', () => {
@@ -367,6 +461,11 @@ test('IconDocument sanitation normalizes legacy layers and preserves baked image
     'img_1',
     'plate_1',
   ]);
+});
+
+test('Icon layers preserve a fully transparent opacity value', () => {
+  const layer = createDefaultRasterLayer({ opacity: 0 });
+  assert.equal(layer.opacity, 0);
 });
 
 test('Layer add, duplicate, reorder, remove, visibility, lock protection, and base sync', () => {
@@ -765,9 +864,15 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
   try {
     let doc = createDefaultIconDocument({ rimGloss: 0, bgMode: 'solid' }, 'Рендер');
     doc = addIconLayer(doc, {
-      id: 'l_bottom',
-      assetId: 'a_bottom',
+      id: 'l_bottom_clipped',
+      assetId: 'a_bottom_clipped',
       clipToMask: true,
+      visible: true,
+    });
+    doc = addIconLayer(doc, {
+      id: 'l_middle_free',
+      assetId: 'a_middle_free',
+      clipToMask: false,
       visible: true,
     });
     doc = addIconLayer(doc, {
@@ -777,16 +882,24 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
       visible: false,
     });
     doc = addIconLayer(doc, {
-      id: 'l_top_unclipped',
-      assetId: 'a_top',
+      id: 'l_top_clipped',
+      assetId: 'a_top_clipped',
+      clipToMask: true,
+      visible: true,
+    });
+    doc = addIconLayer(doc, {
+      id: 'l_top_free',
+      assetId: 'a_top_free',
       clipToMask: false,
       visible: true,
     });
 
     const imgs: Record<string, HTMLImageElement> = {
-      a_bottom: { id: 'bottom_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
+      a_bottom_clipped: { id: 'bottom_clipped_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
+      a_middle_free: { id: 'middle_free_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
       a_hidden: { id: 'hidden_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
-      a_top: { id: 'top_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
+      a_top_clipped: { id: 'top_clipped_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
+      a_top_free: { id: 'top_free_img', naturalWidth: 64, naturalHeight: 64 } as unknown as HTMLImageElement,
     };
 
     const mainCtx = makeFakeCtx('main');
@@ -800,18 +913,24 @@ test('Multi-layer renderIconDocumentCanvas renders visible layers in z-order wit
     });
 
     const mainDraws = drawLog.filter((e) => e.type === 'main').map((e) => e.detail);
-    assert.ok(mainDraws.includes('draw:bottom_img'));
+    assert.ok(mainDraws.includes('draw:bottom_clipped_img'));
     assert.ok(!mainDraws.includes('draw:hidden_img'));
-    assert.ok(mainDraws.includes('draw:top_img'));
+    assert.ok(mainDraws.includes('draw:middle_free_img'));
+    assert.ok(mainDraws.includes('draw:top_clipped_img'));
+    assert.ok(mainDraws.includes('draw:top_free_img'));
 
-    const clipIdx = mainDraws.indexOf('clip');
-    const bottomIdx = mainDraws.indexOf('draw:bottom_img');
-    const topIdx = mainDraws.indexOf('draw:top_img');
-    assert.ok(clipIdx < bottomIdx, 'clipped layer should draw after mask clip');
-    assert.ok(bottomIdx < topIdx, 'top layer should draw after bottom layer');
-    // Unclipped top layer draws after restoring the mask clip
-    const restoreBetween = mainDraws.slice(bottomIdx + 1, topIdx).filter((x) => x === 'restore');
-    assert.ok(restoreBetween.length >= 2, 'mask clip must be restored before drawing unclipped layer');
+    const drawOrder = mainDraws.filter((entry) => entry.startsWith('draw:') && entry !== 'draw:backdrop');
+    assert.deepEqual(
+      drawOrder,
+      ['draw:bottom_clipped_img', 'draw:middle_free_img', 'draw:top_clipped_img', 'draw:top_free_img'],
+      'clipped and unclipped objects must preserve their shared layer order'
+    );
+    const bottomIdx = mainDraws.indexOf('draw:bottom_clipped_img');
+    const middleIdx = mainDraws.indexOf('draw:middle_free_img');
+    const topClippedIdx = mainDraws.indexOf('draw:top_clipped_img');
+    const topFreeIdx = mainDraws.indexOf('draw:top_free_img');
+    assert.ok(mainDraws.indexOf('clip') < bottomIdx, 'clipped layer should draw after its mask clip');
+    assert.ok(bottomIdx < middleIdx && middleIdx < topClippedIdx && topClippedIdx < topFreeIdx);
   } finally {
     globalThis.document = origDoc;
   }
