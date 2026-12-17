@@ -2774,7 +2774,7 @@ export default function App() {
         title={mobileSheetTab ? COVER_MOBILE_SHEET_TITLES[mobileSheetTab] : ''}
         titleId="mobile-sheet-title"
         onClose={() => setMobileSheetTab(null)}
-        bottomOffset="calc(74px + env(safe-area-inset-bottom))"
+        bottomOffset="0px"
         scrollTestId="mobile-cover-sheet-scroll"
         pinnedPreview={
           selectedCover ? (
