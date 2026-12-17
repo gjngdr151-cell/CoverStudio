@@ -58,7 +58,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   return (
     <div
-      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} ${!hasPreview && !splitBelowPinned ? "cs-mobile-sheet-empty-workspace" : ""} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
       style={{ top: topOffset, bottom: bottomOffset }}
       role="dialog"
       aria-modal="true"
