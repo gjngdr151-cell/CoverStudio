@@ -577,7 +577,11 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
 
   return (
     <div
-      className="box-border w-full max-w-full min-w-0 space-y-4 overflow-x-hidden pb-[calc(24px+env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 z-[35] box-border min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-[var(--cs-bg)] px-3 pt-3 pb-5 pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]"
+      style={{
+        top: 'calc(var(--cs-header-h, 124px) + 8px)',
+        bottom: 'calc(env(safe-area-inset-bottom) + 8px)',
+      }}
       data-testid="icon-enhancement-workspace"
     >
       <header className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] px-3 py-3 text-[var(--cs-text)] sm:px-4">
