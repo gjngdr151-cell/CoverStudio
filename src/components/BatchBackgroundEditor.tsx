@@ -67,7 +67,7 @@ const DEFAULT_SETTINGS: BatchSettings = {
   sharpness: 0,
   backgroundMode: 'original',
   backgroundColor: '#FFFFFF',
-  backgroundTolerance: 36,
+  backgroundTolerance: 48,
 };
 
 function formatBytes(bytes: number): string {
