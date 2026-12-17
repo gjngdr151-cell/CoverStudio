@@ -2524,7 +2524,7 @@ export default function App() {
 
         <div
           className={
-            studioMode === 'covers' ? 'cs-studio-mode-enter cs-cover-layout flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
+            studioMode === 'covers' ? 'cs-studio-mode-enter flex flex-col lg:flex-row lg:items-start gap-6 cs-cover-layout' : 'hidden'
           }
           aria-hidden={studioMode !== 'covers' || undefined}
         >
