@@ -1,20 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Palette, Play, Trash2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Play, Sparkles, Trash2, X } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
-import { applyEdgeBackgroundMask } from '../utils/batchBackground';
+import { sharpenOpaqueRgba } from '../utils/cutoutEnhancement';
 import { createZipBlob, sanitizeFilename, triggerBlobDownload } from '../utils/zip';
 
-type BatchMode = 'transparent' | 'edge';
-type FillMode = 'solid' | 'gradient';
-
 interface BatchSettings {
-  mode: BatchMode;
-  fillMode: FillMode;
-  color: string;
-  gradientTo: string;
-  angle: number;
-  tolerance: number;
-  feather: number;
+  /** 1× preserves the exact source pixel dimensions; larger values only upscale. */
+  scale: 1 | 1.5 | 2;
+  /** Sharpening is restricted to fully opaque interior pixels. */
+  sharpness: number;
 }
 
 interface FileSource {
@@ -52,18 +46,14 @@ const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 350 * 1024 * 1024;
-const MAX_PIXELS = 4_000_000;
-const MAX_SIDE = 4096;
+const MAX_PIXELS = 8_000_000;
+const MAX_OUTPUT_PIXELS = 8_000_000;
+const MAX_SIDE = 8192;
 const IMAGE_RE = /\.(png|jpe?g|webp|avif)$/i;
 
 const DEFAULT_SETTINGS: BatchSettings = {
-  mode: 'transparent',
-  fillMode: 'solid',
-  color: '#3157c8',
-  gradientTo: '#8b5cf6',
-  angle: 135,
-  tolerance: 42,
-  feather: 14,
+  scale: 1,
+  sharpness: 0,
 };
 
 function formatBytes(bytes: number): string {
@@ -247,63 +237,44 @@ async function sourceToBlob(source: ImageSource): Promise<Blob> {
   return new Blob(chunks);
 }
 
-function drawFill(ctx: CanvasRenderingContext2D, width: number, height: number, settings: BatchSettings): void {
-  if (settings.fillMode === 'solid') {
-    ctx.fillStyle = settings.color;
-  } else {
-    const angle = (settings.angle * Math.PI) / 180;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const span = Math.hypot(width, height) * 0.5;
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const gradient = ctx.createLinearGradient(
-      cx - dx * span,
-      cy - dy * span,
-      cx + dx * span,
-      cy + dy * span
-    );
-    gradient.addColorStop(0, settings.color);
-    gradient.addColorStop(1, settings.gradientTo);
-    ctx.fillStyle = gradient;
-  }
-  ctx.fillRect(0, 0, width, height);
-}
-
 function renderProcessedCanvas(
   image: HTMLImageElement,
   width: number,
   height: number,
   settings: BatchSettings
 ): HTMLCanvasElement {
-  const foreground = document.createElement('canvas');
-  foreground.width = width;
-  foreground.height = height;
-  const foregroundCtx = foreground.getContext('2d', { willReadFrequently: true });
-  if (!foregroundCtx) throw new Error('Не удалось создать холст обработки');
+  const outputWidth = Math.round(width * settings.scale);
+  const outputHeight = Math.round(height * settings.scale);
 
-  foregroundCtx.imageSmoothingEnabled = true;
-  foregroundCtx.imageSmoothingQuality = 'high';
-  foregroundCtx.drawImage(image, 0, 0, width, height);
-
-  if (settings.mode === 'edge') {
-    const pixels = foregroundCtx.getImageData(0, 0, width, height);
-    applyEdgeBackgroundMask(pixels.data, width, height, settings.tolerance, settings.feather);
-    foregroundCtx.putImageData(pixels, 0, 0);
+  if (
+    outputWidth < width ||
+    outputHeight < height ||
+    outputWidth > MAX_SIDE ||
+    outputHeight > MAX_SIDE ||
+    outputWidth * outputHeight > MAX_OUTPUT_PIXELS
+  ) {
+    throw new Error('Выбранное увеличение превышает безопасный лимит. Оставьте 1× или выберите меньшее увеличение.');
   }
 
   const result = document.createElement('canvas');
-  result.width = width;
-  result.height = height;
-  const ctx = result.getContext('2d');
+  result.width = outputWidth;
+  result.height = outputHeight;
+  const ctx = result.getContext('2d', { willReadFrequently: settings.sharpness > 0 });
   if (!ctx) throw new Error('Не удалось создать холст результата');
 
-  drawFill(ctx, width, height, settings);
+  // Never paint a background here. The untouched canvas stays transparent,
+  // and drawImage carries the source alpha through to the PNG export.
+  ctx.clearRect(0, 0, outputWidth, outputHeight);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(foreground, 0, 0);
-  foreground.width = 0;
-  foreground.height = 0;
+  ctx.drawImage(image, 0, 0, outputWidth, outputHeight);
+
+  if (settings.sharpness > 0) {
+    const pixels = ctx.getImageData(0, 0, outputWidth, outputHeight);
+    sharpenOpaqueRgba(pixels.data, outputWidth, outputHeight, settings.sharpness);
+    ctx.putImageData(pixels, 0, 0);
+  }
+
   return result;
 }
 
@@ -349,6 +320,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [sampleUrl, setSampleUrl] = useState<string | null>(null);
+  const [sampleDimensions, setSampleDimensions] = useState<{ width: number; height: number } | null>(null);
   const [notice, setNotice] = useState('');
   const [summary, setSummary] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -395,15 +367,16 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
     const image = new Image();
     image.onload = () => {
       if (cancelled || !afterPreviewRef.current) return;
-      const scale = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
-      const width = Math.max(1, Math.round(image.naturalWidth * scale));
-      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      setSampleDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+      const fit = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = Math.max(1, Math.round(image.naturalWidth * fit));
+      const height = Math.max(1, Math.round(image.naturalHeight * fit));
       try {
         const rendered = renderProcessedCanvas(image, width, height, settings);
         const canvas = afterPreviewRef.current;
         if (!canvas || cancelled) return;
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = rendered.width;
+        canvas.height = rendered.height;
         const ctx = canvas.getContext('2d');
         if (ctx) ctx.drawImage(rendered, 0, 0);
         rendered.width = 0;
@@ -516,7 +489,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             height > MAX_SIDE ||
             width * height > MAX_PIXELS
           ) {
-            throw new Error('Размер изображения превышает 4 Мп или 4096 px по стороне');
+            throw new Error('Исходное изображение больше безопасного лимита 8 Мп или 8192 px по стороне. Уменьшать исходник автоматически нельзя, поэтому файл пропущен.');
           }
 
           outputCanvas = renderProcessedCanvas(decoded.image, width, height, settings);
@@ -548,7 +521,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
 
       if (entries.length) {
         const zip = createZipBlob(entries);
-        const saved = await triggerBlobDownload(zip, 'icons_background_updated.zip');
+        const saved = await triggerBlobDownload(zip, 'cutout_objects_enhanced.zip');
         if (!saved) throw new Error('Не удалось сохранить ZIP. Проверьте разрешение на сохранение файлов');
 
         const state = cancelled ? 'Обработка остановлена' : 'Обработка завершена';
@@ -587,10 +560,10 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--cs-border)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
-              <Palette className="h-5 w-5" />
+              <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Пакетная обработка фона</h2>
+              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Улучшение вырезанных объектов</h2>
               <p className="text-[11px] text-[var(--cs-text-muted)]">Локальная обработка без отправки изображений</p>
             </div>
           </div>
