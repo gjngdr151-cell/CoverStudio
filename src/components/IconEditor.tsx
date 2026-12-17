@@ -107,6 +107,7 @@ import {
   triggerDataUrlDownload,
 } from '../utils/zip';
 import { CutoutModal } from './CutoutModal';
+import { BatchBackgroundEditor } from './BatchBackgroundEditor';
 
 import { IconLayersPanel } from './IconLayersPanel';
 import { IconShapeSelector } from './IconShapeSelector';
@@ -243,6 +244,7 @@ export function IconEditor({
   const [isDragOver, setIsDragOver] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [batchBackgroundOpen, setBatchBackgroundOpen] = useState(false);
 
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [autosaveStatus, setAutosaveStatus] = useState<string>('Готово');
@@ -1652,6 +1654,15 @@ export function IconEditor({
             <span>{isZipping ? 'Собираю набор…' : 'Скачать набор ZIP (192–500 px)'}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setBatchBackgroundOpen(true)}
+            className={`w-full ${BTN_SECONDARY}`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Пакетная обработка фона</span>
+          </button>
+
           <div className="space-y-2">
             <span className="text-xs font-semibold text-[var(--cs-text)]">
               Резервная копия JSON
@@ -2064,6 +2075,12 @@ export function IconEditor({
             onToast(err instanceof Error ? err.message : 'Не удалось применить вырезку', 'error');
           }
         }}
+      />
+
+      <BatchBackgroundEditor
+        open={batchBackgroundOpen}
+        onClose={() => setBatchBackgroundOpen(false)}
+        onToast={onToast}
       />
 
     </div>
