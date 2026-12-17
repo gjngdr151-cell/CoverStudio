@@ -1216,8 +1216,8 @@ export function DockEditor({
 
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
+        <div className="cs-workspace-meta">
+          <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
             <span className="font-semibold text-[var(--cs-text)]">
               Док-бар и Иконка
             </span>
