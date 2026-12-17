@@ -119,7 +119,7 @@ import { RangeSlider } from './RangeSlider';
 
 const ICON_TABS: { id: IconTabId; label: string; icon: typeof Palette }[] = [
   { id: 'bg', label: 'Фон', icon: Palette },
-  { id: 'overlay', label: 'Картинка', icon: Layers },
+  { id: 'overlay', label: 'Объекты', icon: Layers },
   { id: 'shape', label: 'Форма', icon: Shapes },
   { id: 'export', label: 'Сохранить', icon: Download },
 ];
@@ -1717,7 +1717,7 @@ export function IconEditor({
   }
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+    <div className="cs-editor-layout flex flex-col lg:flex-row lg:items-start gap-6">
       <input
         ref={addLayerInputRef}
         type="file"
@@ -1776,26 +1776,26 @@ export function IconEditor({
 
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
-            <span className="font-semibold text-[var(--cs-text)] truncate max-w-[160px] sm:max-w-[220px]">
-              {doc.name}
-            </span>
+        <div className="cs-workspace-meta">
+          <div className="cs-workspace-meta-content cs-icon-workspace-info text-[var(--cs-text-muted)] tabular-nums">
+            {doc.name?.trim() ? (
+              <>
+                <span className="font-semibold text-[var(--cs-text)] min-w-0 truncate max-w-[160px] sm:max-w-[220px] shrink">
+                  {doc.name}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            <span>{doc.layers.length} сл.</span>
             <span aria-hidden="true">·</span>
-            <span>
-              {doc.layers.length} сл.
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {clampIconSize(settings.size)}×{clampIconSize(settings.size)} px
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline text-[11px]">{autosaveStatus}</span>
+            <span>{clampIconSize(settings.size)}×{clampIconSize(settings.size)} px</span>
+            <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
+            <span className="hidden sm:inline text-[11px] shrink-0">{autosaveStatus}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="cs-icon-backdrop-controls flex flex-wrap items-center gap-2 shrink-0">
             <div
-              className={`${SEG_TRACK} grid-cols-3`}
+              className={`${SEG_TRACK} cs-icon-backdrop-track grid-cols-3`}
               role="group"
               aria-label="Подложка предпросмотра"
             >
@@ -1832,9 +1832,9 @@ export function IconEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="icon-stage-section"
-          className={`relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
+          className={`cs-editor-stage relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-bottom,124px)] max-lg:h-[var(--cs-mobile-icon-stage-height)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
               : 'rounded-2xl p-5 sm:p-10 justify-center'
           } ${
             isDragOver ? 'border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)]' : 'border-[var(--cs-border)]'
@@ -1849,7 +1849,7 @@ export function IconEditor({
             ...(settings.stageBackdrop === 'checker' ? CHECKERBOARD_STYLE : {}),
             ...(mobileSheetTab
               ? {
-                  height: 'calc(clamp(172px, 33dvh, 256px) + 24px)',
+                  height: 'calc(var(--cs-mobile-icon-stage-height) + var(--cs-mobile-stage-sheet-gap))',
                   paddingBottom: 36,
                 }
               : {}),
@@ -2077,6 +2077,7 @@ export function IconEditor({
             openEnhancementWorkspace();
           }}
           aria-label="Открыть режим улучшения"
+          aria-expanded={batchBackgroundOpen}
           className="cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
         >
           <Sparkles className="w-[18px] h-[18px] shrink-0" />
@@ -2092,8 +2093,9 @@ export function IconEditor({
         title={mobileSheetTab ? ICON_TAB_TITLES[mobileSheetTab] : ''}
         titleId="icon-mobile-sheet-title"
         splitBelowPinned
+        bottomOffset="0px"
         zIndexClass="z-[42]"
-        topOffset="calc(var(--cs-header-h, 124px) + clamp(172px, 33dvh, 256px) + 24px)"
+        topOffset="calc(var(--cs-header-bottom, 124px) + var(--cs-mobile-icon-stage-height) + var(--cs-mobile-stage-sheet-gap))"
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-icon-sheet-scroll"
       >

@@ -4,19 +4,19 @@ import { renderLiveGradient } from './color';
 import { LIVE_GRADIENT_PRESETS } from './presets';
 
 export const BTN_PRIMARY =
-  'min-h-[40px] px-4 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap shadow-xs';
+  'min-h-[42px] px-4 rounded-[14px] bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all disabled:opacity-40 whitespace-nowrap shadow-sm';
 
 export const BTN_SECONDARY =
-  'min-h-[40px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[var(--cs-surface-hover)] transition-colors disabled:opacity-40 whitespace-nowrap';
+  'min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--cs-surface-hover)] hover:border-[var(--cs-border-strong)] transition-all disabled:opacity-40 whitespace-nowrap';
 
 export const BTN_ACCENT2_SOFT =
-  'min-h-[40px] px-3.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-95 dark:hover:brightness-110 transition-all disabled:opacity-40 whitespace-nowrap';
+  'min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:brightness-95 dark:hover:brightness-110 transition-all disabled:opacity-40 whitespace-nowrap';
 
 export const BTN_GHOST_ICON =
-  'min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors disabled:opacity-40';
+  'min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[13px] text-[var(--cs-text-muted)] hover:bg-[var(--cs-accent-soft)] hover:text-[var(--cs-accent-text)] transition-all disabled:opacity-40';
 
 export const SEG_TRACK =
-  'inline-grid p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1';
+  'inline-grid p-1 rounded-[16px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1';
 
 export const SEG_ITEM =
   'min-h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap';
@@ -32,13 +32,13 @@ export function getSegItemClass(active: boolean): string {
 }
 
 export const SIDEBAR_ASIDE =
-  'hidden lg:block w-[368px] xl:w-[392px] shrink-0 sticky top-[calc(var(--cs-header-h,76px)+16px)] max-h-[calc(100dvh-var(--cs-header-h,76px)-32px-env(safe-area-inset-bottom))] overflow-y-auto rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-4';
+  'cs-settings-rail hidden lg:block w-[376px] xl:w-[408px] shrink-0 sticky top-[calc(var(--cs-header-h,76px)+18px)] max-h-[calc(100dvh-var(--cs-header-h,76px)-36px-env(safe-area-inset-bottom))] overflow-y-auto rounded-[24px] border border-[var(--cs-border)] bg-[var(--cs-surface)] p-4 xl:p-5 shadow-[0_12px_42px_rgba(27,22,44,0.055)]';
 
 export const DESKTOP_TAB_TRACK =
-  'grid p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1';
+  'cs-editor-tabs grid p-1.5 rounded-[18px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1';
 
 export function getDesktopTabClass(active: boolean): string {
-  return `min-h-[44px] px-1 py-1.5 rounded-lg flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+  return `min-h-[48px] px-1 py-2 rounded-[13px] flex flex-col items-center justify-center gap-1.5 text-[10px] font-semibold transition-all whitespace-nowrap ${
     active
       ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
       : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -46,7 +46,7 @@ export function getDesktopTabClass(active: boolean): string {
 }
 
 export function getSubTabClass(active: boolean): string {
-  return `min-h-[34px] px-2 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+  return `min-h-[36px] px-2.5 rounded-[12px] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
     active
       ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
       : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -70,13 +70,13 @@ export function getOptionChip2Class(active: boolean): string {
 }
 
 export const MOBILE_NAV_BAR =
-  'lg:hidden fixed bottom-0 left-0 right-0 z-50 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] pl-[calc(4px+env(safe-area-inset-left))] pr-[calc(4px+env(safe-area-inset-right))] border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] grid items-center gap-0.5 px-1';
+  'cs-mobile-tools-dock lg:hidden fixed bottom-[calc(10px+env(safe-area-inset-bottom))] left-[calc(12px+env(safe-area-inset-left))] right-[calc(12px+env(safe-area-inset-right))] z-50 h-[64px] px-2 py-1 rounded-[22px] border border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-[0_12px_36px_rgba(24,18,40,0.16)] grid items-center gap-1';
 
 export const BTN_STAGE_PRIMARY =
-  'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-xs transition-colors whitespace-nowrap disabled:opacity-45';
+  'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-[14px] bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition-all whitespace-nowrap disabled:opacity-45';
 
 export const BTN_STAGE_SECONDARY =
-  'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap disabled:opacity-45';
+  'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap disabled:opacity-45';
 
 export const BTN_STAGE_ACCENT_SOFT =
   'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap disabled:opacity-45';
@@ -91,16 +91,16 @@ export const MODAL_PANEL =
   'cs-motion-panel w-full rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-2xl overflow-hidden';
 
 export const CARD_SURFACE =
-  'rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)]';
+  'rounded-[22px] border border-[var(--cs-border)] bg-[var(--cs-surface)] shadow-[0_8px_28px_rgba(27,22,44,0.045)]';
 
 export const CARD_INSET =
-  'rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]';
+  'rounded-[16px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]';
 
 export const INPUT_CLASS =
-  'w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)] transition-colors';
+  'w-full min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium focus:outline-none focus:border-[var(--cs-accent)] focus:ring-2 focus:ring-[var(--cs-accent-ring)] transition-all';
 
 export const SELECT_CLASS =
-  'w-full min-h-[40px] px-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium focus:outline-none focus:border-[var(--cs-accent)]';
+  'w-full min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] text-[var(--cs-text)] text-xs font-medium focus:outline-none focus:border-[var(--cs-accent)]';
 
 export const CHECKERBOARD_STYLE: CSSProperties = {
   backgroundImage:

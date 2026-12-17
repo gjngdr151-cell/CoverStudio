@@ -206,7 +206,9 @@ export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[]
 ];
 
 // The icon editor exposes the complete shared geometry set; every shape uses the same layer, mask and export pipeline.
-export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS;
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
+  ({ id }) => id !== 'squircle' && id !== 'square' && id !== 'samsung'
+);
 
 export interface IconSurfaceRect {
   fullSize: number;

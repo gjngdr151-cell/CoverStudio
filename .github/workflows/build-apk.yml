@@ -259,6 +259,14 @@ jobs:
           BADGING_OUT="$("$AAPT2" dump badging "$APK_PATH")"
           echo "$BADGING_OUT" | head -n 5
 
+          PERMISSIONS_OUT="$("$AAPT2" dump permissions "$APK_PATH")"
+          if echo "$PERMISSIONS_OUT" | grep -q "android.permission.INTERNET"; then
+            echo "::error::Release APK contains android.permission.INTERNET; Cover Studio must remain fully offline." >&2
+            echo "$PERMISSIONS_OUT" >&2
+            exit 1
+          fi
+          echo "Verified: Release APK has no INTERNET permission."
+
           echo "$BADGING_OUT" | grep -q "package: name='com.coverstudio.offline'"
           echo "$BADGING_OUT" | grep -q "versionCode='$EXPECTED_VERSION_CODE'"
           echo "$BADGING_OUT" | grep -q "versionName='$EXPECTED_VERSION_NAME'"

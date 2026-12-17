@@ -184,7 +184,7 @@ export function CoverSidebar(props: CoverSidebarProps) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="cs-inspector-stack flex flex-col gap-4">
       {!hideTabs && (
         <nav
           className={`${DESKTOP_TAB_TRACK} grid-cols-4`}

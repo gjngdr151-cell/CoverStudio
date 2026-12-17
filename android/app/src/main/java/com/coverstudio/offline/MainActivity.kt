@@ -19,8 +19,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.util.Base64
+import android.provider.MediaStore
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -37,16 +37,12 @@ import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingLegacyBytes: ByteArray? = null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val aiExecutor = Executors.newSingleThreadExecutor()
     private var lastPushedPaletteJson: String? = null
     private var colorsChangedListener: WallpaperManager.OnColorsChangedListener? = null
     private var pageLoaded: Boolean = false
@@ -74,10 +70,10 @@ class MainActivity : Activity() {
         webView.settings.databaseEnabled = true
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = true
+        webView.settings.blockNetworkLoads = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.settings.setSupportMultipleWindows(false)
         webView.addJavascriptInterface(DownloadBridge(), "AndroidDownload")
-        webView.addJavascriptInterface(AiBridge(), "AndroidAI")
         webView.addJavascriptInterface(ThemeBridge(), "AndroidTheme")
 
         webView.webViewClient = object : WebViewClient() {
@@ -541,92 +537,6 @@ class MainActivity : Activity() {
         }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = flags
-    }
-
-    inner class AiBridge {
-        @JavascriptInterface
-        fun removeBackground(dataUrl: String, callbackId: String) {
-            if (!callbackId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) return
-            aiExecutor.execute {
-                var resultDataUrl = ""
-                var errorMessage = ""
-                var connection: HttpURLConnection? = null
-                try {
-                    val comma = dataUrl.indexOf(',')
-                    require(comma >= 0 && dataUrl.substring(0, comma).contains("base64")) {
-                        "Не удалось подготовить изображение"
-                    }
-                    val imageBytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
-                    require(imageBytes.isNotEmpty() && imageBytes.size <= 30 * 1024 * 1024) {
-                        "Размер изображения превышает допустимый предел"
-                    }
-
-                    val boundary = "----CoverStudioAI" + System.nanoTime().toString()
-                    connection = (URL("https://bgninja.com/api/remove").openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        doOutput = true
-                        connectTimeout = 30000
-                        readTimeout = 120000
-                        useCaches = false
-                        setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                        setRequestProperty("Accept", "image/png")
-                    }
-                    connection.outputStream.use { output ->
-                        fun writeText(value: String) = output.write(value.toByteArray(Charsets.UTF_8))
-                        writeText("--$boundary\r\n")
-                        writeText("Content-Disposition: form-data; name=\"src\"\r\n\r\n")
-                        writeText("cover-studio\r\n")
-                        writeText("--$boundary\r\n")
-                        writeText("Content-Disposition: form-data; name=\"file\"; filename=\"cover-studio.png\"\r\n")
-                        writeText("Content-Type: image/png\r\n\r\n")
-                        output.write(imageBytes)
-                        writeText("\r\n--$boundary--\r\n")
-                    }
-
-                    val status = connection.responseCode
-                    if (status != HttpURLConnection.HTTP_OK) {
-                        val responseText = try {
-                            (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() }
-                        } catch (_: Throwable) { "" }
-                        errorMessage = when (status) {
-                            402 -> "Бесплатный лимит ИИ на сегодня исчерпан (10 обработок в сутки на IP)."
-                            413 -> "Изображение превышает допустимый размер или разрешение сервиса."
-                            429 -> "Сервис занят двумя одновременными запросами с этого IP. Попробуйте позже."
-                            else -> try {
-                                JSONObject(responseText).optString("error").takeIf { it.isNotBlank() }
-                                    ?: "Сервис ИИ временно недоступен (HTTP $status)."
-                            } catch (_: Throwable) {
-                                "Сервис ИИ временно недоступен (HTTP $status)."
-                            }
-                        }
-                    } else {
-                        val mime = connection.contentType.orEmpty().substringBefore(';').trim()
-                        require(mime == "image/png") { "Сервис вернул неподдерживаемый формат результата" }
-                        val outputBytes = connection.inputStream.use { it.readBytes() }
-                        require(outputBytes.isNotEmpty() && outputBytes.size <= 40 * 1024 * 1024) {
-                            "Сервис вернул пустой или слишком большой результат"
-                        }
-                        resultDataUrl = "data:image/png;base64," + Base64.encodeToString(outputBytes, Base64.NO_WRAP)
-                    }
-                } catch (error: Throwable) {
-                    errorMessage = error.message ?: "Не удалось связаться с сервисом ИИ"
-                } finally {
-                    connection?.disconnect()
-                }
-
-                val resultJson = JSONObject.quote(resultDataUrl)
-                val errorJson = JSONObject.quote(errorMessage)
-                val callbackJson = JSONObject.quote(callbackId)
-                mainHandler.post {
-                    if (::webView.isInitialized) {
-                        webView.evaluateJavascript(
-                            "window.__csAiBackgroundResult && window.__csAiBackgroundResult($callbackJson, $resultJson, $errorJson);",
-                            null
-                        )
-                    }
-                }
-            }
-        }
     }
 
     inner class ThemeBridge {

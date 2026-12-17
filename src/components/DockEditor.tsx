@@ -1168,7 +1168,7 @@ export function DockEditor({
   const activeBarBgLabel = DOCK_BAR_BG_LABELS[barStyle.bgMode] ?? 'Однотонный';
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+    <div className="cs-editor-layout flex flex-col lg:flex-row lg:items-start gap-6">
       <input
         ref={wallpaperInputRef}
         type="file"
@@ -1216,8 +1216,8 @@ export function DockEditor({
 
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
+        <div className="cs-workspace-meta">
+          <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
             <span className="font-semibold text-[var(--cs-text)]">
               Док-бар и Иконка
             </span>
@@ -1244,9 +1244,9 @@ export function DockEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="dock-stage-section"
-          className={`dock-preview-static relative touch-pan-y transition-[box-shadow] flex flex-col items-center ${
+          className={`cs-editor-stage dock-preview-static relative touch-pan-y transition-[box-shadow] flex flex-col items-center ${
             mobileSheetTab
-              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(192px,35dvh,268px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
+              ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-bottom,124px)] max-lg:h-[var(--cs-mobile-dock-stage-height)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:px-3 max-lg:py-2 max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-6 lg:overflow-clip lg:justify-center'
               : 'rounded-2xl p-4 sm:p-6 overflow-clip justify-center'
           } ${
             isDragOver
@@ -1258,7 +1258,7 @@ export function DockEditor({
             ...(cssVars as CSSProperties),
             ...(mobileSheetTab
               ? {
-                  height: 'calc(clamp(192px, 35dvh, 268px) + 24px)',
+                  height: 'calc(var(--cs-mobile-dock-stage-height) + var(--cs-mobile-stage-sheet-gap))',
                   paddingBottom: 32,
                 }
               : {}),
@@ -1562,8 +1562,9 @@ export function DockEditor({
         title={mobileSheetTab ? DOCK_TAB_TITLES[mobileSheetTab] : ''}
         titleId="dock-mobile-sheet-title"
         splitBelowPinned
+        bottomOffset="0px"
         zIndexClass="z-[42]"
-        topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px) + 24px)"
+        topOffset="calc(var(--cs-header-bottom, 124px) + var(--cs-mobile-dock-stage-height) + var(--cs-mobile-stage-sheet-gap))"
         onClose={() => setMobileSheetTab(null)}
         scrollTestId="mobile-dock-sheet-scroll"
       >

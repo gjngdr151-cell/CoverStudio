@@ -423,7 +423,7 @@ export function CoverCard({
       onPointerCancelCapture={handleCardPointerEndCapture}
       onClickCapture={handleCardClickCapture}
       onClick={onSelect}
-      className={`${CARD_SURFACE} p-3.5 transition-all flex flex-col gap-3 ${
+      className={`cs-cover-card ${CARD_SURFACE} p-3.5 transition-all flex flex-col gap-3 ${
         isSelected
           ? '!border-[var(--cs-accent)] ring-2 ring-[var(--cs-accent-ring)] shadow-md'
           : 'hover:border-[var(--cs-border-strong)]'
