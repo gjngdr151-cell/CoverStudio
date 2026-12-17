@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, Play, Sparkles, Trash2, X } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
-import { getCutoutOutputDimensions, sharpenOpaqueRgba } from '../utils/cutoutEnhancement';
+import {
+  applyEdgeConnectedIconBackground,
+  getCutoutOutputDimensions,
+  sharpenOpaqueRgba,
+  type IconBackgroundMode,
+} from '../utils/cutoutEnhancement';
 import { createZipBlob, sanitizeFilename, triggerBlobDownload } from '../utils/zip';
 
 interface BatchSettings {
@@ -9,8 +14,12 @@ interface BatchSettings {
   scale: 1 | 1.5 | 2;
   /** Sharpening is restricted to fully opaque interior pixels. */
   sharpness: number;
-  /** Optional solid background behind transparent pixels; null preserves alpha. */
-  backgroundColor: string | null;
+  /** Process only the smooth background region connected to the image perimeter. */
+  backgroundMode: IconBackgroundMode;
+  /** Replacement colour for the original background region. */
+  backgroundColor: string;
+  /** RGB neighbour distance used to follow gentle background gradients. */
+  backgroundTolerance: number;
 }
 
 interface FileSource {
@@ -56,7 +65,9 @@ const IMAGE_RE = /\.(png|jpe?g|webp|avif)$/i;
 const DEFAULT_SETTINGS: BatchSettings = {
   scale: 1,
   sharpness: 0,
-  backgroundColor: null,
+  backgroundMode: 'original',
+  backgroundColor: '#FFFFFF',
+  backgroundTolerance: 36,
 };
 
 function formatBytes(bytes: number): string {
@@ -257,23 +268,32 @@ function renderProcessedCanvas(
   const result = document.createElement('canvas');
   result.width = outputWidth;
   result.height = outputHeight;
-  const ctx = result.getContext('2d', { willReadFrequently: settings.sharpness > 0 });
+  const needsPixels = settings.sharpness > 0 || settings.backgroundMode !== 'original';
+  const ctx = result.getContext('2d', { willReadFrequently: needsPixels });
   if (!ctx) throw new Error('Не удалось создать холст результата');
 
-  // By default the canvas stays transparent. A chosen background is painted
-  // first, behind the cutout, so the object itself is never covered.
+  // Keep the source canvas, including rounded transparent corners, intact.
+  // Only process a smooth background region connected to the image perimeter.
   ctx.clearRect(0, 0, outputWidth, outputHeight);
-  if (settings.backgroundColor) {
-    ctx.fillStyle = settings.backgroundColor;
-    ctx.fillRect(0, 0, outputWidth, outputHeight);
-  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, outputWidth, outputHeight);
 
-  if (settings.sharpness > 0) {
+  if (needsPixels) {
     const pixels = ctx.getImageData(0, 0, outputWidth, outputHeight);
-    sharpenOpaqueRgba(pixels.data, outputWidth, outputHeight, settings.sharpness);
+    if (settings.backgroundMode !== 'original') {
+      applyEdgeConnectedIconBackground(
+        pixels.data,
+        outputWidth,
+        outputHeight,
+        settings.backgroundTolerance,
+        settings.backgroundMode,
+        settings.backgroundColor
+      );
+    }
+    if (settings.sharpness > 0) {
+      sharpenOpaqueRgba(pixels.data, outputWidth, outputHeight, settings.sharpness);
+    }
     ctx.putImageData(pixels, 0, 0);
   }
 
@@ -632,52 +652,76 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
             <h3 className="text-xs font-semibold">2. Улучшение вырезанного объекта</h3>
             <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
-              По умолчанию прозрачность сохраняется. При желании можно добавить однотонный фон под объектом.
+              Обрабатывается существующая заливка, соединённая с внешним краем изображения. Уже прозрачные углы и контур не перекрашиваются.
             </p>
 
-            <div className="space-y-2 rounded-lg bg-[var(--cs-surface-hover)] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="block text-[11px] font-medium">Фон изображения</span>
-                  <span className="text-[10px] text-[var(--cs-text-muted)]">
-                    {settings.backgroundColor ? 'Цветной фон включён' : 'Прозрачность сохранена'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => updateSettings({
-                    backgroundColor: settings.backgroundColor ? null : '#FFFFFF',
-                  })}
-                  aria-pressed={Boolean(settings.backgroundColor)}
-                  className={
-                    'min-h-9 rounded-lg border px-3 text-[11px] font-semibold ' +
-                    (settings.backgroundColor
-                      ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/10 text-[var(--cs-accent)]'
-                      : 'border-[var(--cs-border)] bg-[var(--cs-surface)]')
-                  }
-                >
-                  {settings.backgroundColor ? 'Убрать фон' : 'Добавить фон'}
-                </button>
+            <div className="space-y-3 rounded-lg bg-[var(--cs-surface-hover)] p-3">
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { value: 'original', label: 'Оставить' },
+                  { value: 'remove', label: 'Удалить' },
+                  { value: 'replace', label: 'Заменить' },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => updateSettings({ backgroundMode: option.value })}
+                    aria-pressed={settings.backgroundMode === option.value}
+                    className={
+                      'min-w-0 rounded-lg border px-1.5 py-2 text-[10px] font-semibold ' +
+                      (settings.backgroundMode === option.value
+                        ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/10 text-[var(--cs-accent)]'
+                        : 'border-[var(--cs-border)] bg-[var(--cs-surface)]')
+                    }
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
-              {settings.backgroundColor && (
+
+              {settings.backgroundMode === 'replace' && (
                 <label className="flex min-h-11 items-center gap-3 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] px-3 py-2">
                   <input
                     type="color"
-                    aria-label="Выбрать цвет фона"
+                    aria-label="Выбрать новый цвет фона иконки"
                     value={settings.backgroundColor}
                     disabled={isProcessing}
                     onChange={(event) => updateSettings({ backgroundColor: event.target.value })}
                     className="h-8 w-10 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
                   />
-                  <span className="min-w-0 flex-1 text-[11px]">Цвет фона</span>
+                  <span className="min-w-0 flex-1 text-[11px]">Новый цвет фона</span>
                   <span className="text-[11px] font-mono uppercase tabular-nums text-[var(--cs-text-muted)]">
                     {settings.backgroundColor}
                   </span>
                 </label>
               )}
+
+              {settings.backgroundMode !== 'original' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="batch-background-tolerance" className="text-[11px] font-medium">Чувствительность выделения</label>
+                    <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.backgroundTolerance}</span>
+                  </div>
+                  <input
+                    id="batch-background-tolerance"
+                    type="range"
+                    min="8"
+                    max="54"
+                    step="2"
+                    value={settings.backgroundTolerance}
+                    disabled={isProcessing}
+                    onChange={(event) => updateSettings({ backgroundTolerance: Number(event.target.value) })}
+                    className="w-full accent-[var(--cs-accent)]"
+                  />
+                  <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                    Повышайте значение, если остаются фрагменты фона. Понижайте, если выделение затрагивает края рисунка.
+                  </p>
+                </div>
+              )}
+
               <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                Цвет заполняет только прозрачные области за объектом. Без включения этой опции PNG остаётся прозрачным.
+                «Удалить» делает найденный фон прозрачным. «Заменить» меняет его цвет, сохраняя исходную маску скругления и альфа-прозрачность углов.
               </p>
             </div>
 
@@ -768,7 +812,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                 </p>
               )}
               <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                Шахматная подложка показывает прозрачность. Если включён цветной фон, он появится за объектом. На масштабе 1× разрешение совпадает с исходником.
+                Шахматная подложка показывает прозрачность. Режим фона применяется к существующей заливке и связанным с краем участкам; на масштабе 1× разрешение совпадает с исходником.
               </p>
             </section>
           )}
@@ -788,7 +832,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed">{summary}</p>}
           {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300">{errorMessage}</p>}
           <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Для PNG/WebP/AVIF исходная прозрачность сохраняется. JPG не содержит альфа-канала — прозрачность из него автоматически не создаётся. Результат экспортируется в PNG без заливки фона.
+            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Автовыделение находит плавный фон, соединённый с краем изображения; прозрачные углы и альфа-маска сохраняются. Сложный или неоднородный фотофон может потребовать ручной обработки. Результат экспортируется в PNG.
           </p>
         </div>
 
