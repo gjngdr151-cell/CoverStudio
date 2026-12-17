@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Play, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Loader2, Play, Sparkles, Trash2 } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
 import {
   applyEdgeConnectedIconBackground,
@@ -577,35 +577,35 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/65 p-2 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="batch-background-title"
+      className="w-full min-w-0 space-y-4 pb-[calc(24px+env(safe-area-inset-bottom))]"
+      data-testid="icon-enhancement-workspace"
     >
-      <div className="flex max-h-[94dvh] w-full max-w-3xl min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-2xl">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--cs-border)] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
-              <Sparkles className="h-5 w-5" />
-            </span>
+      <header className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] px-3 py-3 text-[var(--cs-text)] sm:px-4">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isProcessing || isImporting}
+          aria-label="Вернуться в редактор иконок"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--cs-border)] text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-40"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
+            <Sparkles className="h-5 w-5" />
+          </span>
             <div className="min-w-0">
-              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Улучшение вырезанных объектов</h2>
-              <p className="text-[11px] text-[var(--cs-text-muted)]">Локальная обработка без отправки изображений</p>
+              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Улучшение</h2>
+              <p className="text-[11px] text-[var(--cs-text-muted)]">Отдельная рабочая поверхность · обработка офлайн</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isProcessing || isImporting}
-            aria-label="Закрыть"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] disabled:opacity-40"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <span className="ml-auto hidden shrink-0 rounded-lg bg-[var(--cs-surface-hover)] px-2.5 py-1.5 text-[10px] font-medium text-[var(--cs-text-muted)] sm:inline-flex">
+            PNG · ZIP · без отправки файлов
+          </span>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-4">
-          <section className="space-y-2 rounded-xl border border-[var(--cs-border)] p-3">
+        <main className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)]">
+          <section className="space-y-2 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-start-1 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-semibold">1. Изображения</h3>
@@ -649,8 +649,8 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             {notice && <p className="text-[11px] text-[var(--cs-text-muted)]">{notice}</p>}
           </section>
 
-          <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
-            <h3 className="text-xs font-semibold">2. Улучшение вырезанного объекта</h3>
+          <section className="space-y-3 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            <h3 className="text-xs font-semibold">Настройки обработки</h3>
             <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
               Обрабатывается существующая заливка, соединённая с внешним краем изображения. Уже прозрачные углы и контур не перекрашиваются.
             </p>
@@ -776,10 +776,10 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             </div>
           </section>
 
-          {items.length > 0 && (
-            <section className="space-y-2 rounded-xl border border-[var(--cs-border)] p-3">
+          <section className="space-y-2 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-start-1 lg:row-start-2">
               <h3 className="text-xs font-semibold">Предпросмотр прозрачности и размера</h3>
-              <div className="grid grid-cols-2 gap-3">
+              {items.length > 0 ? (
+                <div className="grid grid-cols-2 gap-3">
                 <div className="min-w-0 space-y-1.5">
                   <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходник</span>
                   <div
@@ -804,7 +804,22 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                     <canvas ref={afterPreviewRef} className="max-h-40 max-w-full object-contain" />
                   </div>
                 </div>
-              </div>
+                </div>
+              ) : (
+                <div
+                  className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--cs-border)] px-4 py-8 text-center"
+                  style={{
+                    backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%)',
+                    backgroundSize: '16px 16px',
+                  }}
+                >
+                  <ImagePlus className="h-7 w-7 text-[var(--cs-text-muted)]" />
+                  <p className="text-xs font-semibold text-[var(--cs-text)]">Рабочая область</p>
+                  <p className="max-w-xs text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
+                    Добавьте изображение или ZIP-архив. Здесь появятся оригинал и результат обработки.
+                  </p>
+                </div>
+              )}
               {sampleDimensions && (
                 <p className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
                   Исходный размер: {sampleDimensions.width}×{sampleDimensions.height} px ·
@@ -815,10 +830,9 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                 Шахматная подложка показывает прозрачность. Режим фона применяется к существующей заливке и связанным с краем участкам; на масштабе 1× разрешение совпадает с исходником.
               </p>
             </section>
-          )}
 
           {progress && (
-            <section className="space-y-2 rounded-xl border border-[var(--cs-border)] p-3" aria-live="polite">
+            <section className="space-y-2 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-span-2" aria-live="polite">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold">Обработка файлов</span>
                 <span className="tabular-nums text-[var(--cs-text-muted)]">{progress.done} / {progress.total}</span>
@@ -829,20 +843,19 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
               <p className="truncate text-[10px] text-[var(--cs-text-muted)]">{progress.name}</p>
             </section>
           )}
-          {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed">{summary}</p>}
-          {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300">{errorMessage}</p>}
-          <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+          {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed lg:col-span-2">{summary}</p>}
+          {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300 lg:col-span-2">{errorMessage}</p>}
+          <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)] lg:col-span-2">
             Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Автовыделение находит фон, соединённый с краем изображения, а краевая коррекция убирает примесь старой заливки в сглаженных пикселях. Сложный или неоднородный фотофон может потребовать ручной коррекции. Результат экспортируется в PNG.
           </p>
-        </div>
 
-        <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--cs-border)] p-3 sm:flex-row sm:items-center sm:justify-between">
+        <footer className="flex flex-col-reverse gap-2 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
           <button
             type="button"
             onClick={onClose}
             disabled={isProcessing || isImporting}
             className="min-h-10 rounded-xl border border-[var(--cs-border)] px-4 text-xs font-medium disabled:opacity-40"
-          >Закрыть</button>
+          >Назад к иконкам</button>
           {isProcessing ? (
             <button
               type="button"
@@ -861,7 +874,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             </button>
           )}
         </footer>
-      </div>
+      </main>
     </div>
   );
 }

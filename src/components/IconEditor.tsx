@@ -1655,15 +1655,6 @@ export function IconEditor({
             <span>{isZipping ? 'Собираю набор…' : 'Скачать набор ZIP (192–500 px)'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setBatchBackgroundOpen(true)}
-            className={`w-full ${BTN_SECONDARY}`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Улучшение вырезанных объектов</span>
-          </button>
-
           <div className="space-y-2">
             <span className="text-xs font-semibold text-[var(--cs-text)]">
               Резервная копия JSON
@@ -1695,6 +1686,16 @@ export function IconEditor({
       )}
     </div>
   );
+
+  if (batchBackgroundOpen) {
+    return (
+      <BatchBackgroundEditor
+        open
+        onClose={() => setBatchBackgroundOpen(false)}
+        onToast={onToast}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-start gap-6">
@@ -2007,12 +2008,20 @@ export function IconEditor({
         </nav>
 
         {renderPanelContent(activeTab)}
+        <button
+          type="button"
+          onClick={() => setBatchBackgroundOpen(true)}
+          className={`mt-3 w-full ${BTN_SECONDARY}`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Улучшение</span>
+        </button>
       </aside>
 
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Инструменты редактора иконок"
-        className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-4`}
+        className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
       >
         {ICON_TABS.map((t) => {
           const Icon = t.icon;
@@ -2043,6 +2052,20 @@ export function IconEditor({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => {
+            setMobileSheetTab(null);
+            setBatchBackgroundOpen(true);
+          }}
+          aria-label="Открыть режим улучшения"
+          className="cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
+        >
+          <Sparkles className="w-[18px] h-[18px] shrink-0" />
+          <span className="whitespace-nowrap text-[9px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] leading-none font-medium tracking-[-0.025em]">
+            Улучшение
+          </span>
+        </button>
       </nav>
 
       {/* Mobile Slide-Up Sheet */}
@@ -2076,12 +2099,6 @@ export function IconEditor({
             onToast(err instanceof Error ? err.message : 'Не удалось применить вырезку', 'error');
           }
         }}
-      />
-
-      <BatchBackgroundEditor
-        open={batchBackgroundOpen}
-        onClose={() => setBatchBackgroundOpen(false)}
-        onToast={onToast}
       />
 
     </div>
