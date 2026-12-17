@@ -8,6 +8,7 @@ export interface MobileBottomSheetProps {
   titleId?: string;
   onClose: () => void;
   children: React.ReactNode;
+  bottomNavigation?: React.ReactNode;
   pinnedPreview?: React.ReactNode;
   /** When true, the sheet occupies the full area below an externally pinned stage without a dismiss scrim. */
   splitBelowPinned?: boolean;
@@ -34,6 +35,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   titleId,
   onClose,
   children,
+  bottomNavigation,
   pinnedPreview,
   splitBelowPinned = false,
   previewHeightClass = 'shrink-0',
@@ -74,7 +76,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
       <section
         className={`${fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass} flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-lg ${panelClassName}`}
-        style={{ backgroundClip: 'padding-box', marginTop: -24 }}
+        style={{ backgroundClip: 'padding-box' }}
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-[52px] px-4 py-2 flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] shrink-0">
@@ -95,6 +97,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             {children}
           </div>
         </div>
+        {bottomNavigation ? (
+          <div className="cs-mobile-sheet-footer shrink-0">
+            {bottomNavigation}
+          </div>
+        ) : null}
       </section>
     </div>
   );
