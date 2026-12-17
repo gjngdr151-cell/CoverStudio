@@ -2238,7 +2238,7 @@ export default function App() {
           void handleAddGradient();
         }}
         aria-label="Добавить новую обложку"
-        className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
+        className="cs-mobile-nav-action min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
       >
         <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
