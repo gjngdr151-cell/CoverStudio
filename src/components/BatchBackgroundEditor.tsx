@@ -338,6 +338,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
   useEffect(() => {
     if (!open || !items.length) {
       setSampleUrl(null);
+      setSampleDimensions(null);
       return;
     }
     let cancelled = false;
