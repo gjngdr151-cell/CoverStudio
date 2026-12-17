@@ -196,14 +196,19 @@ export const ICON_SOLID_SWATCHES = [
 ];
 
 export const ICON_SHAPE_OPTIONS: { id: IconShape; label: string; sub: string }[] = [
+  { id: 'squircle', label: 'Сквиркл', sub: 'One UI' },
   { id: 'ios', label: 'iOS', sub: 'Apple' },
   { id: 'ios27', label: 'iOS 27', sub: 'Apple' },
   { id: 'circle', label: 'Круг', sub: 'Pixel' },
+  { id: 'square', label: 'Квадрат', sub: 'Ровный' },
+  { id: 'samsung', label: 'Самсунг', sub: 'One UI · n = 2.9' },
   { id: 'oneuiClassic', label: 'One UI Classic', sub: 'Оригинальный сквиркл' },
 ];
 
 // The icon editor exposes the complete shared geometry set; every shape uses the same layer, mask and export pipeline.
-export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS;
+export const ICON_EDITOR_SHAPE_OPTIONS = ICON_SHAPE_OPTIONS.filter(
+  ({ id }) => id !== 'squircle' && id !== 'square' && id !== 'samsung'
+);
 
 export interface IconSurfaceRect {
   fullSize: number;
