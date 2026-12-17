@@ -15,6 +15,14 @@ const cutoutModal = readSource('../components/CutoutModal.tsx');
 const mainActivity = readSource('../../android/app/src/main/java/com/coverstudio/offline/MainActivity.kt');
 const androidManifest = readSource('../../android/app/src/main/AndroidManifest.xml');
 
+test('fixed header height is measured after hydration before the first workspace paint', () => {
+  assert.match(app, /useLayoutEffect\(\(\) => \{\s*const el = headerRef\.current;/);
+  assert.match(app, /getBoundingClientRect\(\)/);
+  assert.match(app, /\}, \[isHydrating, studioMode\]\);/);
+  assert.ok(app.indexOf('if (isHydrating) {') < app.indexOf('ref={headerRef}'));
+  assert.match(css, /\.cs-main-workspace\s*\{\s*padding-top:\s*calc\(var\(--cs-header-h/);
+});
+
 test('workspace transitions use opacity only on editor roots', () => {
   assert.match(css, /@keyframes cs-studio-mode-enter\s*\{\s*from\s*\{\s*opacity:\s*0;/);
   assert.match(css, /\.cs-studio-mode-enter\s*\{[\s\S]*?animation:\s*cs-studio-mode-enter/);
