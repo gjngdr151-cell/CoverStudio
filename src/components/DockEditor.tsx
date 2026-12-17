@@ -1562,6 +1562,7 @@ export function DockEditor({
         title={mobileSheetTab ? DOCK_TAB_TITLES[mobileSheetTab] : ''}
         titleId="dock-mobile-sheet-title"
         splitBelowPinned
+        bottomOffset="0px"
         zIndexClass="z-[42]"
         topOffset="calc(var(--cs-header-h, 124px) + clamp(192px, 35dvh, 268px) + 24px)"
         onClose={() => setMobileSheetTab(null)}
