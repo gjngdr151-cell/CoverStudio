@@ -47,6 +47,9 @@
   --cs-dur-panel: 280ms;
   --cs-dur-theme: 180ms;
   --cs-dur-toast: 230ms;
+  --cs-mobile-icon-stage-height: clamp(172px, 33dvh, 256px);
+  --cs-mobile-dock-stage-height: clamp(192px, 35dvh, 268px);
+  --cs-mobile-stage-sheet-gap: 24px;
 }
 
 .dark {
@@ -213,8 +216,19 @@
 }
 
 .cs-mobile-sheet-shell {
-  /* Sheets are mounted only while open; no fixed-shell exit transition. */
+  /* A single isolated stacking context keeps the backdrop and panel ordered. */
   transition: none;
+  isolation: isolate;
+}
+
+.cs-mobile-sheet-fullscreen {
+  overflow: hidden;
+}
+
+.cs-mobile-sheet-scrim {
+  appearance: none;
+  cursor: default;
+  background: rgba(0, 0, 0, 0.2);
 }
 
 /*
