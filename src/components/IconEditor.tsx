@@ -1717,7 +1717,7 @@ export function IconEditor({
   }
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+    <div className="cs-editor-layout flex flex-col lg:flex-row lg:items-start gap-6">
       <input
         ref={addLayerInputRef}
         type="file"
@@ -1832,7 +1832,7 @@ export function IconEditor({
           }}
           data-cs-slider-preserve-container
           data-testid="icon-stage-section"
-          className={`relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
+          className={`cs-editor-stage relative border overflow-x-hidden touch-pan-y transition-colors flex flex-col items-center ${
             mobileSheetTab
               ? 'max-lg:fixed max-lg:left-0 max-lg:right-0 max-lg:top-[var(--cs-header-h,124px)] max-lg:h-[clamp(172px,33dvh,256px)] max-lg:z-[41] max-lg:border-x-0 max-lg:border-t-0 max-lg:p-3 max-lg:overflow-y-auto max-lg:overscroll-contain max-lg:justify-start lg:rounded-2xl lg:p-10 lg:justify-center'
               : 'rounded-2xl p-5 sm:p-10 justify-center'
