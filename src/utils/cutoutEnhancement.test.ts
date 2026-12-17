@@ -50,3 +50,20 @@ test('sharpness affects opaque pixel colours but leaves transparent edge RGB unt
 test('invalid RGBA buffers are rejected', () => {
   assert.throws(() => sharpenOpaqueRgba(new Uint8ClampedArray(4), 2, 2, 50));
 });
+
+
+test('1× keeps the exact source pixel dimensions', async () => {
+  const { getCutoutOutputDimensions } = await import('./cutoutEnhancement');
+  assert.deepEqual(getCutoutOutputDimensions(1800, 1200, 1), { width: 1800, height: 1200 });
+});
+
+test('upscale factors only increase image dimensions', async () => {
+  const { getCutoutOutputDimensions } = await import('./cutoutEnhancement');
+  assert.deepEqual(getCutoutOutputDimensions(1000, 600, 1.5), { width: 1500, height: 900 });
+  assert.deepEqual(getCutoutOutputDimensions(1000, 600, 2), { width: 2000, height: 1200 });
+});
+
+test('an oversized upscale is rejected instead of silently shrinking the source', async () => {
+  const { getCutoutOutputDimensions } = await import('./cutoutEnhancement');
+  assert.throws(() => getCutoutOutputDimensions(3000, 2000, 2));
+});
