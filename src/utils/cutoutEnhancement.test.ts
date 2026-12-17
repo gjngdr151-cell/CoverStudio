@@ -67,3 +67,82 @@ test('an oversized upscale is rejected instead of silently shrinking the source'
   const { getCutoutOutputDimensions } = await import('./cutoutEnhancement');
   assert.throws(() => getCutoutOutputDimensions(3000, 2000, 2));
 });
+
+
+function createBackgroundTestImage(): Uint8ClampedArray {
+  const width = 7;
+  const height = 7;
+  const data = new Uint8ClampedArray(width * height * 4);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const offset = (y * width + x) * 4;
+      const shade = 12 + x * 2 + y;
+      data[offset] = shade;
+      data[offset + 1] = shade;
+      data[offset + 2] = shade;
+      data[offset + 3] = 255;
+    }
+  }
+
+  // An opaque, contrasting logo region with a black detail enclosed inside.
+  for (let y = 2; y <= 4; y++) {
+    for (let x = 2; x <= 4; x++) {
+      const offset = (y * width + x) * 4;
+      data[offset] = 240;
+      data[offset + 1] = 245;
+      data[offset + 2] = 250;
+    }
+  }
+  const innerDetail = (3 * width + 3) * 4;
+  data[innerDetail] = 0;
+  data[innerDetail + 1] = 0;
+  data[innerDetail + 2] = 0;
+
+  // Rounded transparent corner and a partially transparent outer edge.
+  data[3] = 0;
+  data[7] = 0;
+  data[11] = 0;
+  data[(0 * width + 3) * 4 + 3] = 128;
+
+  return data;
+}
+
+test('removing edge-connected icon background preserves enclosed dark logo details and transparent corners', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  const data = createBackgroundTestImage();
+  const innerDetail = (3 * 7 + 3) * 4;
+  const logoPixel = (2 * 7 + 2) * 4;
+
+  const count = applyEdgeConnectedIconBackground(data, 7, 7, 8, 'remove');
+
+  assert.ok(count > 0);
+  assert.equal(data[innerDetail + 3], 255, 'enclosed black detail must remain opaque');
+  assert.equal(data[logoPixel + 3], 255, 'logo foreground must remain opaque');
+  assert.equal(data[(0 * 7 + 3) * 4 + 3], 0, 'transparent corner stays transparent');
+  assert.equal(data[(0 * 7 + 4) * 4 + 3], 0, 'selected background becomes transparent');
+});
+
+test('replacing icon background changes only edge-connected background RGB and preserves alpha', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  const data = createBackgroundTestImage();
+  const innerDetail = (3 * 7 + 3) * 4;
+  const logoPixel = (2 * 7 + 2) * 4;
+  const antialiasedEdge = (0 * 7 + 3) * 4;
+  const backgroundEdge = (0 * 7 + 4) * 4;
+
+  applyEdgeConnectedIconBackground(data, 7, 7, 8, 'replace', '#123456');
+
+  assert.deepEqual(Array.from(data.slice(backgroundEdge, backgroundEdge + 3)), [18, 52, 86]);
+  assert.equal(data[antialiasedEdge + 3], 128, 'transparent/antialiased rounded mask is preserved');
+  assert.equal(data[innerDetail + 3], 255, 'enclosed dark logo detail is not selected');
+  assert.equal(data[logoPixel], 240, 'logo foreground colour is not recoloured');
+});
+
+test('invalid replacement colours are rejected', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  assert.throws(
+    () => applyEdgeConnectedIconBackground(new Uint8ClampedArray(16), 2, 2, 20, 'replace', 'red'),
+    /цвет/
+  );
+});
