@@ -2192,12 +2192,10 @@ export default function App() {
     );
   }
 
-  const renderMobileBottomNav = (embedded = false) => (
+  const renderMobileBottomNav = () => (
     <nav
       aria-label="Мобильная навигация"
-      className={embedded
-        ? 'cs-mobile-tools-dock cs-mobile-sheet-dock grid grid-cols-5 items-center gap-1'
-        : `${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
+      className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
     >
       {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
         const Icon = t.icon;
@@ -2776,8 +2774,7 @@ export default function App() {
         title={mobileSheetTab ? COVER_MOBILE_SHEET_TITLES[mobileSheetTab] : ''}
         titleId="mobile-sheet-title"
         onClose={() => setMobileSheetTab(null)}
-        bottomOffset="0px"
-        bottomNavigation={renderMobileBottomNav(true)}
+        bottomOffset="calc(74px + env(safe-area-inset-bottom))"
         scrollTestId="mobile-cover-sheet-scroll"
         pinnedPreview={
           selectedCover ? (
@@ -2837,9 +2834,9 @@ export default function App() {
 
 
 
-      {/* Keep the dock floating only when its matching sheet is closed. When open,
-          the same dock is rendered as the sheet footer to form one continuous surface. */}
-      {studioMode === 'covers' && !mobileSheetTab && renderMobileBottomNav(false)}
+      {/* Keep one floating dock surface in the same position and shape,
+          including while a settings sheet is open. The sheet stops above it. */}
+      {studioMode === 'covers' && renderMobileBottomNav()}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
