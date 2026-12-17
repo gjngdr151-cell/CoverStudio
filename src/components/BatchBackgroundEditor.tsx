@@ -459,6 +459,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     const usedPaths = new Set<string>();
     let failed = 0;
+    let firstFailure = '';
     let outputBytes = 0;
     let cancelled = false;
 
@@ -503,8 +504,9 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             data: new Uint8Array(await png.arrayBuffer()),
           });
           outputBytes += png.size;
-        } catch {
+        } catch (error) {
           failed++;
+          if (!firstFailure) firstFailure = error instanceof Error ? error.message : 'неизвестная ошибка файла';
         } finally {
           if (decoded) decoded.dispose();
           if (outputCanvas) {
@@ -527,11 +529,12 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
         const state = cancelled ? 'Обработка остановлена' : 'Обработка завершена';
         const text =
           state + ': ' + entries.length + ' успешно, ошибок: ' + failed + '. ZIP: ' + formatBytes(zip.size) + '.';
-        setSummary(text);
+        setSummary(text + (failed && firstFailure ? ' Причина первого пропуска: ' + firstFailure : ''));
+        if (failed && firstFailure) setErrorMessage('Некоторые файлы пропущены: ' + firstFailure);
         onToast(
           cancelled
             ? 'Сохранён неполный пакет: ' + entries.length + ' изображений'
-            : 'Готово: обработано ' + entries.length + ' изображений',
+            : 'Готово: сохранено ' + entries.length + ' изображений',
           failed ? 'info' : 'success'
         );
       } else {
@@ -624,148 +627,94 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           </section>
 
           <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
-            <h3 className="text-xs font-semibold">2. Что делать с исходным фоном</h3>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ mode: 'transparent' })}
-                className={'min-w-0 rounded-xl border p-3 text-left ' + (settings.mode === 'transparent' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')}
-              >
-                <span className="block text-xs font-semibold">Заполнить прозрачность</span>
-                <span className="mt-1 block text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                  Добавляет фон только под прозрачные участки. Сам объект и его цвета не меняются.
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ mode: 'edge' })}
-                className={'min-w-0 rounded-xl border p-3 text-left ' + (settings.mode === 'edge' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')}
-              >
-                <span className="block text-xs font-semibold">Заменить однотонный фон</span>
-                <span className="mt-1 block text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                  Находит похожую на цвет по краям область, связанную с границами изображения.
-                </span>
-              </button>
-            </div>
-            {settings.mode === 'edge' && (
-              <div className="space-y-3 rounded-lg bg-[var(--cs-surface-hover)] p-3">
-                <div>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="batch-tolerance" className="text-[11px] font-medium">Допуск похожести</label>
-                    <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.tolerance}</span>
-                  </div>
-                  <input
-                    id="batch-tolerance"
-                    type="range"
-                    min="0"
-                    max="180"
-                    value={settings.tolerance}
-                    disabled={isProcessing}
-                    onChange={(event) => updateSettings({ tolerance: Number(event.target.value) })}
-                    className="w-full accent-[var(--cs-accent)]"
-                  />
-                  <p className="text-[10px] text-[var(--cs-text-muted)]">Больший допуск удаляет больше оттенков фона, но может затронуть объект.</p>
-                </div>
-                <div>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="batch-feather" className="text-[11px] font-medium">Мягкость края</label>
-                    <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.feather}</span>
-                  </div>
-                  <input
-                    id="batch-feather"
-                    type="range"
-                    min="0"
-                    max="60"
-                    value={settings.feather}
-                    disabled={isProcessing}
-                    onChange={(event) => updateSettings({ feather: Number(event.target.value) })}
-                    className="w-full accent-[var(--cs-accent)]"
-                  />
-                </div>
-              </div>
-            )}
-          </section>
+            <h3 className="text-xs font-semibold">2. Улучшение вырезанного объекта</h3>
+            <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
+              Фон не перекрашивается и не добавляется. Прозрачные области и альфа-канал сохраняются.
+            </p>
 
-          <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
-            <h3 className="text-xs font-semibold">3. Новый фон</h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ fillMode: 'solid' })}
-                className={'min-h-9 rounded-lg border px-3 text-xs font-medium ' + (settings.fillMode === 'solid' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)]')}
-              >Однотонный</button>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ fillMode: 'gradient' })}
-                className={'min-h-9 rounded-lg border px-3 text-xs font-medium ' + (settings.fillMode === 'gradient' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)]')}
-              >Градиент</button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="min-w-0 space-y-1">
-                <span className="block text-[10px] text-[var(--cs-text-muted)]">{settings.fillMode === 'solid' ? 'Цвет фона' : 'Начальный цвет'}</span>
-                <input
-                  type="color"
-                  value={settings.color}
-                  disabled={isProcessing}
-                  onChange={(event) => updateSettings({ color: event.target.value })}
-                  className="h-10 w-full cursor-pointer rounded-lg border border-[var(--cs-border)] bg-transparent p-1"
-                />
-              </label>
-              {settings.fillMode === 'gradient' && (
-                <label className="min-w-0 space-y-1">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Конечный цвет</span>
-                  <input
-                    type="color"
-                    value={settings.gradientTo}
+            <div className="space-y-2">
+              <span className="block text-[11px] font-medium">Размер результата</span>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { value: 1, label: '1×', sub: 'Исходный' },
+                  { value: 1.5, label: '1,5×', sub: 'Увеличить' },
+                  { value: 2, label: '2×', sub: 'Увеличить' },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
                     disabled={isProcessing}
-                    onChange={(event) => updateSettings({ gradientTo: event.target.value })}
-                    className="h-10 w-full cursor-pointer rounded-lg border border-[var(--cs-border)] bg-transparent p-1"
-                  />
-                </label>
-              )}
-            </div>
-            {settings.fillMode === 'gradient' && (
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label htmlFor="batch-angle" className="text-[11px] font-medium">Направление градиента</label>
-                  <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.angle}°</span>
-                </div>
-                <input
-                  id="batch-angle"
-                  type="range"
-                  min="0"
-                  max="360"
-                  value={settings.angle}
-                  disabled={isProcessing}
-                  onChange={(event) => updateSettings({ angle: Number(event.target.value) })}
-                  className="w-full accent-[var(--cs-accent)]"
-                />
+                    onClick={() => updateSettings({ scale: option.value })}
+                    className={
+                      'min-w-0 rounded-xl border px-2 py-2 text-center ' +
+                      (settings.scale === option.value
+                        ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8'
+                        : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')
+                    }
+                  >
+                    <span className="block text-xs font-semibold">{option.label}</span>
+                    <span className="mt-0.5 block text-[9px] text-[var(--cs-text-muted)]">{option.sub}</span>
+                  </button>
+                ))}
               </div>
-            )}
+              <p className="text-[10px] text-[var(--cs-text-muted)]">
+                1× оставляет точное исходное разрешение. Уменьшения изображения нет. Увеличение выше безопасного лимита будет отклонено, а не уменьшено автоматически.
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-lg bg-[var(--cs-surface-hover)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="batch-sharpness" className="text-[11px] font-medium">Чёткость объекта</label>
+                <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.sharpness}%</span>
+              </div>
+              <input
+                id="batch-sharpness"
+                type="range"
+                min="0"
+                max="100"
+                value={settings.sharpness}
+                disabled={isProcessing}
+                onChange={(event) => updateSettings({ sharpness: Number(event.target.value) })}
+                className="w-full accent-[var(--cs-accent)]"
+              />
+              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                Резкость усиливается только внутри непрозрачной части объекта. Полупрозрачные края, прозрачный фон и альфа-канал не изменяются.
+              </p>
+            </div>
           </section>
 
           {items.length > 0 && (
             <section className="space-y-2 rounded-xl border border-[var(--cs-border)] p-3">
-              <h3 className="text-xs font-semibold">Предпросмотр первой иконки</h3>
+              <h3 className="text-xs font-semibold">Предпросмотр прозрачности и размера</h3>
               <div className="grid grid-cols-2 gap-3">
                 <div className="min-w-0 space-y-1.5">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходная</span>
-                  <div className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg bg-[var(--cs-surface-hover)] p-2">
-                    {sampleUrl ? <img src={sampleUrl} alt="Исходная иконка" className="max-h-40 max-w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-[var(--cs-text-muted)]" />}
+                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходник</span>
+                  <div
+                    className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
+                    style={{ backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%) 50% / 16px 16px' }}
+                  >
+                    {sampleUrl ? <img src={sampleUrl} alt="Исходный вырезанный объект" className="max-h-40 max-w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-[var(--cs-text-muted)]" />}
                   </div>
                 </div>
                 <div className="min-w-0 space-y-1.5">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">После обработки</span>
-                  <div className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg bg-[var(--cs-surface-hover)] p-2">
+                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Результат PNG</span>
+                  <div
+                    className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
+                    style={{ backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%) 50% / 16px 16px' }}
+                  >
                     <canvas ref={afterPreviewRef} className="max-h-40 max-w-full object-contain" />
                   </div>
                 </div>
               </div>
-              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">Предпросмотр показывает первый файл. Проверьте, что объект сохранился, прежде чем запускать весь пакет.</p>
+              {sampleDimensions && (
+                <p className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
+                  Исходный размер: {sampleDimensions.width}×{sampleDimensions.height} px ·
+                  {' '}Результат: {Math.round(sampleDimensions.width * settings.scale)}×{Math.round(sampleDimensions.height * settings.scale)} px
+                </p>
+              )}
+              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                Шахматная подложка показывает прозрачность. На масштабе 1× разрешение совпадает с исходником.
+              </p>
             </section>
           )}
 
@@ -784,7 +733,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed">{summary}</p>}
           {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300">{errorMessage}</p>}
           <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-            Обработка выполняется на устройстве. Поддерживаются PNG, JPG, WebP и AVIF, до 3000 файлов. Для замены фон должен быть однотонным и доходить до края. Сложные фотофоны и объекты, касающиеся края, алгоритм может отделить неточно.
+            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Для PNG/WebP/AVIF исходная прозрачность сохраняется. JPG не содержит альфа-канала — прозрачность из него автоматически не создаётся. Результат экспортируется в PNG без заливки фона.
           </p>
         </div>
 
@@ -809,7 +758,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
               className="flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[var(--cs-accent)] px-4 text-xs font-semibold text-white disabled:opacity-40"
             >
               <Play className="h-4 w-4" />
-              Обработать {items.length ? items.length + ' иконок' : 'иконки'} и скачать ZIP
+              Улучшить {items.length ? items.length + ' объектов' : 'объекты'} и скачать ZIP
             </button>
           )}
         </footer>
