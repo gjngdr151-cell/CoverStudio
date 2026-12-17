@@ -53,6 +53,7 @@ interface CutoutModalProps {
 // memory use for flood-fill buffers and undo history on mobile devices.
 const MAX_CUTOUT_DIM = 2048;
 const MAX_HISTORY_STEPS = 18;
+const CUTOUT_AI_ENDPOINT = (import.meta.env.VITE_COVER_STUDIO_AI_ENDPOINT as string | undefined)?.replace(/\\/$/, '');
 
 export function CutoutModal({
   open,
@@ -78,6 +79,9 @@ export function CutoutModal({
   const [historyLen, setHistoryLen] = useState(0);
   const [redoLen, setRedoLen] = useState(0);
   const [isApplying, setIsApplying] = useState(false);
+  const [showAiConsent, setShowAiConsent] = useState(false);
+  const [aiProcessing, setAiProcessing] = useState(false);
+  const [aiError, setAiError] = useState('');
   const [dims, setDims] = useState({ w: 0, h: 0 });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -512,6 +516,83 @@ export function CutoutModal({
     }
   };
 
+
+  const handleAiCutout = async () => {
+    if (!sourceImg || !CUTOUT_AI_ENDPOINT || aiProcessing) return;
+    setAiProcessing(true);
+    setAiError('');
+    try {
+      const uploadCanvas = document.createElement('canvas');
+      const { w, h } = dimsRef.current;
+      if (!w || !h) throw new Error('Изображение ещё не подготовлено');
+      uploadCanvas.width = w;
+      uploadCanvas.height = h;
+      const uploadCtx = uploadCanvas.getContext('2d');
+      if (!uploadCtx) throw new Error('Не удалось подготовить изображение');
+      uploadCtx.drawImage(sourceImg, 0, 0, w, h);
+      const uploadBlob = await new Promise<Blob>((resolve, reject) => {
+        uploadCanvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Не удалось подготовить PNG')), 'image/png');
+      });
+      uploadCanvas.width = 0;
+      uploadCanvas.height = 0;
+      const body = new FormData();
+      body.append('image', uploadBlob, 'cutout-source.png');
+      body.append('operation', 'remove-background');
+      const response = await fetch(CUTOUT_AI_ENDPOINT + '/v1/process', {
+        method: 'POST', body, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+      });
+      if (!response.ok) {
+        if (response.status === 429 || response.status === 503) throw new Error('Бесплатная квота ИИ временно исчерпана. Локальная вырезка сохранена.');
+        throw new Error('Сервис ИИ недоступен. Локальная вырезка сохранена.');
+      }
+      const resultBlob = await response.blob();
+      if (!resultBlob.type.startsWith('image/')) throw new Error('Сервис вернул неподдерживаемый результат');
+      const resultUrl = URL.createObjectURL(resultBlob);
+      try {
+        const resultImage = new Image();
+        await new Promise<void>((resolve, reject) => {
+          resultImage.onload = () => resolve();
+          resultImage.onerror = () => reject(new Error('Не удалось открыть результат ИИ'));
+          resultImage.src = resultUrl;
+        });
+        const { w: targetW, h: targetH } = dimsRef.current;
+        const resultCanvas = document.createElement('canvas');
+        resultCanvas.width = targetW;
+        resultCanvas.height = targetH;
+        const resultCtx = resultCanvas.getContext('2d', { willReadFrequently: true });
+        if (!resultCtx) throw new Error('Не удалось прочитать результат ИИ');
+        resultCtx.clearRect(0, 0, targetW, targetH);
+        resultCtx.drawImage(resultImage, 0, 0, targetW, targetH);
+        const pixels = resultCtx.getImageData(0, 0, targetW, targetH).data;
+        const nextMask = new Uint8ClampedArray(targetW * targetH);
+        let transparentPixels = 0;
+        for (let i = 0; i < nextMask.length; i++) {
+          nextMask[i] = pixels[i * 4 + 3];
+          if (nextMask[i] < 250) transparentPixels++;
+        }
+        resultCanvas.width = 0;
+        resultCanvas.height = 0;
+        if (transparentPixels < Math.max(8, nextMask.length * 0.002)) {
+          throw new Error('ИИ не вернул прозрачную вырезку. Текущий результат не изменён.');
+        }
+        pushUndo();
+        cancelActiveCutout();
+        setLiveMode(null);
+        maskRef.current = nextMask;
+        setRedoLen(0);
+        redoHistoryRef.current = [];
+        renderPreviewRef.current(undefined, false);
+        setShowAiConsent(false);
+      } finally {
+        URL.revokeObjectURL(resultUrl);
+      }
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : 'Не удалось улучшить вырезку ИИ');
+    } finally {
+      setAiProcessing(false);
+    }
+  };
+
   const handleDownloadPng = async () => {
     try {
       const blob = await exportCutoutBlob();
@@ -688,6 +769,27 @@ export function CutoutModal({
                 </p>
               )}
             </div>
+
+
+              <div className="rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] p-2.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold"><Sparkles className="h-4 w-4 text-[var(--cs-accent-text)]"/> ИИ-улучшение вырезки</div>
+                <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">Облачная модель точнее отделяет сложные объекты, волосы и мелкие детали. Результат заменит только маску, сохранив исходные цвета и разрешение текущего редактора.</p>
+                {!showAiConsent ? (
+                  <button type="button" disabled={!CUTOUT_AI_ENDPOINT || aiProcessing} onClick={() => { setAiError(''); setShowAiConsent(true); }} className={`w-full min-h-[36px] px-2 rounded-lg text-[11px] font-semibold ${BTN_SECONDARY} disabled:opacity-40`}>
+                    <Sparkles className="h-3.5 w-3.5"/> Улучшить вырезку ИИ
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[10px] leading-relaxed text-[var(--cs-text)]">Для обработки потребуется интернет. Только это изображение будет отправлено на сервер ИИ. Проекты, история и личные данные не передаются. Продолжить?</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={() => setShowAiConsent(false)} className={`min-h-[34px] rounded-lg text-[11px] ${BTN_SECONDARY}`}>Не сейчас</button>
+                      <button type="button" disabled={aiProcessing} onClick={() => void handleAiCutout()} className={`min-h-[34px] rounded-lg text-[11px] ${BTN_PRIMARY} disabled:opacity-50`}>{aiProcessing ? 'Обработка…' : 'Разрешить и улучшить'}</button>
+                    </div>
+                  </div>
+                )}
+                {!CUTOUT_AI_ENDPOINT && <p className="text-[10px] text-[var(--cs-text-muted)]">Облачный сервер ещё не подключён. Локальные инструменты продолжают работать.</p>}
+                {aiError && <p role="alert" className="text-[10px] text-red-500">{aiError}</p>}
+              </div>
 
             {/* Tool Picker */}
             <div className={`grid-cols-3 ${DESKTOP_TAB_TRACK}`}>
