@@ -27,6 +27,7 @@ import {
 import { runCutoutTask } from '../utils/cutoutWorker';
 import {
   BTN_GHOST_ICON,
+  BTN_PRIMARY,
   BTN_SECONDARY,
   CHECKERBOARD_STYLE,
   DESKTOP_TAB_TRACK,
