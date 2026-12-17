@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Scissors,
   Shapes,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -1659,8 +1660,8 @@ export function IconEditor({
             onClick={() => setBatchBackgroundOpen(true)}
             className={`w-full ${BTN_SECONDARY}`}
           >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Пакетная обработка фона</span>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Улучшение вырезанных объектов</span>
           </button>
 
           <div className="space-y-2">
