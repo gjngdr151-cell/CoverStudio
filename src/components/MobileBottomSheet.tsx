@@ -42,7 +42,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   bottomOffset = 'calc(84px + env(safe-area-inset-bottom))',
   backdropClassName,
   panelClassName = '',
-  contentClassName = 'flex-1 min-h-0 p-4 pb-[calc(16px+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain',
+  contentClassName = 'flex-1 min-h-0 p-4 pb-[calc(96px+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain',
   zIndexClass = 'z-40',
   scrollTestId,
 }) => {
