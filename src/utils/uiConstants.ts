@@ -10,10 +10,10 @@ export const BTN_SECONDARY =
   'min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface)] text-[var(--cs-text)] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:bg-[var(--cs-surface-hover)] hover:border-[var(--cs-border-strong)] transition-all disabled:opacity-40 whitespace-nowrap';
 
 export const BTN_ACCENT2_SOFT =
-  'min-h-[40px] px-3.5 rounded-xl border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:brightness-95 dark:hover:brightness-110 transition-all disabled:opacity-40 whitespace-nowrap';
+  'min-h-[42px] px-3.5 rounded-[14px] border border-[var(--cs-accent2-border)] bg-[var(--cs-accent2-soft)] text-[var(--cs-accent2-text)] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:brightness-95 dark:hover:brightness-110 transition-all disabled:opacity-40 whitespace-nowrap';
 
 export const BTN_GHOST_ICON =
-  'min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[var(--cs-text-muted)] hover:bg-[var(--cs-surface-hover)] hover:text-[var(--cs-text)] transition-colors disabled:opacity-40';
+  'min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[13px] text-[var(--cs-text-muted)] hover:bg-[var(--cs-accent-soft)] hover:text-[var(--cs-accent-text)] transition-all disabled:opacity-40';
 
 export const SEG_TRACK =
   'inline-grid p-1 rounded-[16px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1';
@@ -73,10 +73,10 @@ export const MOBILE_NAV_BAR =
   'cs-mobile-tools-dock lg:hidden fixed bottom-[calc(10px+env(safe-area-inset-bottom))] left-[calc(12px+env(safe-area-inset-left))] right-[calc(12px+env(safe-area-inset-right))] z-50 h-[64px] px-2 py-1 rounded-[22px] border border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-[0_12px_36px_rgba(24,18,40,0.16)] grid items-center gap-1';
 
 export const BTN_STAGE_PRIMARY =
-  'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-xs transition-colors whitespace-nowrap disabled:opacity-45';
+  'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-[14px] bg-[var(--cs-accent)] hover:bg-[var(--cs-accent-hover)] text-[var(--cs-accent-fg)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition-all whitespace-nowrap disabled:opacity-45';
 
 export const BTN_STAGE_SECONDARY =
-  'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap disabled:opacity-45';
+  'min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-[14px] border border-[var(--cs-border)] bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-hover)] text-[var(--cs-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap disabled:opacity-45';
 
 export const BTN_STAGE_ACCENT_SOFT =
   'min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-xl border border-[var(--cs-accent-ring)] bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] text-[10.5px] min-[390px]:text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap disabled:opacity-45';
