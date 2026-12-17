@@ -721,7 +721,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
               )}
 
               <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                «Удалить» делает найденный фон прозрачным. «Заменить» меняет его цвет, сохраняя исходную маску скругления и альфа-прозрачность углов.
+                Краевые пиксели дополнительно очищаются от примеси старого цвета: это уменьшает ореолы и делает контур аккуратнее. «Удалить» делает найденный фон прозрачным. «Заменить» пересчитывает край под новый цвет, сохраняя форму и альфа-прозрачность.
               </p>
             </div>
 
@@ -832,7 +832,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed">{summary}</p>}
           {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300">{errorMessage}</p>}
           <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Автовыделение находит плавный фон, соединённый с краем изображения; прозрачные углы и альфа-маска сохраняются. Сложный или неоднородный фотофон может потребовать ручной обработки. Результат экспортируется в PNG.
+            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Автовыделение находит фон, соединённый с краем изображения, а краевая коррекция убирает примесь старой заливки в сглаженных пикселях. Сложный или неоднородный фотофон может потребовать ручной коррекции. Результат экспортируется в PNG.
           </p>
         </div>
 

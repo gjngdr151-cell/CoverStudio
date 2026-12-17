@@ -146,3 +146,67 @@ test('invalid replacement colours are rejected', async () => {
     /цвет/
   );
 });
+
+
+function createAntialiasedBackgroundEdge(): Uint8ClampedArray {
+  const size = 9;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const offset = (y * size + x) * 4;
+      data[offset] = 20;
+      data[offset + 1] = 30;
+      data[offset + 2] = 40;
+      data[offset + 3] = 255;
+    }
+  }
+
+  // Solid foreground core.
+  for (let y = 2; y <= 6; y++) {
+    for (let x = 3; x <= 6; x++) {
+      const offset = (y * size + x) * 4;
+      data[offset] = 220;
+      data[offset + 1] = 70;
+      data[offset + 2] = 50;
+    }
+  }
+
+  // One partially covered edge pixel: 50% old background + 50% foreground.
+  const edge = (4 * size + 2) * 4;
+  data[edge] = 120;
+  data[edge + 1] = 50;
+  data[edge + 2] = 45;
+  return data;
+}
+
+test('removing the background decontaminates antialiased edge pixels instead of leaving an old-colour fringe', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  const data = createAntialiasedBackgroundEdge();
+  const edge = (4 * 9 + 2) * 4;
+
+  applyEdgeConnectedIconBackground(data, 9, 9, 48, 'remove');
+
+  assert.equal(data[edge + 3], 128, 'edge transparency follows estimated foreground coverage');
+  assert.deepEqual(Array.from(data.slice(edge, edge + 3)), [220, 70, 50], 'edge RGB is restored to clean foreground colour');
+});
+
+test('replacing the background recomposites antialiased edges over the new colour', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  const data = createAntialiasedBackgroundEdge();
+  const edge = (4 * 9 + 2) * 4;
+
+  applyEdgeConnectedIconBackground(data, 9, 9, 48, 'replace', '#0000FF');
+
+  assert.deepEqual(Array.from(data.slice(edge, edge + 3)), [110, 35, 153]);
+  assert.equal(data[edge + 3], 255, 'replacement keeps the original alpha channel');
+});
+
+test('edge refinement does not alter a fully covered foreground pixel', async () => {
+  const { applyEdgeConnectedIconBackground } = await import('./cutoutEnhancement');
+  const data = createAntialiasedBackgroundEdge();
+  const core = (4 * 9 + 4) * 4;
+
+  applyEdgeConnectedIconBackground(data, 9, 9, 48, 'replace', '#123456');
+
+  assert.deepEqual(Array.from(data.slice(core, core + 4)), [220, 70, 50, 255]);
+});

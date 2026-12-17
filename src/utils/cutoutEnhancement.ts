@@ -213,6 +213,169 @@ export function applyEdgeConnectedIconBackground(
       ]
     : null;
 
+  // Refine the one-pixel transition around the flood-filled background.
+  // This estimates the foreground colour from nearby interior pixels and
+  // removes the old background colour from antialiased edge pixels.
+  // Work from an immutable copy so processing order cannot affect neighbours.
+  const source = new Uint8ClampedArray(data);
+  const edgeUpdates: Array<{
+    offset: number;
+    red: number;
+    green: number;
+    blue: number;
+    alpha: number;
+  }> = [];
+  const minForegroundContrast = Math.max(12, step * 0.25);
+  const minForegroundContrastSquared = minForegroundContrast * minForegroundContrast;
+  const maxLineResidual = Math.max(18, step * 0.6);
+
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const index = y * width + x;
+      if (visited[index]) continue;
+
+      const offset = index * 4;
+      const originalAlpha = source[offset + 3];
+      if (originalAlpha === 0) continue;
+
+      let backgroundRed = 0;
+      let backgroundGreen = 0;
+      let backgroundBlue = 0;
+      let backgroundCount = 0;
+
+      // Estimate the old background from immediately adjacent selected pixels.
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const neighbour = (y + dy) * width + (x + dx);
+          if (!visited[neighbour]) continue;
+          const neighbourOffset = neighbour * 4;
+          backgroundRed += source[neighbourOffset];
+          backgroundGreen += source[neighbourOffset + 1];
+          backgroundBlue += source[neighbourOffset + 2];
+          backgroundCount++;
+        }
+      }
+      if (!backgroundCount) continue;
+
+      backgroundRed /= backgroundCount;
+      backgroundGreen /= backgroundCount;
+      backgroundBlue /= backgroundCount;
+
+      const pixelRed = source[offset];
+      const pixelGreen = source[offset + 1];
+      const pixelBlue = source[offset + 2];
+
+      // Find a nearby confident foreground sample two pixels inside the mask
+      // boundary. Prefer the sample most similar to this edge pixel, while
+      // rejecting colours that still look like the old background.
+      let foregroundOffset = -1;
+      let foregroundDistance = Number.POSITIVE_INFINITY;
+      let foregroundContrast = 0;
+
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+          const candidateX = x + dx;
+          const candidateY = y + dy;
+          if (
+            candidateX < 0 ||
+            candidateY < 0 ||
+            candidateX >= width ||
+            candidateY >= height
+          ) continue;
+          const candidate = candidateY * width + candidateX;
+          if (visited[candidate]) continue;
+          const candidateOffset = candidate * 4;
+          if (source[candidateOffset + 3] === 0) continue;
+
+          const red = source[candidateOffset] - backgroundRed;
+          const green = source[candidateOffset + 1] - backgroundGreen;
+          const blue = source[candidateOffset + 2] - backgroundBlue;
+          const contrast = red * red + green * green + blue * blue;
+          if (contrast < minForegroundContrastSquared) continue;
+
+          const dr = source[candidateOffset] - pixelRed;
+          const dg = source[candidateOffset + 1] - pixelGreen;
+          const db = source[candidateOffset + 2] - pixelBlue;
+          const distance = dr * dr + dg * dg + db * db;
+          if (
+            distance < foregroundDistance ||
+            (distance === foregroundDistance && contrast > foregroundContrast)
+          ) {
+            foregroundDistance = distance;
+            foregroundContrast = contrast;
+            foregroundOffset = candidateOffset;
+          }
+        }
+      }
+      if (foregroundOffset < 0) continue;
+
+      const foregroundRed = source[foregroundOffset];
+      const foregroundGreen = source[foregroundOffset + 1];
+      const foregroundBlue = source[foregroundOffset + 2];
+
+      // Project the edge colour onto the old-background -> foreground colour
+      // line. For a genuine antialiased edge, this estimates foreground coverage.
+      const vectorRed = foregroundRed - backgroundRed;
+      const vectorGreen = foregroundGreen - backgroundGreen;
+      const vectorBlue = foregroundBlue - backgroundBlue;
+      const vectorLengthSquared =
+        vectorRed * vectorRed + vectorGreen * vectorGreen + vectorBlue * vectorBlue;
+      if (vectorLengthSquared < minForegroundContrastSquared) continue;
+
+      const pixelVectorRed = pixelRed - backgroundRed;
+      const pixelVectorGreen = pixelGreen - backgroundGreen;
+      const pixelVectorBlue = pixelBlue - backgroundBlue;
+      const coverage = Math.max(
+        0,
+        Math.min(
+          1,
+          (
+            pixelVectorRed * vectorRed +
+            pixelVectorGreen * vectorGreen +
+            pixelVectorBlue * vectorBlue
+          ) / vectorLengthSquared
+        )
+      );
+
+      // Do not touch pixels that are already clean foreground. The residual
+      // guard avoids changing textured or unrelated pixels near the boundary.
+      if (coverage >= 0.985) continue;
+      const residualRed = pixelRed - (backgroundRed + coverage * vectorRed);
+      const residualGreen = pixelGreen - (backgroundGreen + coverage * vectorGreen);
+      const residualBlue = pixelBlue - (backgroundBlue + coverage * vectorBlue);
+      const residual = Math.sqrt(
+        residualRed * residualRed +
+        residualGreen * residualGreen +
+        residualBlue * residualBlue
+      );
+      if (residual > maxLineResidual) continue;
+
+      if (mode === 'remove') {
+        // Un-premultiply the foreground edge and fade only its estimated
+        // background coverage. This prevents a dark/coloured fringe.
+        edgeUpdates.push({
+          offset,
+          red: foregroundRed,
+          green: foregroundGreen,
+          blue: foregroundBlue,
+          alpha: Math.round(originalAlpha * coverage),
+        });
+      } else if (replacement) {
+        // Re-composite the clean foreground over the new background colour.
+        edgeUpdates.push({
+          offset,
+          red: Math.round(foregroundRed * coverage + replacement[0] * (1 - coverage)),
+          green: Math.round(foregroundGreen * coverage + replacement[1] * (1 - coverage)),
+          blue: Math.round(foregroundBlue * coverage + replacement[2] * (1 - coverage)),
+          alpha: originalAlpha,
+        });
+      }
+    }
+  }
+
+  // Apply the confidently selected background first.
   for (let pixel = 0; pixel < pixelCount; pixel++) {
     if (!visited[pixel]) continue;
     const offset = pixel * 4;
@@ -224,6 +387,14 @@ export function applyEdgeConnectedIconBackground(
       data[offset + 1] = replacement[1];
       data[offset + 2] = replacement[2];
     }
+  }
+
+  // Then apply subpixel edge corrections to the original, unselected pixels.
+  for (const update of edgeUpdates) {
+    data[update.offset] = update.red;
+    data[update.offset + 1] = update.green;
+    data[update.offset + 2] = update.blue;
+    data[update.offset + 3] = update.alpha;
   }
 
   return tail;
