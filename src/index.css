@@ -884,9 +884,9 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   inset: auto !important;
   z-index: auto !important;
   width: 100% !important;
-  height: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+  height: 76px !important;
   margin: 0 !important;
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 6px 12px !important;
   border: 0 !important;
   border-top: 1px solid var(--cs-border) !important;
   border-radius: 0 !important;
