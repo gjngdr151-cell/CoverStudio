@@ -75,6 +75,18 @@ import {
   applyStudioDbUpgrade,
 } from './storage';
 
+test('Icon Editor hides Samsung, square and squircle masks while shared geometry stays compatible', () => {
+  const hiddenShapes = new Set(['samsung', 'square', 'squircle']);
+  assert.deepEqual(
+    ICON_EDITOR_SHAPE_OPTIONS.map(({ id }) => id),
+    ['ios', 'ios27', 'circle', 'oneuiClassic']
+  );
+  for (const id of hiddenShapes) {
+    assert.ok(ICON_SHAPE_OPTIONS.some((option) => option.id === id), `shared geometry must retain ${id} for Dock Bar compatibility`);
+    assert.ok(!ICON_EDITOR_SHAPE_OPTIONS.some((option) => option.id === id), `Icon Editor must hide ${id}`);
+  }
+});
+
 test('Icon object style selector includes the dedicated liquid-glass material', () => {
   assert.deepEqual(
     ICON_EDITOR_STYLE_OPTIONS.map(({ id, label }) => ({ id, label })),
