@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   ChevronDown,
@@ -469,7 +469,7 @@ export default function App() {
   const gradTaskRef = useRef(0);
   const hasUserMutatedRef = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = headerRef.current;
     if (!el) return;
     const syncHeaderHeight = () => {
@@ -489,7 +489,7 @@ export default function App() {
     }
     window.addEventListener('resize', syncHeaderHeight);
     return () => window.removeEventListener('resize', syncHeaderHeight);
-  }, [studioMode]);
+  }, [isHydrating, studioMode]);
   const autosaveTimerRef = useRef<number | null>(null);
   const isHydratingRef = useRef(true);
   const workspaceReadyRef = useRef(false);
