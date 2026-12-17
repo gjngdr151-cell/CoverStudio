@@ -246,6 +246,25 @@ export function IconEditor({
   const [isZipping, setIsZipping] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [batchBackgroundOpen, setBatchBackgroundOpen] = useState(false);
+  const enhancementReturnScrollRef = useRef<number | null>(null);
+
+  const openEnhancementWorkspace = useCallback(() => {
+    // The workspace is a new top-level surface. Do not inherit the editor's
+    // previous scroll offset, which can hide its own header behind the app bar.
+    enhancementReturnScrollRef.current = window.scrollY;
+    setMobileSheetTab(null);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setBatchBackgroundOpen(true);
+  }, []);
+
+  const closeEnhancementWorkspace = useCallback(() => {
+    setBatchBackgroundOpen(false);
+    const returnScroll = enhancementReturnScrollRef.current;
+    enhancementReturnScrollRef.current = null;
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: returnScroll ?? 0, behavior: 'auto' });
+    });
+  }, []);
 
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [autosaveStatus, setAutosaveStatus] = useState<string>('Готово');
@@ -1691,7 +1710,7 @@ export function IconEditor({
     return (
       <BatchBackgroundEditor
         open
-        onClose={() => setBatchBackgroundOpen(false)}
+        onClose={closeEnhancementWorkspace}
         onToast={onToast}
       />
     );
@@ -2010,7 +2029,7 @@ export function IconEditor({
         {renderPanelContent(activeTab)}
         <button
           type="button"
-          onClick={() => setBatchBackgroundOpen(true)}
+          onClick={openEnhancementWorkspace}
           className={`mt-3 w-full ${BTN_SECONDARY}`}
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -2055,8 +2074,7 @@ export function IconEditor({
         <button
           type="button"
           onClick={() => {
-            setMobileSheetTab(null);
-            setBatchBackgroundOpen(true);
+            openEnhancementWorkspace();
           }}
           aria-label="Открыть режим улучшения"
           className="cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
