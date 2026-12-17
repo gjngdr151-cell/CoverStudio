@@ -84,16 +84,17 @@ test('mobile cover preview caption stays above the settings sheet without overla
   assert.doesNotMatch(mobileBottomSheet, /marginTop:\s*-24/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
   assert.match(mobileBottomSheet, /\{pinnedPreview\}/);
-  assert.match(app, /bottomOffset="0px"/);
+  assert.match(app, /bottomOffset="calc\(74px \+ env\(safe-area-inset-bottom\)\)"/);
 });
 
-test('mobile settings sheet owns the navigation footer while open', () => {
-  assert.match(mobileBottomSheet, /bottomNavigation\?: React\.ReactNode/);
-  assert.match(mobileBottomSheet, /cs-mobile-sheet-footer/);
-  assert.match(app, /bottomNavigation=\{renderMobileBottomNav\(true\)\}/);
-  assert.match(app, /studioMode === 'covers' && !mobileSheetTab && renderMobileBottomNav\(false\)/);
-  assert.match(css, /\.cs-mobile-tools-dock\.cs-mobile-sheet-dock\s*\{[\s\S]*?position:\s*relative\s*!important/);
-  assert.match(css, /\.cs-mobile-sheet-footer\s*\{[\s\S]*?padding-bottom:\s*env\(safe-area-inset-bottom/);
+test('mobile settings sheet preserves the same floating dock capsule while open', () => {
+  assert.doesNotMatch(mobileBottomSheet, /bottomNavigation|cs-mobile-sheet-footer/);
+  assert.doesNotMatch(app, /bottomNavigation=\{/);
+  assert.match(app, /bottomOffset="calc\(74px \+ env\(safe-area-inset-bottom\)\)"/);
+  assert.match(app, /studioMode === 'covers' && renderMobileBottomNav\(\)/);
+  assert.doesNotMatch(css, /cs-mobile-sheet-dock|cs-mobile-sheet-footer/);
+  assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?border-radius:\s*22px\s*!important/);
+  assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]/);
 });
 
 test('mobile sheet surface styles do not leak onto nested settings sections', () => {
