@@ -2192,6 +2192,96 @@ export default function App() {
     );
   }
 
+  const renderMobileBottomNav = (embedded = false) => (
+    <nav
+      aria-label="Мобильная навигация"
+      className={embedded
+        ? 'cs-mobile-tools-dock cs-mobile-sheet-dock grid grid-cols-5 items-center gap-1'
+        : `${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
+    >
+      {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
+        const Icon = t.icon;
+        const active = mobileSheetTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              if (mobileSheetTab === t.id) {
+                setMobileSheetTab(null);
+              } else {
+                setActiveTab(t.id);
+                setMobileSheetTab(t.id);
+              }
+            }}
+            aria-expanded={active}
+            className={`cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+              active
+                ? 'text-[var(--cs-accent-text)]'
+                : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
+            }`}
+          >
+            <span className="h-5 flex items-center justify-center shrink-0">
+              <Icon className="w-[18px] h-[18px]" />
+            </span>
+            <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
+              {t.label}
+            </span>
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        disabled={items.length >= MAX_COVERS}
+        onClick={() => {
+          setMobileSheetTab(null);
+          void handleAddGradient();
+        }}
+        aria-label="Добавить новую обложку"
+        className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
+      >
+        <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
+          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+        </span>
+        <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
+          Новая
+        </span>
+      </button>
+      {COVER_SIDEBAR_TABS.slice(2).map((t) => {
+        const Icon = t.icon;
+        const active = mobileSheetTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              if (mobileSheetTab === t.id) {
+                setMobileSheetTab(null);
+              } else {
+                setActiveTab(t.id);
+                setMobileSheetTab(t.id);
+              }
+            }}
+            aria-expanded={active}
+            className={`cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+              active
+                ? 'text-[var(--cs-accent-text)]'
+                : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
+            }`}
+          >
+            <span className="h-5 flex items-center justify-center shrink-0">
+              <Icon className="w-[18px] h-[18px]" />
+            </span>
+            <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
+              {t.label}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+
   return (
     <div className="cs-app-shell min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col">
       <input
@@ -2686,6 +2776,8 @@ export default function App() {
         title={mobileSheetTab ? COVER_MOBILE_SHEET_TITLES[mobileSheetTab] : ''}
         titleId="mobile-sheet-title"
         onClose={() => setMobileSheetTab(null)}
+        bottomOffset="0px"
+        bottomNavigation={renderMobileBottomNav(true)}
         scrollTestId="mobile-cover-sheet-scroll"
         pinnedPreview={
           selectedCover ? (
@@ -2745,93 +2837,9 @@ export default function App() {
 
 
 
-      {/* Mobile Covers Bottom Navigation */}
-      {studioMode === 'covers' && (
-        <nav
-          aria-label="Мобильная навигация"
-          className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
-        >
-          {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
-            const Icon = t.icon;
-            const active = mobileSheetTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  if (mobileSheetTab === t.id) {
-                    setMobileSheetTab(null);
-                  } else {
-                    setActiveTab(t.id);
-                    setMobileSheetTab(t.id);
-                  }
-                }}
-                aria-expanded={active}
-                className={`cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  active
-                    ? 'text-[var(--cs-accent-text)]'
-                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-                }`}
-              >
-                <span className="h-5 flex items-center justify-center shrink-0">
-                  <Icon className="w-[18px] h-[18px]" />
-                </span>
-                <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
-                  {t.label}
-                </span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            disabled={items.length >= MAX_COVERS}
-            onClick={() => {
-              setMobileSheetTab(null);
-              void handleAddGradient();
-            }}
-            aria-label="Добавить новую обложку"
-            className="min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
-          >
-            <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            </span>
-            <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
-              Новая
-            </span>
-          </button>
-          {COVER_SIDEBAR_TABS.slice(2).map((t) => {
-            const Icon = t.icon;
-            const active = mobileSheetTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  if (mobileSheetTab === t.id) {
-                    setMobileSheetTab(null);
-                  } else {
-                    setActiveTab(t.id);
-                    setMobileSheetTab(t.id);
-                  }
-                }}
-                aria-expanded={active}
-                className={`cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  active
-                    ? 'text-[var(--cs-accent-text)]'
-                    : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
-                }`}
-              >
-                <span className="h-5 flex items-center justify-center shrink-0">
-                  <Icon className="w-[18px] h-[18px]" />
-                </span>
-                <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-medium tracking-[-0.015em]">
-                  {t.label}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      {/* Keep the dock floating only when its matching sheet is closed. When open,
+          the same dock is rendered as the sheet footer to form one continuous surface. */}
+      {studioMode === 'covers' && !mobileSheetTab && renderMobileBottomNav(false)}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
