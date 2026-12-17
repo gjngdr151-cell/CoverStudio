@@ -11,6 +11,9 @@ const coverSidebar = readSource('../components/CoverSidebar.tsx');
 const iconEditor = readSource('../components/IconEditor.tsx');
 const dockEditor = readSource('../components/DockEditor.tsx');
 const mobileBottomSheet = readSource('../components/MobileBottomSheet.tsx');
+const cutoutModal = readSource('../components/CutoutModal.tsx');
+const mainActivity = readSource('../../android/app/src/main/java/com/coverstudio/offline/MainActivity.kt');
+const androidManifest = readSource('../../android/app/src/main/AndroidManifest.xml');
 
 test('workspace transitions use opacity only on editor roots', () => {
   assert.match(css, /@keyframes cs-studio-mode-enter\s*\{\s*from\s*\{\s*opacity:\s*0;/);
@@ -106,6 +109,22 @@ test('shared mobile dock adds a static low-cost fade without backdrop blur', () 
   assert.match(css, /\.cs-mobile-tools-dock::before\s*\{[\s\S]*?pointer-events:\s*none/);
   assert.match(css, /\.cs-mobile-tools-dock::before\s*\{[\s\S]*?background:\s*linear-gradient/);
   assert.doesNotMatch(css.slice(css.lastIndexOf('Low-cost fade behind the shared floating mobile dock')), /backdrop-filter/);
+});
+
+
+test('empty cover settings sheet fades the empty-state frame into rounded panel corners', () => {
+  assert.match(mobileBottomSheet, /!hasPreview && !splitBelowPinned \? "cs-mobile-sheet-empty-workspace"/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
+  assert.match(css, /\.cs-mobile-sheet-empty-workspace \.cs-mobile-sheet-scrim::after\s*\{[\s\S]*?background:\s*linear-gradient/);
+  assert.match(css, /\.cs-mobile-sheet-empty-workspace \.cs-mobile-sheet-scrim::after\s*\{[\s\S]*?pointer-events:\s*none/);
+});
+
+test('Cover Studio Android build has no online AI bridge or network permission', () => {
+  assert.doesNotMatch(cutoutModal, /AndroidAI|__csAi|BGNinja|облачная модель|Для обработки потребуется интернет/i);
+  assert.doesNotMatch(mainActivity, /AiBridge|AndroidAI|bgninja|HttpURLConnection|java\.net\.URL/i);
+  assert.match(mainActivity, /webView\.settings\.blockNetworkLoads = true/);
+  assert.match(androidManifest, /android\.permission\.INTERNET" tools:node="remove"/);
+  assert.doesNotMatch(androidManifest, /<uses-permission android:name="android\.permission\.INTERNET"\s*\/>/);
 });
 
 test('mobile sheet surface styles do not leak onto nested settings sections', () => {
