@@ -23,6 +23,15 @@ test('fixed header height is measured after hydration before the first workspace
   assert.match(css, /\.cs-main-workspace\s*\{\s*padding-top:\s*calc\(var\(--cs-header-h/);
 });
 
+test('cover, icon and dock status rows share one aligned metadata layout', () => {
+  assert.match(app, /className="cs-workspace-meta"/);
+  assert.match(iconEditor, /className="cs-workspace-meta"/);
+  assert.match(dockEditor, /className="cs-workspace-meta"/);
+  assert.match(css, /\.cs-workspace-meta\s*\{[\s\S]*?min-height:\s*38px;[\s\S]*?padding:\s*0 2px;/);
+  assert.match(css, /\.cs-workspace-meta-content\s*\{[\s\S]*?white-space:\s*nowrap;[\s\S]*?font-size:\s*12px;/);
+  assert.doesNotMatch(app, /cs-gallery-meta/);
+});
+
 test('workspace transitions use opacity only on editor roots', () => {
   assert.match(css, /@keyframes cs-studio-mode-enter\s*\{\s*from\s*\{\s*opacity:\s*0;/);
   assert.match(css, /\.cs-studio-mode-enter\s*\{[\s\S]*?animation:\s*cs-studio-mode-enter/);
