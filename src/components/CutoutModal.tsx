@@ -788,7 +788,7 @@ export function CutoutModal({
                   </button>
                 ) : (
                   <div className="space-y-2">
-                    <p className="text-[10px] leading-relaxed text-[var(--cs-text)]">Для обработки потребуется интернет. Только это изображение будет отправлено на сервер ИИ. Проекты, история и личные данные не передаются. Продолжить?</p>
+                    <p className="text-[10px] leading-relaxed text-[var(--cs-text)]">Для обработки потребуется интернет. Изображение будет отправлено во внешний сервис BGNinja. По заявлению сервиса, изображения обрабатываются в памяти и не сохраняются. Бесплатный лимит — 10 обработок в сутки на IP-адрес. Проекты, история и личные данные не отправляются. Продолжить?</p>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button type="button" onClick={() => setShowAiConsent(false)} className={`min-h-[34px] rounded-lg text-[11px] ${BTN_SECONDARY}`}>Не сейчас</button>
                       <button type="button" disabled={aiProcessing} onClick={() => void handleAiCutout()} className={`min-h-[34px] rounded-lg text-[11px] ${BTN_PRIMARY} disabled:opacity-50`}>{aiProcessing ? 'Обработка…' : 'Разрешить и улучшить'}</button>
