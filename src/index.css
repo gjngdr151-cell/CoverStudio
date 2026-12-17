@@ -877,17 +877,41 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   border-radius: 15px;
 }
 
-.cs-mobile-sheet-shell section {
+/* When the settings sheet is open, its navigation becomes the sheet's own
+   footer instead of a second fixed surface floating over the content. */
+.cs-mobile-tools-dock.cs-mobile-sheet-dock {
+  position: relative !important;
+  inset: auto !important;
+  z-index: auto !important;
+  width: 100% !important;
+  height: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+  margin: 0 !important;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  border: 0 !important;
+  border-top: 1px solid var(--cs-border) !important;
+  border-radius: 0 !important;
+  background: var(--cs-surface-sheet) !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+.cs-mobile-sheet-footer {
+  flex: 0 0 auto;
+  background: var(--cs-surface-sheet);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.cs-mobile-sheet-shell > section {
   border-color: var(--cs-border);
   background: var(--cs-surface-sheet);
   box-shadow: 0 -12px 42px rgba(22, 17, 39, 0.14);
 }
 
-.dark .cs-mobile-sheet-shell section {
+.dark .cs-mobile-sheet-shell > section {
   box-shadow: 0 -14px 46px rgba(0, 0, 0, 0.34);
 }
 
-.cs-mobile-sheet-shell section > div > div:first-child {
+.cs-mobile-sheet-shell > section > div > div:first-child {
   min-height: 56px;
   background: var(--cs-surface-sheet);
 }
