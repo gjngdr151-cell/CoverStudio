@@ -113,7 +113,7 @@ test('shared mobile dock adds a static low-cost fade without backdrop blur', () 
 
 
 test('empty cover settings sheet has no white fade overlay', () => {
-  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim flex-1 min-h-0 bg-black\\/20/);
+  assert.ok(mobileBottomSheet.includes('cs-mobile-sheet-scrim flex-1 min-h-0 bg-black/20'));
   assert.doesNotMatch(mobileBottomSheet, /cs-mobile-sheet-empty-workspace/);
   assert.doesNotMatch(css, /cs-mobile-sheet-empty-workspace|cs-mobile-sheet-scrim::after/);
 });
