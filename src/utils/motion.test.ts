@@ -78,3 +78,26 @@ test('mobile sheets unmount heavy surfaces immediately and avoid large-layer clo
   assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
   assert.match(css, /\.cs-mobile-nav-item\s*\{[\s\S]*?box-shadow var\(--cs-dur-ui\)/);
 });
+
+
+test('mobile cover preview caption stays above the settings sheet without overlap', () => {
+  assert.doesNotMatch(mobileBottomSheet, /marginTop:\s*-24/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
+  assert.match(mobileBottomSheet, /\{pinnedPreview\}/);
+  assert.match(app, /bottomOffset="0px"/);
+});
+
+test('mobile settings sheet owns the navigation footer while open', () => {
+  assert.match(mobileBottomSheet, /bottomNavigation\?: React\.ReactNode/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-footer/);
+  assert.match(app, /bottomNavigation=\{renderMobileBottomNav\(true\)\}/);
+  assert.match(app, /studioMode === 'covers' && !mobileSheetTab && renderMobileBottomNav\(false\)/);
+  assert.match(css, /\.cs-mobile-tools-dock\.cs-mobile-sheet-dock\s*\{[\s\S]*?position:\s*relative\s*!important/);
+  assert.match(css, /\.cs-mobile-sheet-footer\s*\{[\s\S]*?padding-bottom:\s*env\(safe-area-inset-bottom/);
+});
+
+test('mobile sheet surface styles do not leak onto nested settings sections', () => {
+  assert.match(css, /\.cs-mobile-sheet-shell > section\s*\{/);
+  assert.doesNotMatch(css, /\.cs-mobile-sheet-shell section\s*\{/);
+  assert.doesNotMatch(css, /\.dark \.cs-mobile-sheet-shell section\s*\{/);
+});
