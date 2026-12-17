@@ -100,6 +100,14 @@ test('mobile settings sheet preserves the same floating dock capsule while open'
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]/);
 });
 
+test('shared mobile dock adds a static low-cost fade without backdrop blur', () => {
+  assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?isolation:\s*isolate/);
+  assert.match(css, /\.cs-mobile-tools-dock::before\s*\{[\s\S]*?position:\s*fixed/);
+  assert.match(css, /\.cs-mobile-tools-dock::before\s*\{[\s\S]*?pointer-events:\s*none/);
+  assert.match(css, /\.cs-mobile-tools-dock::before\s*\{[\s\S]*?background:\s*linear-gradient/);
+  assert.doesNotMatch(css.slice(css.lastIndexOf('Low-cost fade behind the shared floating mobile dock')), /backdrop-filter/);
+});
+
 test('mobile sheet surface styles do not leak onto nested settings sections', () => {
   assert.match(css, /\.cs-mobile-sheet-shell > section\s*\{/);
   assert.doesNotMatch(css, /\.cs-mobile-sheet-shell section\s*\{/);
