@@ -4,9 +4,11 @@ import {
   ChevronDown,
   Grid,
   ImagePlus,
+  Layers,
   Monitor,
   Plus,
   Redo2,
+  Shapes,
   Sparkles,
   Sun,
   Moon,
@@ -2191,7 +2193,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col">
+    <div className="cs-app-shell min-h-dvh bg-[var(--cs-bg)] text-[var(--cs-text)] flex flex-col">
       <input
         ref={starterUploadRef}
         type="file"
@@ -2207,11 +2209,11 @@ export default function App() {
       {/* Sticky Header */}
       <header
         ref={headerRef}
-        className="fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        className="cs-app-header fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
-        <div className="max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[46px] md:min-h-[56px] lg:min-h-[60px] flex items-center justify-between gap-2">
+        <div className="cs-app-header-row max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[50px] md:min-h-[62px] lg:min-h-[66px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 lg:gap-4 min-w-0">
-            <span className="text-[15px] md:text-base lg:text-lg font-bold tracking-tight text-[var(--cs-text)] whitespace-nowrap shrink-0">
+            <span className="cs-brand-title text-[15px] md:text-base lg:text-lg font-bold tracking-tight text-[var(--cs-text)] whitespace-nowrap shrink-0">
               Cover Studio
             </span>
 
@@ -2219,7 +2221,7 @@ export default function App() {
             <div
               role="group"
               aria-label="Режим студии"
-              className="hidden md:inline-flex items-center p-1 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-0.5 shrink-0"
+              className="cs-mode-switcher hidden md:inline-flex items-center p-1 rounded-[17px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] gap-1 shrink-0"
             >
               {(
                 [
@@ -2229,6 +2231,7 @@ export default function App() {
                 ] as const
               ).map((m) => {
                 const active = studioMode === m.id;
+                const ModeIcon = m.id === 'covers' ? ImagePlus : m.id === 'icons' ? Shapes : Layers;
                 return (
                   <button
                     key={m.id}
@@ -2239,13 +2242,14 @@ export default function App() {
                     onFocus={() => preloadStudioMode(m.id)}
                     onTouchStart={() => preloadStudioMode(m.id)}
                     onClick={() => switchStudioMode(m.id)}
-                    className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`cs-mode-tab min-h-[38px] px-3.5 rounded-[13px] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
-                    {m.label}
+                    <ModeIcon className="w-4 h-4 shrink-0" />
+                    <span>{m.label}</span>
                   </button>
                 );
               })}
@@ -2255,7 +2259,7 @@ export default function App() {
           {/* Header Right Toolbar (Help, Undo, Redo, Grid in Covers, Theme) */}
           <nav
             aria-label="Инструменты студии"
-            className="flex items-center gap-1 md:gap-1.5 text-xs font-medium text-[var(--cs-text-muted)] shrink-0"
+            className="cs-header-actions flex items-center gap-1 md:gap-1.5 text-xs font-medium text-[var(--cs-text-muted)] shrink-0"
           >
             <button
               type="button"
@@ -2343,11 +2347,11 @@ export default function App() {
         </div>
 
         {/* Mobile 3-mode Switcher */}
-        <div className="md:hidden px-3 pb-1.5">
+        <div className="cs-mobile-mode-wrap md:hidden px-3 pb-2">
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
-            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
+            className="cs-mobile-mode-switcher grid grid-cols-3 gap-1 p-1 rounded-[17px] border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
           >
             {(
               [
@@ -2357,6 +2361,7 @@ export default function App() {
               ] as const
             ).map((m) => {
               const active = studioMode === m.id;
+              const ModeIcon = m.id === 'covers' ? ImagePlus : m.id === 'icons' ? Shapes : Layers;
               return (
                 <button
                   key={m.id}
@@ -2367,13 +2372,14 @@ export default function App() {
                   onFocus={() => preloadStudioMode(m.id)}
                   onTouchStart={() => preloadStudioMode(m.id)}
                   onClick={() => switchStudioMode(m.id)}
-                  className={`min-h-[30px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`cs-mode-tab-mobile min-h-[40px] px-2 rounded-[12px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
                     active
                       ? 'bg-[var(--cs-surface)] text-[var(--cs-accent-text)] shadow-xs'
                       : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                   }`}
                 >
-                  {m.label}
+                  <ModeIcon className="w-4 h-4 shrink-0" />
+                  <span>{m.label}</span>
                 </button>
               );
             })}
@@ -2454,7 +2460,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(var(--cs-header-h,92px)+10px)] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom,0px))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
+      <main className="cs-main-workspace flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(var(--cs-header-h,92px)+10px)] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom,0px))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
         <details className="hidden md:block mb-4 group rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] transition-colors">
           <summary className="min-h-11 px-4 flex items-center gap-2.5 cursor-pointer list-none text-sm font-semibold text-[var(--cs-text)] [&::-webkit-details-marker]:hidden">
             <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center text-xs font-bold shrink-0 shadow-xs">?</span>
@@ -2518,13 +2524,13 @@ export default function App() {
 
         <div
           className={
-            studioMode === 'covers' ? 'cs-studio-mode-enter flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
+            studioMode === 'covers' ? 'cs-studio-mode-enter cs-cover-layout flex flex-col lg:flex-row lg:items-start gap-6' : 'hidden'
           }
           aria-hidden={studioMode !== 'covers' || undefined}
         >
             {/* Left Covers Workspace */}
-            <div className="flex-1 min-w-0 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+            <div className="cs-gallery-column flex-1 min-w-0 space-y-4">
+              <div className="cs-gallery-meta flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums whitespace-nowrap">
                   <span className="font-semibold text-[var(--cs-text)]">
                     Обложки: {items.length}/{MAX_COVERS}
@@ -2538,7 +2544,7 @@ export default function App() {
               </div>
 
               {items.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[var(--cs-border-strong)] bg-[var(--cs-surface)] px-6 py-14 flex flex-col items-center justify-center text-center gap-4">
+                <div className="cs-empty-state rounded-[26px] border border-dashed border-[var(--cs-border-strong)] bg-[var(--cs-surface)] px-6 py-14 flex flex-col items-center justify-center text-center gap-4">
                   <div className="space-y-1 max-w-sm">
                     <h2 className="text-base font-semibold text-[var(--cs-text)]">
                       Пока нет обложек
@@ -2569,7 +2575,7 @@ export default function App() {
               ) : (
                 <div
                   data-testid="cover-grid"
-                  className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4"
+                  className="cs-cover-grid grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4"
                 >
                   {items.map((item, idx) => {
                     const eff = getEffectiveSettings(item);
@@ -2647,7 +2653,7 @@ export default function App() {
             {/* Desktop Covers Sidebar */}
             <aside
               aria-label="Панель настроек"
-              className={SIDEBAR_ASIDE}
+              className={`${SIDEBAR_ASIDE} cs-settings-rail`}
             >
               <CoverSidebar
                 activeTab={activeTab}
