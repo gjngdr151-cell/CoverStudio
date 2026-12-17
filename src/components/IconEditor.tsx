@@ -1776,9 +1776,9 @@ export function IconEditor({
 
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums">
-            <span className="font-semibold text-[var(--cs-text)] truncate max-w-[160px] sm:max-w-[220px]">
+        <div className="cs-workspace-meta">
+          <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
+            <span className="font-semibold text-[var(--cs-text)] min-w-0 truncate max-w-[160px] sm:max-w-[220px] shrink">
               {doc.name}
             </span>
             <span aria-hidden="true">·</span>
@@ -1789,11 +1789,11 @@ export function IconEditor({
             <span>
               {clampIconSize(settings.size)}×{clampIconSize(settings.size)} px
             </span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline text-[11px]">{autosaveStatus}</span>
+            <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
+            <span className="hidden sm:inline text-[11px] shrink-0">{autosaveStatus}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div
               className={`${SEG_TRACK} grid-cols-3`}
               role="group"
