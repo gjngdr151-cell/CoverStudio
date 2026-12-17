@@ -473,10 +473,13 @@ export default function App() {
     const el = headerRef.current;
     if (!el) return;
     const syncHeaderHeight = () => {
-      const h = Math.round(el.getBoundingClientRect().height);
+      const rect = el.getBoundingClientRect();
+      const h = Math.max(0, Math.round(rect.height));
+      const bottom = Math.max(0, Math.round(rect.bottom));
       if (h > 0) {
         document.documentElement.style.setProperty('--cs-header-h', `${h}px`);
       }
+      document.documentElement.style.setProperty('--cs-header-bottom', `${bottom}px`);
     };
     syncHeaderHeight();
     if (typeof ResizeObserver !== 'undefined') {
@@ -2297,7 +2300,7 @@ export default function App() {
       {/* Sticky Header */}
       <header
         ref={headerRef}
-        className="cs-app-header fixed top-0 left-0 right-0 z-40 border-b border-[var(--cs-border)] bg-[var(--cs-bg)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+        className="cs-app-header fixed top-0 left-0 right-0 z-[60] border-b border-[var(--cs-border)] bg-[var(--cs-bg)] pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       >
         <div className="cs-app-header-row max-w-[1440px] mx-auto px-3 md:px-4 lg:px-6 min-h-[50px] md:min-h-[62px] lg:min-h-[66px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 lg:gap-4 min-w-0">
@@ -2548,7 +2551,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="cs-main-workspace flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-[calc(var(--cs-header-h,92px)+10px)] md:pt-[calc(76px+env(safe-area-inset-top))] lg:pt-[calc(84px+env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom,0px))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
+      <main className="cs-main-workspace flex-1 max-w-[1440px] w-full mx-auto px-3 md:px-4 lg:px-6 pb-[calc(96px+env(safe-area-inset-bottom,0px))] pl-[calc(12px+env(safe-area-inset-left))] pr-[calc(12px+env(safe-area-inset-right))]">
         <details className="hidden md:block mb-4 group rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)] transition-colors">
           <summary className="min-h-11 px-4 flex items-center gap-2.5 cursor-pointer list-none text-sm font-semibold text-[var(--cs-text)] [&::-webkit-details-marker]:hidden">
             <span className="w-6 h-6 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center text-xs font-bold shrink-0 shadow-xs">?</span>

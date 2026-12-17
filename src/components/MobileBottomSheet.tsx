@@ -38,7 +38,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   splitBelowPinned = false,
   previewHeightClass = 'shrink-0',
   sheetMaxHeightClass = 'max-h-[68%]',
-  topOffset = 'var(--cs-header-h, calc(124px + env(safe-area-inset-top)))',
+  topOffset = 'var(--cs-header-bottom, calc(124px + env(safe-area-inset-top)))',
   bottomOffset = 'calc(84px + env(safe-area-inset-bottom))',
   backdropClassName,
   panelClassName = '',
@@ -54,26 +54,36 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   const hasPreview = Boolean(pinnedPreview);
   const fillsSpace = hasPreview || splitBelowPinned;
+  const useViewportScrim = !hasPreview && !splitBelowPinned;
+  const resolvedTopOffset = useViewportScrim ? '0px' : topOffset;
   const resolvedBackdrop = backdropClassName ?? (hasPreview ? 'bg-[var(--cs-bg)]' : '');
 
   return (
     <div
-      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
-      style={{ top: topOffset, bottom: bottomOffset }}
+      className={`cs-mobile-sheet-shell lg:hidden fixed left-0 right-0 ${zIndexClass} flex flex-col ${useViewportScrim ? "cs-mobile-sheet-fullscreen" : ""} ${resolvedBackdrop} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`}
+      style={{ top: resolvedTopOffset, bottom: bottomOffset }}
       role="dialog"
       aria-modal="true"
       aria-labelledby={headingId}
     >
-      {hasPreview ? (
+      {hasPreview && (
         <div className={`cs-mobile-sheet-preview ${previewHeightClass}`}>
           {pinnedPreview}
         </div>
-      ) : !splitBelowPinned ? (
-        <div className="cs-mobile-sheet-scrim flex-1 min-h-0 bg-black/20" onClick={onClose} />
-      ) : null}
+      )}
+
+      {useViewportScrim && (
+        <button
+          type="button"
+          className="cs-mobile-sheet-scrim absolute inset-0 z-0 border-0 p-0 bg-black/20"
+          aria-label="Закрыть панель настроек"
+          tabIndex={-1}
+          onClick={onClose}
+        />
+      )}
 
       <section
-        className={`${fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass} flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-lg ${panelClassName}`}
+        className={`${fillsSpace ? 'flex-1 min-h-0' : sheetMaxHeightClass} ${useViewportScrim ? 'relative z-10 mt-auto' : ''} flex flex-col rounded-t-[24px] overflow-hidden border-t border-[var(--cs-border)] bg-[var(--cs-surface-sheet)] shadow-lg ${panelClassName}`}
         style={{ backgroundClip: 'padding-box' }}
       >
         <div className="flex min-h-0 flex-1 flex-col">

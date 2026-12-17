@@ -112,10 +112,26 @@ test('shared mobile dock adds a static low-cost fade without backdrop blur', () 
 });
 
 
-test('empty cover settings sheet has no white fade overlay', () => {
-  assert.ok(mobileBottomSheet.includes('cs-mobile-sheet-scrim flex-1 min-h-0 bg-black/20'));
-  assert.doesNotMatch(mobileBottomSheet, /cs-mobile-sheet-empty-workspace/);
-  assert.doesNotMatch(css, /cs-mobile-sheet-empty-workspace|cs-mobile-sheet-scrim::after/);
+test('empty cover settings sheet uses a viewport-wide scrim behind the header', () => {
+  assert.match(mobileBottomSheet, /const useViewportScrim = !hasPreview && !splitBelowPinned/);
+  assert.match(mobileBottomSheet, /useViewportScrim \? '0px' : topOffset/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim absolute inset-0 z-0/);
+  assert.match(mobileBottomSheet, /useViewportScrim \? 'relative z-10 mt-auto' : ''/);
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-fullscreen/);
+  assert.match(app, /cs-app-header fixed top-0 left-0 right-0 z-\[60\]/);
+  assert.match(css, /\.cs-mobile-sheet-shell\s*\{[\s\S]*?isolation:\s*isolate/);
+});
+
+test('all studio pinned stages share measured header and centralized height tokens', () => {
+  assert.match(app, /setProperty\('--cs-header-bottom'/);
+  assert.match(iconEditor, /max-lg:top-\[var\(--cs-header-bottom,124px\)\]/);
+  assert.match(iconEditor, /var\(--cs-mobile-icon-stage-height\)/);
+  assert.match(iconEditor, /var\(--cs-mobile-stage-sheet-gap\)/);
+  assert.match(dockEditor, /max-lg:top-\[var\(--cs-header-bottom,124px\)\]/);
+  assert.match(dockEditor, /var\(--cs-mobile-dock-stage-height\)/);
+  assert.match(dockEditor, /var\(--cs-mobile-stage-sheet-gap\)/);
+  assert.match(css, /--cs-mobile-icon-stage-height:\s*clamp/);
+  assert.match(css, /--cs-mobile-dock-stage-height:\s*clamp/);
 });
 test('Cover Studio Android build has no online AI bridge or network permission', () => {
   assert.doesNotMatch(cutoutModal, /AndroidAI|__csAi|BGNinja|облачная модель|Для обработки потребуется интернет/i);
