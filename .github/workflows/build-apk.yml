@@ -260,9 +260,9 @@ jobs:
           echo "$BADGING_OUT" | head -n 5
 
           PERMISSIONS_OUT="$("$AAPT2" dump permissions "$APK_PATH")"
-          if printf '%s\\n' "$PERMISSIONS_OUT" | grep -q "android.permission.INTERNET"; then
+          if echo "$PERMISSIONS_OUT" | grep -q "android.permission.INTERNET"; then
             echo "::error::Release APK contains android.permission.INTERNET; Cover Studio must remain fully offline." >&2
-            printf '%s\\n' "$PERMISSIONS_OUT" >&2
+            echo "$PERMISSIONS_OUT" >&2
             exit 1
           fi
           echo "Verified: Release APK has no INTERNET permission."
