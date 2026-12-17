@@ -276,7 +276,15 @@ export function applyEdgeConnectedIconBackground(
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
-          const candidate = (y + dy) * width + (x + dx);
+          const candidateX = x + dx;
+          const candidateY = y + dy;
+          if (
+            candidateX < 0 ||
+            candidateY < 0 ||
+            candidateX >= width ||
+            candidateY >= height
+          ) continue;
+          const candidate = candidateY * width + candidateX;
           if (visited[candidate]) continue;
           const candidateOffset = candidate * 4;
           if (source[candidateOffset + 3] === 0) continue;
