@@ -53,7 +53,7 @@ interface CutoutModalProps {
 // memory use for flood-fill buffers and undo history on mobile devices.
 const MAX_CUTOUT_DIM = 2048;
 const MAX_HISTORY_STEPS = 18;
-const CUTOUT_AI_ENDPOINT = (import.meta.env.VITE_COVER_STUDIO_AI_ENDPOINT as string | undefined)?.replace(/\\/$/, '');
+const CUTOUT_AI_ENDPOINT = (import.meta.env.VITE_COVER_STUDIO_AI_ENDPOINT as string | undefined)?.replace(/\/$/, '');
 
 export function CutoutModal({
   open,
