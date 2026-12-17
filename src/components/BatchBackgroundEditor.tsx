@@ -577,7 +577,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
 
   return (
     <div
-      className="w-full min-w-0 space-y-4 pb-[calc(24px+env(safe-area-inset-bottom))]"
+      className="box-border w-full max-w-full min-w-0 space-y-4 overflow-x-hidden pb-[calc(24px+env(safe-area-inset-bottom))]"
       data-testid="icon-enhancement-workspace"
     >
       <header className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] px-3 py-3 text-[var(--cs-text)] sm:px-4">
@@ -604,7 +604,11 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           </span>
         </header>
 
-        <main className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)]">
+        <div
+          role="region"
+          aria-label="Рабочая область улучшения"
+          className="mx-auto grid w-full max-w-6xl min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(320px,0.92fr)]"
+        >
           <section className="space-y-2 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-start-1 lg:row-start-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -874,7 +878,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             </button>
           )}
         </footer>
-      </main>
+        </div>
     </div>
   );
 }
