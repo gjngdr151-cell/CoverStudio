@@ -17,6 +17,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
 import android.provider.MediaStore
 import android.view.View
 import android.view.WindowManager
@@ -39,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingLegacyBytes: ByteArray? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var lastPushedPaletteJson: String? = null
     private var colorsChangedListener: WallpaperManager.OnColorsChangedListener? = null
     private var pageLoaded: Boolean = false
