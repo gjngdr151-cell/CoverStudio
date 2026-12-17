@@ -28,7 +28,7 @@ export function applyEdgeBackgroundMask(
     !Number.isInteger(height) ||
     width < 1 ||
     height < 1 ||
-    pixelCount > 8_000_000 ||
+    pixelCount > 4_000_000 ||
     data.length !== pixelCount * 4
   ) {
     throw new Error('Недопустимый размер изображения для пакетной обработки');
