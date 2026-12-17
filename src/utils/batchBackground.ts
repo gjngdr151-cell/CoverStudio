@@ -8,9 +8,10 @@ export interface EdgeBackgroundMaskResult {
 /**
  * Removes a mostly uniform background connected to the image boundary.
  *
- * The comparison palette is sampled around all four edges so flat and gently
- * varying backgrounds are supported. The flood fill is 4-connected: matching
- * colours enclosed by the foreground are not removed.
+ * A median RGB colour is sampled along all four edges. The flood fill is
+ * 4-connected: matching colours enclosed by the foreground are not removed.
+ * Median sampling avoids letting a few foreground pixels touching the edge
+ * shift the background estimate.
  *
  * The input ImageData buffer is modified in place.
  */
@@ -59,27 +60,21 @@ export function applyEdgeBackgroundMask(
     return { changedPixels: 0, selectedPixels: 0 };
   }
 
-  const nearestSample = (pixelOffset: number): { distanceSquared: number; color: [number, number, number] } => {
-    const r = data[pixelOffset];
-    const g = data[pixelOffset + 1];
-    const b = data[pixelOffset + 2];
-    let bestDistance = Number.POSITIVE_INFINITY;
-    let bestColor = samples[0];
+  const medianChannel = (channel: 0 | 1 | 2): number => {
+    const values = samples.map((sample) => sample[channel]).sort((a, b) => a - b);
+    return values[Math.floor(values.length / 2)];
+  };
+  const backgroundColor: [number, number, number] = [
+    medianChannel(0),
+    medianChannel(1),
+    medianChannel(2),
+  ];
 
-    for (let i = 0; i < samples.length; i++) {
-      const sample = samples[i];
-      const dr = r - sample[0];
-      const dg = g - sample[1];
-      const db = b - sample[2];
-      const distance = dr * dr + dg * dg + db * db;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        bestColor = sample;
-        if (distance === 0) break;
-      }
-    }
-
-    return { distanceSquared: bestDistance, color: bestColor };
+  const backgroundDistanceSquared = (pixelOffset: number): number => {
+    const dr = data[pixelOffset] - backgroundColor[0];
+    const dg = data[pixelOffset + 1] - backgroundColor[1];
+    const db = data[pixelOffset + 2] - backgroundColor[2];
+    return dr * dr + dg * dg + db * db;
   };
 
   const visited = new Uint8Array(pixelCount);
@@ -93,7 +88,7 @@ export function applyEdgeBackgroundMask(
 
     const offset = pixelIndex * 4;
     const alpha = data[offset + 3];
-    if (alpha === 0 || nearestSample(offset).distanceSquared <= maxDistanceSquared) {
+    if (alpha === 0 || backgroundDistanceSquared(offset) <= maxDistanceSquared) {
       queue[tail++] = pixelIndex;
     } else {
       visited[pixelIndex] = 0;
@@ -127,8 +122,7 @@ export function applyEdgeBackgroundMask(
     const originalAlpha = data[offset + 3];
     if (originalAlpha === 0) continue;
 
-    const nearest = nearestSample(offset);
-    const distance = Math.sqrt(nearest.distanceSquared);
+    const distance = Math.sqrt(backgroundDistanceSquared(offset));
     const keepFactor =
       safeFeather > 0 && distance > safeTolerance
         ? Math.max(0, Math.min(1, (distance - safeTolerance) / safeFeather))
@@ -143,15 +137,15 @@ export function applyEdgeBackgroundMask(
       const inverse = 1 / keepFactor;
       data[offset] = Math.max(
         0,
-        Math.min(255, Math.round((data[offset] - (1 - keepFactor) * nearest.color[0]) * inverse))
+        Math.min(255, Math.round((data[offset] - (1 - keepFactor) * backgroundColor[0]) * inverse))
       );
       data[offset + 1] = Math.max(
         0,
-        Math.min(255, Math.round((data[offset + 1] - (1 - keepFactor) * nearest.color[1]) * inverse))
+        Math.min(255, Math.round((data[offset + 1] - (1 - keepFactor) * backgroundColor[1]) * inverse))
       );
       data[offset + 2] = Math.max(
         0,
-        Math.min(255, Math.round((data[offset + 2] - (1 - keepFactor) * nearest.color[2]) * inverse))
+        Math.min(255, Math.round((data[offset + 2] - (1 - keepFactor) * backgroundColor[2]) * inverse))
       );
     }
 
