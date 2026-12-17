@@ -84,7 +84,8 @@ test('mobile cover preview caption stays above the settings sheet without overla
   assert.doesNotMatch(mobileBottomSheet, /marginTop:\s*-24/);
   assert.match(mobileBottomSheet, /cs-mobile-sheet-preview/);
   assert.match(mobileBottomSheet, /\{pinnedPreview\}/);
-  assert.match(app, /bottomOffset="calc\(74px \+ env\(safe-area-inset-bottom\)\)"/);
+  assert.match(app, /bottomOffset="0px"/);
+  assert.match(mobileBottomSheet, /pb-\[calc\(96px\+env\(safe-area-inset-bottom\)\)\]/);
 });
 
 test('mobile settings sheet preserves the same floating dock capsule while open', () => {
@@ -92,6 +93,8 @@ test('mobile settings sheet preserves the same floating dock capsule while open'
   assert.doesNotMatch(app, /bottomNavigation=\{/);
   assert.match(app, /bottomOffset="calc\(74px \+ env\(safe-area-inset-bottom\)\)"/);
   assert.match(app, /studioMode === 'covers' && renderMobileBottomNav\(\)/);
+  assert.match(iconEditor, /bottomOffset="0px"/);
+  assert.match(dockEditor, /bottomOffset="0px"/);
   assert.doesNotMatch(css, /cs-mobile-sheet-dock|cs-mobile-sheet-footer/);
   assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?border-radius:\s*22px\s*!important/);
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]/);
