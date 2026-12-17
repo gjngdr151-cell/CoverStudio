@@ -119,7 +119,7 @@ import { RangeSlider } from './RangeSlider';
 
 const ICON_TABS: { id: IconTabId; label: string; icon: typeof Palette }[] = [
   { id: 'bg', label: 'Фон', icon: Palette },
-  { id: 'overlay', label: 'Картинка', icon: Layers },
+  { id: 'overlay', label: 'Объекты', icon: Layers },
   { id: 'shape', label: 'Форма', icon: Shapes },
   { id: 'export', label: 'Сохранить', icon: Download },
 ];
