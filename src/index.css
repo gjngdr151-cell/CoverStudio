@@ -798,9 +798,23 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   min-width: 0;
 }
 
-.cs-gallery-meta {
+.cs-workspace-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-height: 38px;
   padding: 0 2px;
+}
+
+.cs-workspace-meta-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .cs-cover-grid {
