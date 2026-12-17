@@ -974,3 +974,29 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
     animation: none !important;
   }
 }
+
+.cs-cover-card {
+  min-width: 0;
+  border-radius: 22px;
+  padding: 14px;
+  background: var(--cs-surface);
+  box-shadow: 0 8px 26px rgba(34, 26, 54, 0.045);
+}
+
+.dark .cs-cover-card {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.19);
+}
+
+.cs-cover-card:focus-within {
+  border-color: var(--cs-accent-ring);
+}
+
+.cs-cover-card > div:first-child {
+  min-height: 28px;
+}
+
+@media (min-width: 640px) {
+  .cs-cover-card {
+    padding: 16px;
+  }
+}
