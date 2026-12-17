@@ -1,20 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Palette, Play, Trash2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Play, Sparkles, Trash2, X } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
-import { applyEdgeBackgroundMask } from '../utils/batchBackground';
+import { getCutoutOutputDimensions, sharpenOpaqueRgba } from '../utils/cutoutEnhancement';
 import { createZipBlob, sanitizeFilename, triggerBlobDownload } from '../utils/zip';
 
-type BatchMode = 'transparent' | 'edge';
-type FillMode = 'solid' | 'gradient';
-
 interface BatchSettings {
-  mode: BatchMode;
-  fillMode: FillMode;
-  color: string;
-  gradientTo: string;
-  angle: number;
-  tolerance: number;
-  feather: number;
+  /** 1× preserves the exact source pixel dimensions; larger values only upscale. */
+  scale: 1 | 1.5 | 2;
+  /** Sharpening is restricted to fully opaque interior pixels. */
+  sharpness: number;
 }
 
 interface FileSource {
@@ -52,18 +46,14 @@ const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 350 * 1024 * 1024;
-const MAX_PIXELS = 4_000_000;
-const MAX_SIDE = 4096;
+const MAX_PIXELS = 8_000_000;
+const MAX_OUTPUT_PIXELS = 8_000_000;
+const MAX_SIDE = 8192;
 const IMAGE_RE = /\.(png|jpe?g|webp|avif)$/i;
 
 const DEFAULT_SETTINGS: BatchSettings = {
-  mode: 'transparent',
-  fillMode: 'solid',
-  color: '#3157c8',
-  gradientTo: '#8b5cf6',
-  angle: 135,
-  tolerance: 42,
-  feather: 14,
+  scale: 1,
+  sharpness: 0,
 };
 
 function formatBytes(bytes: number): string {
@@ -247,63 +237,39 @@ async function sourceToBlob(source: ImageSource): Promise<Blob> {
   return new Blob(chunks);
 }
 
-function drawFill(ctx: CanvasRenderingContext2D, width: number, height: number, settings: BatchSettings): void {
-  if (settings.fillMode === 'solid') {
-    ctx.fillStyle = settings.color;
-  } else {
-    const angle = (settings.angle * Math.PI) / 180;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const span = Math.hypot(width, height) * 0.5;
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const gradient = ctx.createLinearGradient(
-      cx - dx * span,
-      cy - dy * span,
-      cx + dx * span,
-      cy + dy * span
-    );
-    gradient.addColorStop(0, settings.color);
-    gradient.addColorStop(1, settings.gradientTo);
-    ctx.fillStyle = gradient;
-  }
-  ctx.fillRect(0, 0, width, height);
-}
-
 function renderProcessedCanvas(
   image: HTMLImageElement,
   width: number,
   height: number,
   settings: BatchSettings
 ): HTMLCanvasElement {
-  const foreground = document.createElement('canvas');
-  foreground.width = width;
-  foreground.height = height;
-  const foregroundCtx = foreground.getContext('2d', { willReadFrequently: true });
-  if (!foregroundCtx) throw new Error('Не удалось создать холст обработки');
-
-  foregroundCtx.imageSmoothingEnabled = true;
-  foregroundCtx.imageSmoothingQuality = 'high';
-  foregroundCtx.drawImage(image, 0, 0, width, height);
-
-  if (settings.mode === 'edge') {
-    const pixels = foregroundCtx.getImageData(0, 0, width, height);
-    applyEdgeBackgroundMask(pixels.data, width, height, settings.tolerance, settings.feather);
-    foregroundCtx.putImageData(pixels, 0, 0);
-  }
+  const { width: outputWidth, height: outputHeight } = getCutoutOutputDimensions(
+    width,
+    height,
+    settings.scale,
+    MAX_SIDE,
+    MAX_OUTPUT_PIXELS
+  );
 
   const result = document.createElement('canvas');
-  result.width = width;
-  result.height = height;
-  const ctx = result.getContext('2d');
+  result.width = outputWidth;
+  result.height = outputHeight;
+  const ctx = result.getContext('2d', { willReadFrequently: settings.sharpness > 0 });
   if (!ctx) throw new Error('Не удалось создать холст результата');
 
-  drawFill(ctx, width, height, settings);
+  // Never paint a background here. The untouched canvas stays transparent,
+  // and drawImage carries the source alpha through to the PNG export.
+  ctx.clearRect(0, 0, outputWidth, outputHeight);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(foreground, 0, 0);
-  foreground.width = 0;
-  foreground.height = 0;
+  ctx.drawImage(image, 0, 0, outputWidth, outputHeight);
+
+  if (settings.sharpness > 0) {
+    const pixels = ctx.getImageData(0, 0, outputWidth, outputHeight);
+    sharpenOpaqueRgba(pixels.data, outputWidth, outputHeight, settings.sharpness);
+    ctx.putImageData(pixels, 0, 0);
+  }
+
   return result;
 }
 
@@ -349,6 +315,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [sampleUrl, setSampleUrl] = useState<string | null>(null);
+  const [sampleDimensions, setSampleDimensions] = useState<{ width: number; height: number } | null>(null);
   const [notice, setNotice] = useState('');
   const [summary, setSummary] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -366,6 +333,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
   useEffect(() => {
     if (!open || !items.length) {
       setSampleUrl(null);
+      setSampleDimensions(null);
       return;
     }
     let cancelled = false;
@@ -395,15 +363,16 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
     const image = new Image();
     image.onload = () => {
       if (cancelled || !afterPreviewRef.current) return;
-      const scale = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
-      const width = Math.max(1, Math.round(image.naturalWidth * scale));
-      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      setSampleDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+      const fit = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = Math.max(1, Math.round(image.naturalWidth * fit));
+      const height = Math.max(1, Math.round(image.naturalHeight * fit));
       try {
         const rendered = renderProcessedCanvas(image, width, height, settings);
         const canvas = afterPreviewRef.current;
         if (!canvas || cancelled) return;
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = rendered.width;
+        canvas.height = rendered.height;
         const ctx = canvas.getContext('2d');
         if (ctx) ctx.drawImage(rendered, 0, 0);
         rendered.width = 0;
@@ -486,6 +455,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     const usedPaths = new Set<string>();
     let failed = 0;
+    let firstFailure = '';
     let outputBytes = 0;
     let cancelled = false;
 
@@ -516,7 +486,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             height > MAX_SIDE ||
             width * height > MAX_PIXELS
           ) {
-            throw new Error('Размер изображения превышает 4 Мп или 4096 px по стороне');
+            throw new Error('Исходное изображение больше безопасного лимита 8 Мп или 8192 px по стороне. Уменьшать исходник автоматически нельзя, поэтому файл пропущен.');
           }
 
           outputCanvas = renderProcessedCanvas(decoded.image, width, height, settings);
@@ -530,8 +500,9 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             data: new Uint8Array(await png.arrayBuffer()),
           });
           outputBytes += png.size;
-        } catch {
+        } catch (error) {
           failed++;
+          if (!firstFailure) firstFailure = error instanceof Error ? error.message : 'неизвестная ошибка файла';
         } finally {
           if (decoded) decoded.dispose();
           if (outputCanvas) {
@@ -548,17 +519,18 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
 
       if (entries.length) {
         const zip = createZipBlob(entries);
-        const saved = await triggerBlobDownload(zip, 'icons_background_updated.zip');
+        const saved = await triggerBlobDownload(zip, 'cutout_objects_enhanced.zip');
         if (!saved) throw new Error('Не удалось сохранить ZIP. Проверьте разрешение на сохранение файлов');
 
         const state = cancelled ? 'Обработка остановлена' : 'Обработка завершена';
         const text =
           state + ': ' + entries.length + ' успешно, ошибок: ' + failed + '. ZIP: ' + formatBytes(zip.size) + '.';
-        setSummary(text);
+        setSummary(text + (failed && firstFailure ? ' Причина первого пропуска: ' + firstFailure : ''));
+        if (failed && firstFailure) setErrorMessage('Некоторые файлы пропущены: ' + firstFailure);
         onToast(
           cancelled
             ? 'Сохранён неполный пакет: ' + entries.length + ' изображений'
-            : 'Готово: обработано ' + entries.length + ' изображений',
+            : 'Готово: сохранено ' + entries.length + ' изображений',
           failed ? 'info' : 'success'
         );
       } else {
@@ -587,10 +559,10 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--cs-border)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
-              <Palette className="h-5 w-5" />
+              <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Пакетная обработка фона</h2>
+              <h2 id="batch-background-title" className="truncate text-sm font-semibold">Улучшение вырезанных объектов</h2>
               <p className="text-[11px] text-[var(--cs-text-muted)]">Локальная обработка без отправки изображений</p>
             </div>
           </div>
@@ -651,148 +623,100 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           </section>
 
           <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
-            <h3 className="text-xs font-semibold">2. Что делать с исходным фоном</h3>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ mode: 'transparent' })}
-                className={'min-w-0 rounded-xl border p-3 text-left ' + (settings.mode === 'transparent' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')}
-              >
-                <span className="block text-xs font-semibold">Заполнить прозрачность</span>
-                <span className="mt-1 block text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                  Добавляет фон только под прозрачные участки. Сам объект и его цвета не меняются.
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ mode: 'edge' })}
-                className={'min-w-0 rounded-xl border p-3 text-left ' + (settings.mode === 'edge' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')}
-              >
-                <span className="block text-xs font-semibold">Заменить однотонный фон</span>
-                <span className="mt-1 block text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                  Находит похожую на цвет по краям область, связанную с границами изображения.
-                </span>
-              </button>
-            </div>
-            {settings.mode === 'edge' && (
-              <div className="space-y-3 rounded-lg bg-[var(--cs-surface-hover)] p-3">
-                <div>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="batch-tolerance" className="text-[11px] font-medium">Допуск похожести</label>
-                    <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.tolerance}</span>
-                  </div>
-                  <input
-                    id="batch-tolerance"
-                    type="range"
-                    min="0"
-                    max="180"
-                    value={settings.tolerance}
-                    disabled={isProcessing}
-                    onChange={(event) => updateSettings({ tolerance: Number(event.target.value) })}
-                    className="w-full accent-[var(--cs-accent)]"
-                  />
-                  <p className="text-[10px] text-[var(--cs-text-muted)]">Больший допуск удаляет больше оттенков фона, но может затронуть объект.</p>
-                </div>
-                <div>
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="batch-feather" className="text-[11px] font-medium">Мягкость края</label>
-                    <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.feather}</span>
-                  </div>
-                  <input
-                    id="batch-feather"
-                    type="range"
-                    min="0"
-                    max="60"
-                    value={settings.feather}
-                    disabled={isProcessing}
-                    onChange={(event) => updateSettings({ feather: Number(event.target.value) })}
-                    className="w-full accent-[var(--cs-accent)]"
-                  />
-                </div>
-              </div>
-            )}
-          </section>
+            <h3 className="text-xs font-semibold">2. Улучшение вырезанного объекта</h3>
+            <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
+              Фон не перекрашивается и не добавляется. Прозрачные области и альфа-канал сохраняются.
+            </p>
 
-          <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
-            <h3 className="text-xs font-semibold">3. Новый фон</h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ fillMode: 'solid' })}
-                className={'min-h-9 rounded-lg border px-3 text-xs font-medium ' + (settings.fillMode === 'solid' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)]')}
-              >Однотонный</button>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => updateSettings({ fillMode: 'gradient' })}
-                className={'min-h-9 rounded-lg border px-3 text-xs font-medium ' + (settings.fillMode === 'gradient' ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8' : 'border-[var(--cs-border)]')}
-              >Градиент</button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="min-w-0 space-y-1">
-                <span className="block text-[10px] text-[var(--cs-text-muted)]">{settings.fillMode === 'solid' ? 'Цвет фона' : 'Начальный цвет'}</span>
-                <input
-                  type="color"
-                  value={settings.color}
-                  disabled={isProcessing}
-                  onChange={(event) => updateSettings({ color: event.target.value })}
-                  className="h-10 w-full cursor-pointer rounded-lg border border-[var(--cs-border)] bg-transparent p-1"
-                />
-              </label>
-              {settings.fillMode === 'gradient' && (
-                <label className="min-w-0 space-y-1">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Конечный цвет</span>
-                  <input
-                    type="color"
-                    value={settings.gradientTo}
+            <div className="space-y-2">
+              <span className="block text-[11px] font-medium">Размер результата</span>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  { value: 1, label: '1×', sub: 'Исходный' },
+                  { value: 1.5, label: '1,5×', sub: 'Увеличить' },
+                  { value: 2, label: '2×', sub: 'Увеличить' },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
                     disabled={isProcessing}
-                    onChange={(event) => updateSettings({ gradientTo: event.target.value })}
-                    className="h-10 w-full cursor-pointer rounded-lg border border-[var(--cs-border)] bg-transparent p-1"
-                  />
-                </label>
-              )}
-            </div>
-            {settings.fillMode === 'gradient' && (
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label htmlFor="batch-angle" className="text-[11px] font-medium">Направление градиента</label>
-                  <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.angle}°</span>
-                </div>
-                <input
-                  id="batch-angle"
-                  type="range"
-                  min="0"
-                  max="360"
-                  value={settings.angle}
-                  disabled={isProcessing}
-                  onChange={(event) => updateSettings({ angle: Number(event.target.value) })}
-                  className="w-full accent-[var(--cs-accent)]"
-                />
+                    onClick={() => updateSettings({ scale: option.value })}
+                    className={
+                      'min-w-0 rounded-xl border px-2 py-2 text-center ' +
+                      (settings.scale === option.value
+                        ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/8'
+                        : 'border-[var(--cs-border)] bg-[var(--cs-surface-hover)]')
+                    }
+                  >
+                    <span className="block text-xs font-semibold">{option.label}</span>
+                    <span className="mt-0.5 block text-[9px] text-[var(--cs-text-muted)]">{option.sub}</span>
+                  </button>
+                ))}
               </div>
-            )}
+              <p className="text-[10px] text-[var(--cs-text-muted)]">
+                1× оставляет точное исходное разрешение. Уменьшения изображения нет. Увеличение выше безопасного лимита будет отклонено, а не уменьшено автоматически.
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-lg bg-[var(--cs-surface-hover)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="batch-sharpness" className="text-[11px] font-medium">Чёткость объекта</label>
+                <span className="text-[11px] tabular-nums text-[var(--cs-text-muted)]">{settings.sharpness}%</span>
+              </div>
+              <input
+                id="batch-sharpness"
+                type="range"
+                min="0"
+                max="100"
+                value={settings.sharpness}
+                disabled={isProcessing}
+                onChange={(event) => updateSettings({ sharpness: Number(event.target.value) })}
+                className="w-full accent-[var(--cs-accent)]"
+              />
+              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                Резкость усиливается только внутри непрозрачной части объекта. Полупрозрачные края, прозрачный фон и альфа-канал не изменяются.
+              </p>
+            </div>
           </section>
 
           {items.length > 0 && (
             <section className="space-y-2 rounded-xl border border-[var(--cs-border)] p-3">
-              <h3 className="text-xs font-semibold">Предпросмотр первой иконки</h3>
+              <h3 className="text-xs font-semibold">Предпросмотр прозрачности и размера</h3>
               <div className="grid grid-cols-2 gap-3">
                 <div className="min-w-0 space-y-1.5">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходная</span>
-                  <div className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg bg-[var(--cs-surface-hover)] p-2">
-                    {sampleUrl ? <img src={sampleUrl} alt="Исходная иконка" className="max-h-40 max-w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-[var(--cs-text-muted)]" />}
+                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходник</span>
+                  <div
+                    className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
+                    style={{
+                      backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%)',
+                      backgroundSize: '16px 16px',
+                    }}
+                  >
+                    {sampleUrl ? <img src={sampleUrl} alt="Исходный вырезанный объект" className="max-h-40 max-w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-[var(--cs-text-muted)]" />}
                   </div>
                 </div>
                 <div className="min-w-0 space-y-1.5">
-                  <span className="block text-[10px] text-[var(--cs-text-muted)]">После обработки</span>
-                  <div className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg bg-[var(--cs-surface-hover)] p-2">
+                  <span className="block text-[10px] text-[var(--cs-text-muted)]">Результат PNG</span>
+                  <div
+                    className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
+                    style={{
+                      backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%)',
+                      backgroundSize: '16px 16px',
+                    }}
+                  >
                     <canvas ref={afterPreviewRef} className="max-h-40 max-w-full object-contain" />
                   </div>
                 </div>
               </div>
-              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">Предпросмотр показывает первый файл. Проверьте, что объект сохранился, прежде чем запускать весь пакет.</p>
+              {sampleDimensions && (
+                <p className="text-[10px] tabular-nums text-[var(--cs-text-muted)]">
+                  Исходный размер: {sampleDimensions.width}×{sampleDimensions.height} px ·
+                  {' '}Результат: {Math.round(sampleDimensions.width * settings.scale)}×{Math.round(sampleDimensions.height * settings.scale)} px
+                </p>
+              )}
+              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                Шахматная подложка показывает прозрачность. На масштабе 1× разрешение совпадает с исходником.
+              </p>
             </section>
           )}
 
@@ -811,7 +735,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           {summary && <p className="rounded-lg bg-[var(--cs-surface-hover)] px-3 py-2 text-[11px] leading-relaxed">{summary}</p>}
           {errorMessage && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-[11px] leading-relaxed text-red-600 dark:text-red-300">{errorMessage}</p>}
           <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-            Обработка выполняется на устройстве. Поддерживаются PNG, JPG, WebP и AVIF, до 3000 файлов. Для замены фон должен быть однотонным и доходить до края. Сложные фотофоны и объекты, касающиеся края, алгоритм может отделить неточно.
+            Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Для PNG/WebP/AVIF исходная прозрачность сохраняется. JPG не содержит альфа-канала — прозрачность из него автоматически не создаётся. Результат экспортируется в PNG без заливки фона.
           </p>
         </div>
 
@@ -836,7 +760,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
               className="flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[var(--cs-accent)] px-4 text-xs font-semibold text-white disabled:opacity-40"
             >
               <Play className="h-4 w-4" />
-              Обработать {items.length ? items.length + ' иконок' : 'иконки'} и скачать ZIP
+              Улучшить {items.length ? items.length + ' объектов' : 'объекты'} и скачать ZIP
             </button>
           )}
         </footer>
