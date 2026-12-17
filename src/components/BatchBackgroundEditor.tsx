@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, Play, Sparkles, Trash2, X } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
-import { sharpenOpaqueRgba } from '../utils/cutoutEnhancement';
+import { getCutoutOutputDimensions, sharpenOpaqueRgba } from '../utils/cutoutEnhancement';
 import { createZipBlob, sanitizeFilename, triggerBlobDownload } from '../utils/zip';
 
 interface BatchSettings {
@@ -243,18 +243,13 @@ function renderProcessedCanvas(
   height: number,
   settings: BatchSettings
 ): HTMLCanvasElement {
-  const outputWidth = Math.round(width * settings.scale);
-  const outputHeight = Math.round(height * settings.scale);
-
-  if (
-    outputWidth < width ||
-    outputHeight < height ||
-    outputWidth > MAX_SIDE ||
-    outputHeight > MAX_SIDE ||
-    outputWidth * outputHeight > MAX_OUTPUT_PIXELS
-  ) {
-    throw new Error('Выбранное увеличение превышает безопасный лимит. Оставьте 1× или выберите меньшее увеличение.');
-  }
+  const { width: outputWidth, height: outputHeight } = getCutoutOutputDimensions(
+    width,
+    height,
+    settings.scale,
+    MAX_SIDE,
+    MAX_OUTPUT_PIXELS
+  );
 
   const result = document.createElement('canvas');
   result.width = outputWidth;
@@ -692,7 +687,10 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                   <span className="block text-[10px] text-[var(--cs-text-muted)]">Исходник</span>
                   <div
                     className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
-                    style={{ backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%) 50% / 16px 16px' }}
+                    style={{
+                      backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%)',
+                      backgroundSize: '16px 16px',
+                    }}
                   >
                     {sampleUrl ? <img src={sampleUrl} alt="Исходный вырезанный объект" className="max-h-40 max-w-full object-contain" /> : <Loader2 className="h-5 w-5 animate-spin text-[var(--cs-text-muted)]" />}
                   </div>
@@ -701,7 +699,10 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                   <span className="block text-[10px] text-[var(--cs-text-muted)]">Результат PNG</span>
                   <div
                     className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg p-2"
-                    style={{ backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%) 50% / 16px 16px' }}
+                    style={{
+                      backgroundImage: 'repeating-conic-gradient(var(--cs-surface-hover) 0% 25%, var(--cs-surface) 0% 50%)',
+                      backgroundSize: '16px 16px',
+                    }}
                   >
                     <canvas ref={afterPreviewRef} className="max-h-40 max-w-full object-contain" />
                   </div>
