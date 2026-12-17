@@ -102,3 +102,129 @@ export function getCutoutOutputDimensions(
 
   return { width: outputWidth, height: outputHeight };
 }
+
+
+export type IconBackgroundMode = 'original' | 'remove' | 'replace';
+
+/**
+ * Removes or recolours the smooth background region connected to the image
+ * perimeter. Transparent pixels are never used as seeds or modified.
+ *
+ * The neighbour-to-neighbour colour test follows gentle gradients while
+ * stopping at strong colour edges, which helps preserve dark details enclosed
+ * by a contrasting logo. The tolerance is an RGB Euclidean distance.
+ *
+ * Returns the number of pixels in the detected background region.
+ */
+export function applyEdgeConnectedIconBackground(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  tolerance: number,
+  mode: Exclude<IconBackgroundMode, 'original'>,
+  replacementColor = '#FFFFFF'
+): number {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    data.length !== width * height * 4
+  ) {
+    throw new Error('Недопустимый буфер RGBA');
+  }
+
+  if (mode !== 'remove' && mode !== 'replace') {
+    throw new Error('Недопустимый режим обработки фона');
+  }
+
+  const colorMatch = /^#?([0-9a-f]{6})$/i.exec(replacementColor);
+  if (mode === 'replace' && !colorMatch) {
+    throw new Error('Некорректный цвет фона');
+  }
+
+  const pixelCount = width * height;
+  const visited = new Uint8Array(pixelCount);
+  const queue = new Uint32Array(pixelCount);
+  let head = 0;
+  let tail = 0;
+
+  const addSeed = (x: number, y: number) => {
+    const index = y * width + x;
+    if (visited[index] || data[index * 4 + 3] === 0) return;
+    visited[index] = 1;
+    queue[tail++] = index;
+  };
+
+  // Only pixels touching the actual image perimeter can start a background
+  // region. This avoids treating the transparent silhouette of a cutout
+  // object as a background seed.
+  for (let x = 0; x < width; x++) {
+    addSeed(x, 0);
+    if (height > 1) addSeed(x, height - 1);
+  }
+  for (let y = 0; y < height; y++) {
+    addSeed(0, y);
+    if (width > 1) addSeed(width - 1, y);
+  }
+
+  const step = Math.max(1, Math.min(60, Math.round(Number(tolerance) || 1)));
+  const maxDistanceSquared = step * step;
+  const offsets = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1];
+
+  while (head < tail) {
+    const index = queue[head++];
+    const x = index % width;
+    const y = Math.floor(index / width);
+    const offset = index * 4;
+    const red = data[offset];
+    const green = data[offset + 1];
+    const blue = data[offset + 2];
+
+    for (let n = 0; n < offsets.length; n++) {
+      const next = index + offsets[n];
+      if (next < 0 || next >= pixelCount || visited[next]) continue;
+
+      const nextX = next % width;
+      const nextY = Math.floor(next / width);
+      const dx = Math.abs(nextX - x);
+      const dy = Math.abs(nextY - y);
+      if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) continue;
+
+      const nextOffset = next * 4;
+      if (data[nextOffset + 3] === 0) continue;
+
+      const dr = data[nextOffset] - red;
+      const dg = data[nextOffset + 1] - green;
+      const db = data[nextOffset + 2] - blue;
+      const distanceSquared = dr * dr + dg * dg + db * db;
+      if (distanceSquared > maxDistanceSquared) continue;
+
+      visited[next] = 1;
+      queue[tail++] = next;
+    }
+  }
+
+  const replacement = colorMatch
+    ? [
+        parseInt(colorMatch[1].slice(0, 2), 16),
+        parseInt(colorMatch[1].slice(2, 4), 16),
+        parseInt(colorMatch[1].slice(4, 6), 16),
+      ]
+    : null;
+
+  for (let pixel = 0; pixel < pixelCount; pixel++) {
+    if (!visited[pixel]) continue;
+    const offset = pixel * 4;
+    if (mode === 'remove') {
+      data[offset + 3] = 0;
+    } else if (replacement) {
+      // Preserve source alpha on antialiased rounded corners.
+      data[offset] = replacement[0];
+      data[offset + 1] = replacement[1];
+      data[offset + 2] = replacement[2];
+    }
+  }
+
+  return tail;
+}
