@@ -1777,25 +1777,25 @@ export function IconEditor({
       {/* Left Stage Column */}
       <div className="flex-1 min-w-0 space-y-4">
         <div className="cs-workspace-meta">
-          <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
-            <span className="font-semibold text-[var(--cs-text)] min-w-0 truncate max-w-[160px] sm:max-w-[220px] shrink">
-              {doc.name}
-            </span>
+          <div className="cs-workspace-meta-content cs-icon-workspace-info text-[var(--cs-text-muted)] tabular-nums">
+            {doc.name?.trim() ? (
+              <>
+                <span className="font-semibold text-[var(--cs-text)] min-w-0 truncate max-w-[160px] sm:max-w-[220px] shrink">
+                  {doc.name}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
+            <span>{doc.layers.length} сл.</span>
             <span aria-hidden="true">·</span>
-            <span>
-              {doc.layers.length} сл.
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {clampIconSize(settings.size)}×{clampIconSize(settings.size)} px
-            </span>
+            <span>{clampIconSize(settings.size)}×{clampIconSize(settings.size)} px</span>
             <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
             <span className="hidden sm:inline text-[11px] shrink-0">{autosaveStatus}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="cs-icon-backdrop-controls flex flex-wrap items-center gap-2 shrink-0">
             <div
-              className={`${SEG_TRACK} grid-cols-3`}
+              className={`${SEG_TRACK} cs-icon-backdrop-track grid-cols-3`}
               role="group"
               aria-label="Подложка предпросмотра"
             >
