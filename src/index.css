@@ -1024,3 +1024,113 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
     padding: 16px;
   }
 }
+
+
+/* Compact selected-pill navigation shared by Cover, Icon and Dock studios.
+   Existing tab count, icons, order and accent colors remain component-owned. */
+.cs-mobile-tools-dock {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-item {
+  display: inline-flex;
+  flex: 0 0 42px;
+  width: 42px !important;
+  min-width: 42px;
+  max-width: 58%;
+  height: 48px;
+  padding: 0 !important;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition:
+    flex-basis var(--cs-dur-ui) var(--cs-ease-standard),
+    width var(--cs-dur-ui) var(--cs-ease-standard),
+    padding var(--cs-dur-ui) var(--cs-ease-standard),
+    gap var(--cs-dur-ui) var(--cs-ease-standard),
+    color var(--cs-dur-ui) var(--cs-ease-standard),
+    background-color var(--cs-dur-ui) var(--cs-ease-standard),
+    box-shadow var(--cs-dur-ui) var(--cs-ease-standard);
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-item > span:last-child {
+  display: none;
+  min-width: 0;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 650;
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="true"] {
+  flex: 1 1 auto;
+  width: auto !important;
+  min-width: max-content;
+  max-width: 58%;
+  padding: 0 13px !important;
+  gap: 8px;
+  justify-content: center;
+  background: var(--cs-accent-soft);
+  color: var(--cs-accent-text);
+  box-shadow: inset 0 0 0 1px var(--cs-accent-ring);
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="true"] > span:last-child {
+  display: inline-block;
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="false"] > span:last-child {
+  display: none;
+}
+
+/* Action-only controls keep their existing icon and behavior, without a
+   permanent caption that would compete with the selected navigation pill. */
+.cs-mobile-tools-dock .cs-mobile-nav-action {
+  flex: 0 0 42px;
+  width: 42px !important;
+  min-width: 42px;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.cs-mobile-tools-dock .cs-mobile-nav-action > span:last-child {
+  display: none !important;
+}
+
+.cs-mobile-tools-dock.cs-mobile-sheet-dock {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+@media (max-width: 359px) {
+  .cs-mobile-tools-dock .cs-mobile-nav-item {
+    flex-basis: 38px;
+    width: 38px !important;
+    min-width: 38px;
+  }
+
+  .cs-mobile-tools-dock .cs-mobile-nav-action {
+    flex-basis: 38px;
+    width: 38px !important;
+    min-width: 38px;
+  }
+
+  .cs-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="true"] {
+    padding-inline: 9px !important;
+    gap: 6px;
+  }
+
+  .cs-mobile-tools-dock .cs-mobile-nav-item > span:last-child {
+    font-size: 10px;
+  }
+}
