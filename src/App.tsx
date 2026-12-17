@@ -340,7 +340,7 @@ export default function App() {
 
   const [studioMode, setStudioMode] = useState<StudioMode>(() => {
     const savedMode = readStorage(STUDIO_MODE_STORAGE_KEY);
-    return savedMode === 'covers' || savedMode === 'icons' || savedMode === 'dock' || savedMode === 'online'
+    return savedMode === 'covers' || savedMode === 'icons' || savedMode === 'dock'
       ? savedMode
       : 'covers';
   });
