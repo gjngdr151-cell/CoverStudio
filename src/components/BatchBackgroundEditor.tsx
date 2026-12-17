@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ImagePlus, Loader2, Palette, Play, Trash2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Palette, Play, Trash2, X } from 'lucide-react';
 import type { ToastItem } from '../types/studio';
 import { applyEdgeBackgroundMask } from '../utils/batchBackground';
 import { createZipBlob, sanitizeFilename, triggerBlobDownload } from '../utils/zip';
@@ -225,7 +225,7 @@ async function sourceToBlob(source: ImageSource): Promise<Blob> {
   }
 
   const reader = compressed.stream().pipeThrough(decompressor).getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks: ArrayBuffer[] = [];
   let total = 0;
   try {
     while (true) {
@@ -236,7 +236,9 @@ async function sourceToBlob(source: ImageSource): Promise<Blob> {
         await reader.cancel();
         throw new Error('Размер распакованного изображения превышает допустимый');
       }
-      chunks.push(result.value);
+      const safeChunk = new ArrayBuffer(result.value.byteLength);
+      new Uint8Array(safeChunk).set(result.value);
+      chunks.push(safeChunk);
     }
   } finally {
     reader.releaseLock();
