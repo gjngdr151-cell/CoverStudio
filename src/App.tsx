@@ -2621,8 +2621,9 @@ export default function App() {
         >
             {/* Left Covers Workspace */}
             <div className="cs-gallery-column flex-1 min-w-0 space-y-4">
-              <div className="cs-gallery-meta flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-[var(--cs-text-muted)] tabular-nums whitespace-nowrap">
+              <div className="cs-workspace-meta">
+                <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
+                  <span className="font-semibold text-[var(--cs-text)]">
                   <span className="font-semibold text-[var(--cs-text)]">
                     Обложки: {items.length}/{MAX_COVERS}
                   </span>
