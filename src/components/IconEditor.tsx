@@ -2077,6 +2077,7 @@ export function IconEditor({
             openEnhancementWorkspace();
           }}
           aria-label="Открыть режим улучшения"
+          aria-expanded={batchBackgroundOpen}
           className="cs-mobile-nav-item touch-manipulation min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
         >
           <Sparkles className="w-[18px] h-[18px] shrink-0" />
