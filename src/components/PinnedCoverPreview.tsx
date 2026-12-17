@@ -52,9 +52,9 @@ export function PinnedCoverPreview({
     <div
       data-testid="mobile-pinned-cover-stage"
       onClick={onDismiss}
-      className="shrink-0 h-[clamp(172px,33dvh,276px)] px-3 pt-2 pb-8 flex flex-col items-center justify-center gap-1 select-none bg-[var(--cs-bg)]"
+      className="shrink-0 h-[clamp(140px,25dvh,210px)] px-3 pt-1.5 pb-3 flex flex-col items-center justify-center gap-1 select-none bg-[var(--cs-bg)]"
       style={{
-        height: 'calc(clamp(172px, 33dvh, 276px) + 24px)',
+        height: 'calc(clamp(140px, 25dvh, 210px) + 12px)',
       }}
     >
       <div
