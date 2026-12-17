@@ -39,7 +39,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   previewHeightClass = 'shrink-0',
   sheetMaxHeightClass = 'max-h-[68%]',
   topOffset = 'var(--cs-header-h, calc(124px + env(safe-area-inset-top)))',
-  bottomOffset = 'calc(58px + env(safe-area-inset-bottom))',
+  bottomOffset = 'calc(84px + env(safe-area-inset-bottom))',
   backdropClassName,
   panelClassName = '',
   contentClassName = 'flex-1 min-h-0 p-4 pb-[calc(16px+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain',
