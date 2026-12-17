@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
-  Cloud,
   ChevronDown,
   Grid,
   ImagePlus,
@@ -25,7 +24,6 @@ import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PinnedCoverPreview } from './components/PinnedCoverPreview';
 import { PromptDialog } from './components/PromptDialog';
 import { ToastContainer } from './components/ToastContainer';
-import { OnlineStudio } from './components/OnlineStudio';
 import {
   CARD_SURFACE,
   MOBILE_NAV_BAR,
@@ -62,7 +60,7 @@ const loadDockEditor = () => {
   return dockEditorPromise;
 };
 
-function preloadStudioMode(mode: 'covers' | 'icons' | 'dock' | 'online'): void {
+function preloadStudioMode(mode: 'covers' | 'icons' | 'dock'): void {
   if (mode === 'icons') {
     void loadIconEditor().catch(() => {});
   } else if (mode === 'dock') {
@@ -342,7 +340,7 @@ export default function App() {
 
   const [studioMode, setStudioMode] = useState<StudioMode>(() => {
     const savedMode = readStorage(STUDIO_MODE_STORAGE_KEY);
-    return savedMode === 'covers' || savedMode === 'icons' || savedMode === 'dock' || savedMode === 'online'
+    return savedMode === 'covers' || savedMode === 'icons' || savedMode === 'dock'
       ? savedMode
       : 'covers';
   });
@@ -2228,7 +2226,6 @@ export default function App() {
                   { id: 'covers', label: 'Обложки' },
                   { id: 'icons', label: 'Иконки' },
                   { id: 'dock', label: 'Док-бар' },
-                  { id: 'online', label: 'Онлайн ИИ', icon: Cloud },
                 ] as const
               ).map((m) => {
                 const active = studioMode === m.id;
@@ -2350,14 +2347,13 @@ export default function App() {
           <div
             role="group"
             aria-label="Режим студии (мобильный)"
-            className="grid grid-cols-4 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
+            className="grid grid-cols-3 gap-1 p-0.5 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface-elevated)]"
           >
             {(
               [
                 { id: 'covers', label: 'Обложки' },
                 { id: 'icons', label: 'Иконки' },
                 { id: 'dock', label: 'Док-бар' },
-                { id: 'online', label: 'Онлайн ИИ', icon: Cloud },
               ] as const
             ).map((m) => {
               const active = studioMode === m.id;
@@ -2412,7 +2408,7 @@ export default function App() {
                     ? 'Как создать обложки?'
                     : studioMode === 'icons'
                       ? 'Как сделать иконку?'
-                      : studioMode === 'dock' ? 'Как оформить док-бар?' : 'Как работает онлайн-ИИ?'}
+                      : 'Как оформить док-бар?'}
                 </h2>
               </div>
               <button
@@ -2488,8 +2484,6 @@ export default function App() {
             </ol>
           )}
         </details>
-
-        {studioMode === 'online' && <div className="cs-studio-mode-enter w-full min-w-0 max-w-5xl mx-auto"><OnlineStudio /></div>}
 
         {(visitedModes.icons || studioMode === 'icons') && (
           <div
