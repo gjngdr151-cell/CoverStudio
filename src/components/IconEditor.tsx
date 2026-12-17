@@ -2093,6 +2093,7 @@ export function IconEditor({
         title={mobileSheetTab ? ICON_TAB_TITLES[mobileSheetTab] : ''}
         titleId="icon-mobile-sheet-title"
         splitBelowPinned
+        bottomOffset="0px"
         zIndexClass="z-[42]"
         topOffset="calc(var(--cs-header-h, 124px) + clamp(172px, 33dvh, 256px) + 24px)"
         onClose={() => setMobileSheetTab(null)}
