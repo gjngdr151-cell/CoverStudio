@@ -1083,11 +1083,6 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   display: none !important;
 }
 
-.cs-mobile-tools-dock.cs-mobile-sheet-dock {
-  justify-content: space-between;
-  gap: 4px;
-}
-
 @media (max-width: 359px) {
   .cs-mobile-tools-dock .cs-mobile-nav-item {
     flex-basis: 38px;
