@@ -52,8 +52,8 @@ const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 350 * 1024 * 1024;
-const MAX_PIXELS = 8_000_000;
-const MAX_SIDE = 8192;
+const MAX_PIXELS = 4_000_000;
+const MAX_SIDE = 4096;
 const IMAGE_RE = /\.(png|jpe?g|webp|avif)$/i;
 
 const DEFAULT_SETTINGS: BatchSettings = {
@@ -516,7 +516,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
             height > MAX_SIDE ||
             width * height > MAX_PIXELS
           ) {
-            throw new Error('Размер изображения превышает 8 Мп или 8192 px по стороне');
+            throw new Error('Размер изображения превышает 4 Мп или 4096 px по стороне');
           }
 
           outputCanvas = renderProcessedCanvas(decoded.image, width, height, settings);
