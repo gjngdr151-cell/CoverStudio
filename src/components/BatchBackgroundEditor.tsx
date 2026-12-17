@@ -9,6 +9,8 @@ interface BatchSettings {
   scale: 1 | 1.5 | 2;
   /** Sharpening is restricted to fully opaque interior pixels. */
   sharpness: number;
+  /** Optional solid background behind transparent pixels; null preserves alpha. */
+  backgroundColor: string | null;
 }
 
 interface FileSource {
@@ -54,6 +56,7 @@ const IMAGE_RE = /\.(png|jpe?g|webp|avif)$/i;
 const DEFAULT_SETTINGS: BatchSettings = {
   scale: 1,
   sharpness: 0,
+  backgroundColor: null,
 };
 
 function formatBytes(bytes: number): string {
@@ -257,9 +260,13 @@ function renderProcessedCanvas(
   const ctx = result.getContext('2d', { willReadFrequently: settings.sharpness > 0 });
   if (!ctx) throw new Error('Не удалось создать холст результата');
 
-  // Never paint a background here. The untouched canvas stays transparent,
-  // and drawImage carries the source alpha through to the PNG export.
+  // By default the canvas stays transparent. A chosen background is painted
+  // first, behind the cutout, so the object itself is never covered.
   ctx.clearRect(0, 0, outputWidth, outputHeight);
+  if (settings.backgroundColor) {
+    ctx.fillStyle = settings.backgroundColor;
+    ctx.fillRect(0, 0, outputWidth, outputHeight);
+  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, 0, 0, outputWidth, outputHeight);
@@ -625,8 +632,54 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           <section className="space-y-3 rounded-xl border border-[var(--cs-border)] p-3">
             <h3 className="text-xs font-semibold">2. Улучшение вырезанного объекта</h3>
             <p className="text-[11px] leading-relaxed text-[var(--cs-text-muted)]">
-              Фон не перекрашивается и не добавляется. Прозрачные области и альфа-канал сохраняются.
+              По умолчанию прозрачность сохраняется. При желании можно добавить однотонный фон под объектом.
             </p>
+
+            <div className="space-y-2 rounded-lg bg-[var(--cs-surface-hover)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="block text-[11px] font-medium">Фон изображения</span>
+                  <span className="text-[10px] text-[var(--cs-text-muted)]">
+                    {settings.backgroundColor ? 'Цветной фон включён' : 'Прозрачность сохранена'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => updateSettings({
+                    backgroundColor: settings.backgroundColor ? null : '#FFFFFF',
+                  })}
+                  aria-pressed={Boolean(settings.backgroundColor)}
+                  className={
+                    'min-h-9 rounded-lg border px-3 text-[11px] font-semibold ' +
+                    (settings.backgroundColor
+                      ? 'border-[var(--cs-accent)] bg-[var(--cs-accent)]/10 text-[var(--cs-accent)]'
+                      : 'border-[var(--cs-border)] bg-[var(--cs-surface)]')
+                  }
+                >
+                  {settings.backgroundColor ? 'Убрать фон' : 'Добавить фон'}
+                </button>
+              </div>
+              {settings.backgroundColor && (
+                <label className="flex min-h-11 items-center gap-3 rounded-lg border border-[var(--cs-border)] bg-[var(--cs-surface)] px-3 py-2">
+                  <input
+                    type="color"
+                    aria-label="Выбрать цвет фона"
+                    value={settings.backgroundColor}
+                    disabled={isProcessing}
+                    onChange={(event) => updateSettings({ backgroundColor: event.target.value })}
+                    className="h-8 w-10 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span className="min-w-0 flex-1 text-[11px]">Цвет фона</span>
+                  <span className="text-[11px] font-mono uppercase tabular-nums text-[var(--cs-text-muted)]">
+                    {settings.backgroundColor}
+                  </span>
+                </label>
+              )}
+              <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
+                Цвет заполняет только прозрачные области за объектом. Без включения этой опции PNG остаётся прозрачным.
+              </p>
+            </div>
 
             <div className="space-y-2">
               <span className="block text-[11px] font-medium">Размер результата</span>
@@ -715,7 +768,7 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                 </p>
               )}
               <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)]">
-                Шахматная подложка показывает прозрачность. На масштабе 1× разрешение совпадает с исходником.
+                Шахматная подложка показывает прозрачность. Если включён цветной фон, он появится за объектом. На масштабе 1× разрешение совпадает с исходником.
               </p>
             </section>
           )}
