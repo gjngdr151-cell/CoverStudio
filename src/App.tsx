@@ -2624,7 +2624,6 @@ export default function App() {
               <div className="cs-workspace-meta">
                 <div className="cs-workspace-meta-content text-[var(--cs-text-muted)] tabular-nums">
                   <span className="font-semibold text-[var(--cs-text)]">
-                  <span className="font-semibold text-[var(--cs-text)]">
                     Обложки: {items.length}/{MAX_COVERS}
                   </span>
                   <span aria-hidden="true">·</span>
