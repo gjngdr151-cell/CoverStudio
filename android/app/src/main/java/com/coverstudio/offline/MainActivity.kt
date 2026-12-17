@@ -17,8 +17,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.view.View
 import android.view.WindowManager
@@ -68,6 +66,7 @@ class MainActivity : Activity() {
         webView.settings.databaseEnabled = true
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = true
+        webView.settings.blockNetworkLoads = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
         webView.settings.setSupportMultipleWindows(false)
         webView.addJavascriptInterface(DownloadBridge(), "AndroidDownload")
