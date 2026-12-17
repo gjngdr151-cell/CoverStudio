@@ -1130,28 +1130,3 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
     color-mix(in srgb, var(--cs-bg) 92%, transparent) 100%
   );
 }
-
-
-/* Empty Cover workspace: fade the dashed empty-state frame into the sheet edge.
-   A static gradient avoids live blur and hides the exposed straight frame edges
-   in the rounded top corners of the settings panel. */
-.cs-mobile-sheet-empty-workspace .cs-mobile-sheet-scrim {
-  position: relative;
-  overflow: hidden;
-}
-
-.cs-mobile-sheet-empty-workspace .cs-mobile-sheet-scrim::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 72px;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    color-mix(in srgb, var(--cs-surface-sheet) 72%, transparent) 55%,
-    var(--cs-surface-sheet) 100%
-  );
-}
