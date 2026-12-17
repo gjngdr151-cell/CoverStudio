@@ -183,3 +183,13 @@ test('each studio retains its original mobile navigation button collection', () 
   assert.match(iconEditor, /ICON_TABS\.map\(\(t\) =>/);
   assert.match(dockEditor, /DOCK_TABS\.map\(\(t\) =>/);
 });
+
+
+test('Icon workspace metadata and preview backdrop controls occupy separate mobile rows', () => {
+  assert.match(iconEditor, /cs-icon-workspace-info/);
+  assert.match(iconEditor, /cs-icon-backdrop-controls/);
+  assert.match(iconEditor, /cs-icon-backdrop-track/);
+  assert.match(css, /@media \(max-width: 639px\)\s*\{[\s\S]*?\.cs-workspace-meta:has\(\.cs-icon-backdrop-controls\)[\s\S]*?flex-direction:\s*column/);
+  assert.match(css, /\.cs-icon-backdrop-track\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(iconEditor, /doc\.name\?\.trim\(\)\s*\?/);
+});
