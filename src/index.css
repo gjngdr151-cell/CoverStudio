@@ -1158,3 +1158,42 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
     color-mix(in srgb, var(--cs-bg) 92%, transparent) 100%
   );
 }
+
+
+/* Icon workspace: keep document metadata and preview backdrop controls in
+   separate rows on phones so neither can compress or clip the other. */
+@media (max-width: 639px) {
+  .cs-workspace-meta:has(.cs-icon-backdrop-controls) {
+    align-items: stretch;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cs-icon-workspace-info {
+    width: 100%;
+    min-height: 28px;
+    overflow: hidden;
+    gap: 7px;
+    font-size: 12px;
+  }
+
+  .cs-icon-backdrop-controls {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cs-icon-backdrop-track {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cs-icon-backdrop-track > button {
+    min-width: 0;
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+}
