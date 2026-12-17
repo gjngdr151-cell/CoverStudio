@@ -60,3 +60,45 @@ export function sharpenOpaqueRgba(
     data[pixel * 4 + 3] = source[pixel * 4 + 3];
   }
 }
+
+
+export interface CutoutDimensions {
+  width: number;
+  height: number;
+}
+
+/**
+ * Calculate an output canvas size without ever shrinking the source.
+ * Oversized requests fail instead of silently reducing image quality.
+ */
+export function getCutoutOutputDimensions(
+  width: number,
+  height: number,
+  scale: 1 | 1.5 | 2,
+  maxSide = 8192,
+  maxPixels = 8_000_000
+): CutoutDimensions {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    ![1, 1.5, 2].includes(scale)
+  ) {
+    throw new Error('Недопустимый размер или коэффициент увеличения');
+  }
+
+  const outputWidth = Math.round(width * scale);
+  const outputHeight = Math.round(height * scale);
+  if (
+    outputWidth < width ||
+    outputHeight < height ||
+    outputWidth > maxSide ||
+    outputHeight > maxSide ||
+    outputWidth * outputHeight > maxPixels
+  ) {
+    throw new Error('Результат превышает безопасный лимит. Исходное изображение не будет уменьшено.');
+  }
+
+  return { width: outputWidth, height: outputHeight };
+}
