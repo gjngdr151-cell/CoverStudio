@@ -101,3 +101,23 @@ test('mobile sheet surface styles do not leak onto nested settings sections', ()
   assert.doesNotMatch(css, /\.cs-mobile-sheet-shell section\s*\{/);
   assert.doesNotMatch(css, /\.dark \.cs-mobile-sheet-shell section\s*\{/);
 });
+
+
+test('all studio mobile docks use icon-only inactive items and a labeled selected pill', () => {
+  assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?display:\s*flex\s*!important/);
+  assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item > span:last-child\s*\{[\s\S]*?display:\s*none/);
+  assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]\s*\{[\s\S]*?background:\s*var\(--cs-accent-soft\)/);
+  assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\] > span:last-child\s*\{[\s\S]*?display:\s*inline-block/);
+  assert.match(app, /className="cs-mobile-nav-action/);
+  assert.match(iconEditor, /aria-expanded=\{batchBackgroundOpen\}/);
+  assert.match(iconEditor, /aria-label="Открыть режим улучшения"/);
+  assert.match(dockEditor, /aria-expanded=\{active\}/);
+  assert.match(app, /aria-expanded=\{active\}/);
+});
+
+test('each studio retains its original mobile navigation button collection', () => {
+  assert.match(app, /COVER_SIDEBAR_TABS\.slice\(0, 2\)/);
+  assert.match(app, /COVER_SIDEBAR_TABS\.slice\(2\)/);
+  assert.match(iconEditor, /ICON_TABS\.map\(\(t\) =>/);
+  assert.match(dockEditor, /DOCK_TABS\.map\(\(t\) =>/);
+});
