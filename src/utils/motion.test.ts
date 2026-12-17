@@ -112,13 +112,11 @@ test('shared mobile dock adds a static low-cost fade without backdrop blur', () 
 });
 
 
-test('empty cover settings sheet fades the empty-state frame into rounded panel corners', () => {
-  assert.match(mobileBottomSheet, /!hasPreview && !splitBelowPinned \? "cs-mobile-sheet-empty-workspace"/);
-  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim/);
-  assert.match(css, /\.cs-mobile-sheet-empty-workspace \.cs-mobile-sheet-scrim::after\s*\{[\s\S]*?background:\s*linear-gradient/);
-  assert.match(css, /\.cs-mobile-sheet-empty-workspace \.cs-mobile-sheet-scrim::after\s*\{[\s\S]*?pointer-events:\s*none/);
+test('empty cover settings sheet has no white fade overlay', () => {
+  assert.match(mobileBottomSheet, /cs-mobile-sheet-scrim flex-1 min-h-0 bg-black\\/20/);
+  assert.doesNotMatch(mobileBottomSheet, /cs-mobile-sheet-empty-workspace/);
+  assert.doesNotMatch(css, /cs-mobile-sheet-empty-workspace|cs-mobile-sheet-scrim::after/);
 });
-
 test('Cover Studio Android build has no online AI bridge or network permission', () => {
   assert.doesNotMatch(cutoutModal, /AndroidAI|__csAi|BGNinja|облачная модель|Для обработки потребуется интернет/i);
   assert.doesNotMatch(mainActivity, /AiBridge|AndroidAI|bgninja|HttpURLConnection|java\.net\.URL/i);
