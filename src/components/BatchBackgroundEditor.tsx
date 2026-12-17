@@ -594,9 +594,6 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
             <Sparkles className="h-5 w-5" />
           </span>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--cs-accent)]/12 text-[var(--cs-accent)]">
-              <Sparkles className="h-5 w-5" />
-            </span>
             <div className="min-w-0">
               <h2 id="batch-background-title" className="truncate text-sm font-semibold">Улучшение</h2>
               <p className="text-[11px] text-[var(--cs-text-muted)]">Отдельная рабочая поверхность · обработка офлайн</p>
@@ -833,7 +830,6 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
                 Шахматная подложка показывает прозрачность. Режим фона применяется к существующей заливке и связанным с краем участкам; на масштабе 1× разрешение совпадает с исходником.
               </p>
             </section>
-          )}
 
           {progress && (
             <section className="space-y-2 rounded-xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 lg:col-span-2" aria-live="polite">
@@ -852,7 +848,6 @@ export function BatchBackgroundEditor({ open, onClose, onToast }: Props) {
           <p className="text-[10px] leading-relaxed text-[var(--cs-text-muted)] lg:col-span-2">
             Всё выполняется на устройстве. Поддерживаются PNG, WebP, AVIF и JPG, до 3000 файлов. Автовыделение находит фон, соединённый с краем изображения, а краевая коррекция убирает примесь старой заливки в сглаженных пикселях. Сложный или неоднородный фотофон может потребовать ручной коррекции. Результат экспортируется в PNG.
           </p>
-        </div>
 
         <footer className="flex flex-col-reverse gap-2 rounded-2xl border border-[var(--cs-border)] bg-[var(--cs-surface)] p-3 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
           <button
