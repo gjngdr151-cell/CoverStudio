@@ -1141,7 +1141,15 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   right: calc(78px + env(safe-area-inset-right)) !important;
 }
 
+.cs-cover-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="true"] {
+  max-width: 48%;
+}
+
 @media (max-width: 359px) {
+  .cs-cover-mobile-tools-dock .cs-mobile-nav-item[aria-expanded="true"] {
+    max-width: 44%;
+  }
+
   .cs-cover-mobile-tools-dock {
     right: calc(74px + env(safe-area-inset-right)) !important;
   }
