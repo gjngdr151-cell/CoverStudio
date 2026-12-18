@@ -2833,7 +2833,7 @@ export default function App() {
               void handleAddGradient();
             }}
             aria-label="Добавить новую обложку"
-            className="fixed right-[calc(12px+env(safe-area-inset-right))] bottom-[calc(14px+env(safe-area-inset-bottom))] z-[51] w-14 h-14 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] shadow-[0_8px_24px_rgba(35,25,65,0.22)] hover:bg-[var(--cs-accent-hover)] active:scale-95 transition-transform flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none"
+            className="cs-mobile-nav-action cs-cover-add-action fixed right-[calc(12px+env(safe-area-inset-right))] bottom-[calc(14px+env(safe-area-inset-bottom))] z-[51] w-14 h-14 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] shadow-[0_8px_24px_rgba(35,25,65,0.22)] hover:bg-[var(--cs-accent-hover)] active:scale-95 transition-transform flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none"
           >
             <Plus className="w-7 h-7 stroke-[2]" />
           </button>
