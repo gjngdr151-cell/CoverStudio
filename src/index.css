@@ -867,7 +867,7 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   height: 64px !important;
   padding: 5px 8px !important;
   border: 1px solid var(--cs-border) !important;
-  border-radius: 22px !important;
+  border-radius: 999px !important;
   background: var(--cs-surface-sheet) !important;
   box-shadow: 0 12px 36px rgba(24, 18, 40, 0.16) !important;
   backdrop-filter: none !important;
