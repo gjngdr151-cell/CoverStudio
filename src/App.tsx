@@ -2198,7 +2198,7 @@ export default function App() {
   const renderMobileBottomNav = () => (
     <nav
       aria-label="Мобильная навигация"
-      className={`${MOBILE_NAV_BAR} touch-manipulation grid-cols-5`}
+      className={`${MOBILE_NAV_BAR} cs-cover-mobile-tools-dock touch-manipulation grid-cols-4`}
     >
       {COVER_SIDEBAR_TABS.slice(0, 2).map((t) => {
         const Icon = t.icon;
@@ -2231,23 +2231,6 @@ export default function App() {
           </button>
         );
       })}
-      <button
-        type="button"
-        disabled={items.length >= MAX_COVERS}
-        onClick={() => {
-          setMobileSheetTab(null);
-          void handleAddGradient();
-        }}
-        aria-label="Добавить новую обложку"
-        className="cs-mobile-nav-action min-w-0 w-full h-12 px-0 flex flex-col items-center justify-center gap-1 rounded-xl text-[var(--cs-accent-text)] hover:bg-[var(--cs-accent-soft)] active:scale-95 transition-all disabled:opacity-35"
-      >
-        <span className="w-7 h-5 rounded-md bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] flex items-center justify-center shrink-0 shadow-xs">
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-        </span>
-        <span className="whitespace-nowrap text-[9.5px] min-[360px]:text-[10px] min-[390px]:text-[11px] leading-none font-semibold tracking-[-0.015em]">
-          Новая
-        </span>
-      </button>
       {COVER_SIDEBAR_TABS.slice(2).map((t) => {
         const Icon = t.icon;
         const active = mobileSheetTab === t.id;
@@ -2839,7 +2822,23 @@ export default function App() {
 
       {/* Keep one floating dock surface in the same position and shape,
           including while a settings sheet is open. The sheet stops above it. */}
-      {studioMode === 'covers' && renderMobileBottomNav()}
+      {studioMode === 'covers' && (
+        <>
+          {renderMobileBottomNav()}
+          <button
+            type="button"
+            disabled={items.length >= MAX_COVERS}
+            onClick={() => {
+              setMobileSheetTab(null);
+              void handleAddGradient();
+            }}
+            aria-label="Добавить новую обложку"
+            className="fixed right-[calc(12px+env(safe-area-inset-right))] bottom-[calc(14px+env(safe-area-inset-bottom))] z-[51] w-14 h-14 rounded-full bg-[var(--cs-accent)] text-[var(--cs-accent-fg)] shadow-[0_8px_24px_rgba(35,25,65,0.22)] hover:bg-[var(--cs-accent-hover)] active:scale-95 transition-transform flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none"
+          >
+            <Plus className="w-7 h-7 stroke-[2]" />
+          </button>
+        </>
+      )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
