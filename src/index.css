@@ -1135,6 +1135,18 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
 }
 
 
+/* Covers-only spacing for the detached add button.
+   The dock fade pseudo-element and its geometry remain untouched. */
+.cs-cover-mobile-tools-dock {
+  right: calc(78px + env(safe-area-inset-right)) !important;
+}
+
+@media (max-width: 359px) {
+  .cs-cover-mobile-tools-dock {
+    right: calc(74px + env(safe-area-inset-right)) !important;
+  }
+}
+
 /* Low-cost fade behind the shared floating mobile dock.
    It tints the sheet/workspace beneath the dock without a live backdrop blur,
    keeping the same visual treatment across Cover, Icon and Dock studios. */
