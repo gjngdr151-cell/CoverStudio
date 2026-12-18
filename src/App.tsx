@@ -2745,7 +2745,7 @@ export default function App() {
         aria-label="Наверх"
         title="Наверх"
         tabIndex={showScrollTop && !mobileSheetTab && !gridOpen ? 0 : -1}
-        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-[var(--cs-accent-fg)] active:scale-95 flex items-center justify-center transition-all duration-200 ${
+        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-[var(--cs-accent-fg)] active:scale-95 flex items-center justify-center transition-all duration-200 ${studioMode === 'covers' ? 'right-[calc(22px+env(safe-area-inset-right))] bottom-[calc(20px+env(safe-area-inset-bottom))]' : ''} ${
           showScrollTop && !mobileSheetTab && !gridOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-3 pointer-events-none'
@@ -2833,7 +2833,7 @@ export default function App() {
               void handleAddGradient();
             }}
             aria-label="Добавить новую обложку"
-            className="cs-mobile-nav-action cs-cover-add-action fixed right-[calc(12px+env(safe-area-inset-right))] bottom-[calc(10px+env(safe-area-inset-bottom))] z-[51] w-16 h-16 rounded-full bg-[var(--cs-accent-soft)] text-[var(--cs-accent-text)] shadow-[0_4px_14px_rgba(35,25,65,0.10)] hover:bg-[var(--cs-accent-ring)] active:scale-95 transition-transform flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none"
+            className="cs-mobile-nav-action cs-cover-add-action fixed right-[calc(12px+env(safe-area-inset-right))] bottom-[calc(10px+env(safe-area-inset-bottom))] z-[51] w-16 h-16 rounded-full bg-[var(--cs-surface-elevated)] text-[var(--cs-accent-text)] shadow-[0_4px_14px_rgba(35,25,65,0.10)] hover:bg-[var(--cs-accent-ring)] active:scale-95 transition-transform flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none"
           >
             <Plus className="w-6 h-6 stroke-[1.75]" />
           </button>
