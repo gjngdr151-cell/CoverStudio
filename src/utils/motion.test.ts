@@ -112,7 +112,7 @@ test('mobile settings sheet preserves the same floating dock capsule while open'
   assert.doesNotMatch(mobileBottomSheet, /bottomNavigation|cs-mobile-sheet-footer/);
   assert.doesNotMatch(app, /bottomNavigation=\{/);
   assert.match(app, /bottomOffset="0px"/);
-  assert.match(app, /studioMode === 'covers' && renderMobileBottomNav\(\)/);
+  assert.match(app, /studioMode === 'covers' && \([\s\S]*?renderMobileBottomNav\(\)/);
   assert.match(iconEditor, /bottomOffset="0px"/);
   assert.match(dockEditor, /bottomOffset="0px"/);
   assert.doesNotMatch(css, /cs-mobile-sheet-dock|cs-mobile-sheet-footer/);
@@ -170,7 +170,7 @@ test('all studio mobile docks use icon-only inactive items and a labeled selecte
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item > span:last-child\s*\{[\s\S]*?display:\s*none/);
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]\s*\{[\s\S]*?background:\s*var\(--cs-accent-soft\)/);
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\] > span:last-child\s*\{[\s\S]*?display:\s*inline-block/);
-  assert.match(app, /className="cs-mobile-nav-action/);
+  assert.match(app, /cs-cover-add-action fixed right-\[calc\(12px\+env\(safe-area-inset-right\)\)\]/);
   assert.match(iconEditor, /aria-expanded=\{batchBackgroundOpen\}/);
   assert.match(iconEditor, /aria-label="Открыть режим улучшения"/);
   assert.match(dockEditor, /aria-expanded=\{active\}/);
