@@ -1217,3 +1217,10 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
     white-space: nowrap;
   }
 }
+
+/* Keep the Covers scroll-to-top control clear of the detached add button. */
+@media (max-width: 767px) {
+  .cs-cover-scroll-top {
+    bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+  }
+}

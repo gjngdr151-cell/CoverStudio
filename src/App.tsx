@@ -2745,7 +2745,7 @@ export default function App() {
         aria-label="Наверх"
         title="Наверх"
         tabIndex={showScrollTop && !mobileSheetTab && !gridOpen ? 0 : -1}
-        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-[var(--cs-accent-fg)] active:scale-95 flex items-center justify-center transition-all duration-200 ${studioMode === 'covers' ? 'right-[calc(22px+env(safe-area-inset-right))] bottom-[calc(20px+env(safe-area-inset-bottom))]' : ''} ${
+        className={`fixed right-[calc(16px+env(safe-area-inset-right))] lg:right-[calc(24px+env(safe-area-inset-right))] bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-[calc(24px+env(safe-area-inset-bottom))] z-30 w-11 h-11 rounded-full border border-[var(--cs-border-strong)] bg-[var(--cs-surface)] text-[var(--cs-text)] shadow-lg hover:bg-[var(--cs-accent)] hover:border-[var(--cs-accent)] hover:text-[var(--cs-accent-fg)] active:scale-95 flex items-center justify-center transition-all duration-200 ${studioMode === 'covers' ? 'right-[calc(22px+env(safe-area-inset-right))] bottom-[calc(20px+env(safe-area-inset-bottom))] cs-cover-scroll-top' : ''} ${
           showScrollTop && !mobileSheetTab && !gridOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-3 pointer-events-none'
