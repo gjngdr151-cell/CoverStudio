@@ -116,7 +116,7 @@ test('mobile settings sheet preserves the same floating dock capsule while open'
   assert.match(iconEditor, /bottomOffset="0px"/);
   assert.match(dockEditor, /bottomOffset="0px"/);
   assert.doesNotMatch(css, /cs-mobile-sheet-dock|cs-mobile-sheet-footer/);
-  assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?border-radius:\s*22px\s*!important/);
+  assert.match(css, /\.cs-mobile-tools-dock\s*\{[\s\S]*?border-radius:\s*999px\s*!important/);
   assert.match(css, /\.cs-mobile-tools-dock \.cs-mobile-nav-item\[aria-expanded="true"\]/);
 });
 
