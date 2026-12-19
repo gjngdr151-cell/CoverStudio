@@ -869,12 +869,12 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   border: 1px solid var(--cs-border) !important;
   border-radius: 999px !important;
   background: var(--cs-surface-sheet) !important;
-  box-shadow: 0 14px 30px rgba(24, 18, 40, 0.22), 0 4px 10px rgba(24, 18, 40, 0.10) !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
 }
 
 .dark .cs-mobile-tools-dock {
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48), 0 5px 14px rgba(0, 0, 0, 0.28) !important;
+  box-shadow: none !important;
 }
 
 .cs-mobile-tools-dock .cs-mobile-nav-item {
@@ -1233,4 +1233,27 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
 
 .dark .cs-cover-add-action {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42) !important;
+}
+
+
+/* The dock's fixed fade (::before) is painted over its own outer box-shadow.
+   Draw the elevation as a transparent top-layer rim so it stays visible above
+   the fade, while leaving the dock surface and its contents unchanged. */
+.cs-mobile-tools-dock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 14px 30px rgba(24, 18, 40, 0.22), 0 4px 10px rgba(24, 18, 40, 0.10);
+}
+
+.dark .cs-mobile-tools-dock::after {
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48), 0 5px 14px rgba(0, 0, 0, 0.28);
+}
+
+.cs-mobile-tools-dock > * {
+  position: relative;
+  z-index: 2;
 }
