@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CoverItem, CoverSettings } from '../types/studio';
 import { renderCoverCanvas } from '../utils/coverRenderer';
 
@@ -28,10 +28,25 @@ export function PinnedCoverPreview({
 }: PinnedCoverPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => {
+  // Android WebView can occasionally retain a composited canvas surface after
+  // its DOM node is removed. Invalidate the backing bitmap synchronously during
+  // unmount so the pinned preview cannot remain as a ghost over the real card.
+  useLayoutEffect(() => {
+    return () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
+      const context = canvas.getContext('2d');
+      context?.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const raf = requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      if (!active || !canvas || !canvas.isConnected) return;
       renderCoverCanvas({
         canvas,
         item,
@@ -42,7 +57,10 @@ export function PinnedCoverPreview({
         customFontFamily,
       });
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+    };
   }, [item, index, settings, customLogoImg, customFontFamily]);
 
   const titleLabel = item.title.replace(/\n+/g, ' ').trim() || `Обложка ${index + 1}`;
