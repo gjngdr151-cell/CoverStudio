@@ -869,12 +869,12 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   border: 1px solid var(--cs-border) !important;
   border-radius: 999px !important;
   background: var(--cs-surface-sheet) !important;
-  box-shadow: 0 12px 36px rgba(24, 18, 40, 0.16) !important;
+  box-shadow: 0 14px 30px rgba(24, 18, 40, 0.22), 0 4px 10px rgba(24, 18, 40, 0.10) !important;
   backdrop-filter: none !important;
 }
 
 .dark .cs-mobile-tools-dock {
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.38) !important;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48), 0 5px 14px rgba(0, 0, 0, 0.28) !important;
 }
 
 .cs-mobile-tools-dock .cs-mobile-nav-item {
@@ -1223,4 +1223,14 @@ input[type="range"].cs-slider-focus-active::-moz-range-thumb {
   .cs-cover-scroll-top {
     bottom: calc(84px + env(safe-area-inset-bottom)) !important;
   }
+}
+
+
+/* Give the detached Covers add action the same restrained elevation as its dock. */
+.cs-cover-add-action {
+  box-shadow: 0 8px 20px rgba(24, 18, 40, 0.17) !important;
+}
+
+.dark .cs-cover-add-action {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42) !important;
 }
